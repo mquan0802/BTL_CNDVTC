@@ -132,7 +132,19 @@ mobile/lib/
 
 Những quy ước dưới đây bảo vệ tính đúng đắn của phần tài chính. Vi phạm chúng sẽ gây lỗi khó tìm về sau.
 
-1. **Tiền là số nguyên VND.** Dùng `bigint` trong cơ sở dữ liệu và `int` trong Dart. Tuyệt đối không dùng `float` hay `double` cho số tiền.
+1. **Tiền là số nguyên VND, lưu bằng `decimal`, truyền bằng chuỗi.** Cột trong cơ sở dữ liệu là `decimal(20, 0)` kèm `CHECK (amount >= 0)`. Driver PostgreSQL trả kiểu này về JavaScript dưới dạng **chuỗi** để không mất chính xác, và ta giữ nguyên chuỗi suốt chặng còn lại: API trả chuỗi, model Dart giữ chuỗi. **Việc chuyển đổi và mọi phép tính chỉ xảy ra ở tầng service**, dùng `BigInt` (Dart cũng là `BigInt`). Tuyệt đối không dùng `number`, `float` hay `double` cho số tiền — kể cả khi giá trị đang nhỏ.
+
+   ```sql
+   amount DECIMAL(20, 0) NOT NULL CHECK (amount >= 0)
+   ```
+
+   ```ts
+   // Repository trả về chuỗi; service tự lo việc convert
+   const total = BigInt(expense.amount) + BigInt(other.amount);
+   return { amount: total.toString() };
+   ```
+
+   Cạm bẫy duy nhất phải nhớ: `decimal(20, 0)` **làm tròn âm thầm** — ghi `1.5` xuống thì PostgreSQL lưu thành `2` mà không báo lỗi. Vì vậy DTO phải từ chối mọi số tiền có dấu thập phân trước khi xuống tới cơ sở dữ liệu. Chi tiết ở Mục 6.6 của bản đặc tả.
 2. **Schema chỉ đổi bằng migration.** `DB_SYNCHRONIZE` luôn để `false` khi làm việc chung. Chỉ một người phụ trách merge migration.
 3. **Ném `BusinessException` kèm mã lỗi**, không ném `HttpException` trần:
    ```ts
