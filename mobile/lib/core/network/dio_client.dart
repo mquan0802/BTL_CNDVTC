@@ -1,0 +1,114 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../config/app_config.dart';
+import '../logging/app_logger.dart';
+import 'api_exception.dart';
+
+/// Provider cấp đối tượng Dio dùng chung cho toàn ứng dụng.
+///
+/// Mọi repository đều lấy Dio qua provider này thay vì tự tạo mới, để tất cả
+/// request đều đi qua cùng một bộ interceptor (ghi log, gắn mã truy vết,
+/// chuyển lỗi thành ApiException).
+final dioProvider = Provider<Dio>((ref) {
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: AppConfig.apiBaseUrl,
+      connectTimeout: AppConfig.connectTimeout,
+      receiveTimeout: AppConfig.receiveTimeout,
+      contentType: Headers.jsonContentType,
+      responseType: ResponseType.json,
+      // Không tự ném lỗi theo mã HTTP; việc đó do ErrorInterceptor xử lý
+      // để mọi lỗi đều ra cùng một kiểu ApiException.
+      validateStatus: (status) => status != null && status < 400,
+    ),
+  );
+
+  if (AppConfig.enableNetworkLog) {
+    dio.interceptors.add(_LoggingInterceptor());
+  }
+  dio.interceptors.add(_ErrorInterceptor());
+
+  // >>> Interceptor gắn access token sẽ được thêm ở đây khi làm module auth <<<
+
+  return dio;
+});
+
+/// Ghi log mọi request và phản hồi ở môi trường phát triển.
+class _LoggingInterceptor extends Interceptor {
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    AppLogger.debug(
+      '${options.method} ${options.uri}',
+      context: 'HTTP',
+    );
+    handler.next(options);
+  }
+
+  @override
+  void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
+    AppLogger.debug(
+      '${response.statusCode} ${response.requestOptions.uri}',
+      context: 'HTTP',
+    );
+    handler.next(response);
+  }
+}
+
+/// Chuyển mọi DioException thành ApiException.
+///
+/// Nhờ interceptor này, tầng trên không bao giờ phải biết tới Dio — muốn đổi
+/// sang thư viện HTTP khác chỉ cần sửa đúng thư mục này.
+class _ErrorInterceptor extends Interceptor {
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    final apiException = _map(err);
+
+    AppLogger.error(
+      apiException.toString(),
+      context: 'HTTP',
+      error: err,
+      stackTrace: err.stackTrace,
+    );
+
+    handler.reject(
+      DioException(
+        requestOptions: err.requestOptions,
+        response: err.response,
+        type: err.type,
+        error: apiException,
+      ),
+    );
+  }
+
+  ApiException _map(DioException err) {
+    switch (err.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return ApiException.network(
+          'Máy chủ phản hồi quá lâu, vui lòng thử lại',
+        );
+      case DioExceptionType.connectionError:
+        return ApiException.network(
+          'Không kết nối được máy chủ, kiểm tra lại đường truyền',
+        );
+      case DioExceptionType.cancel:
+        return ApiException.network('Yêu cầu đã bị huỷ');
+      default:
+        final response = err.response;
+        final data = response?.data;
+        if (data is Map<String, dynamic>) {
+          return ApiException.fromJson(
+            data,
+            statusCode: response?.statusCode ?? 0,
+          );
+        }
+        return ApiException(
+          statusCode: response?.statusCode ?? 0,
+          errorCode: 'UNKNOWN_ERROR',
+          message: 'Đã có lỗi xảy ra, vui lòng thử lại sau',
+        );
+    }
+  }
+}

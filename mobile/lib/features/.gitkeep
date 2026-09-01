@@ -1,0 +1,7 @@
+# Mỗi tính năng một thư mục con tại đây, ví dụ:
+#   lib/features/auth/
+#   lib/features/groups/
+#   lib/features/expenses/
+#
+# Bên trong mỗi tính năng nên tách ba lớp: data (gọi API), domain (mô hình và
+# logic), presentation (màn hình và widget). Phần dùng chung nằm ở lib/core/.

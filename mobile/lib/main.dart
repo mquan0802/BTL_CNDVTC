@@ -1,0 +1,41 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'core/logging/app_logger.dart';
+import 'core/router/app_router.dart';
+import 'core/theme/app_theme.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Mọi lỗi chưa được bắt trong cây widget đều đi qua đây, nhờ vậy không có lỗi
+  // nào biến mất im lặng khi chạy trên máy thật.
+  FlutterError.onError = (details) {
+    AppLogger.error(
+      details.exceptionAsString(),
+      context: 'FlutterError',
+      error: details.exception,
+      stackTrace: details.stack,
+    );
+  };
+
+  runApp(const ProviderScope(child: GroupExpenseApp()));
+}
+
+class GroupExpenseApp extends ConsumerWidget {
+  const GroupExpenseApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final router = ref.watch(routerProvider);
+
+    return MaterialApp.router(
+      title: 'Quản lý chi tiêu nhóm',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
+      routerConfig: router,
+    );
+  }
+}

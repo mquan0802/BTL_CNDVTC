@@ -1,0 +1,2 @@
+# Thư mục chứa migration của TypeORM.
+# Mọi thay đổi schema đều đi qua đây, và chỉ một người phụ trách merge migration.

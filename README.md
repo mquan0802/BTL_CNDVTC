@@ -1,0 +1,184 @@
+# Ứng dụng quản lý chi tiêu, chia tiền và theo dõi công nợ nhóm
+
+Đồ án môn Lập trình di động — Học viện Ngân hàng.
+
+Kho mã này hiện chỉ chứa **bộ khung (base)**. Toàn bộ module nghiệp vụ do các thành viên trong nhóm tự triển khai theo phân công.
+
+---
+
+## Thành phần
+
+| Thư mục | Nội dung | Công nghệ |
+|---|---|---|
+| [backend/](backend/) | API máy chủ | NestJS 11 · TypeORM · PostgreSQL |
+| [mobile/](mobile/) | Ứng dụng di động | Flutter 3.47 · Riverpod · go_router · Dio |
+| [docker-compose.yml](docker-compose.yml) | PostgreSQL 17 và Redis 7 cho môi trường phát triển | Docker |
+
+Bản đặc tả thiết kế đầy đủ nằm ở thư mục `Tài Liệu/docs/superpowers/specs/`.
+
+---
+
+## Chạy dự án lần đầu
+
+### 1. Khởi động cơ sở dữ liệu
+
+```bash
+docker compose up -d
+```
+
+Lệnh này dựng PostgreSQL ở cổng 5432 và Redis ở cổng 6379. Kiểm tra bằng `docker compose ps`.
+
+> Nếu máy đã cài sẵn PostgreSQL và cổng 5432 bị chiếm, hãy sửa cổng trong `docker-compose.yml` và trong `backend/.env` cho khớp.
+
+### 2. Chạy backend
+
+```bash
+cd backend
+cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
+npm install
+npm run start:dev
+```
+
+- API: `http://localhost:3000/api/v1`
+- Tài liệu Swagger: `http://localhost:3000/api/v1/docs`
+- Kiểm tra sức khỏe: `http://localhost:3000/api/v1/health`
+
+Nếu thiếu biến môi trường, ứng dụng sẽ **không khởi động** và in ra đúng biến nào đang thiếu. Đây là cố ý, để lỗi cấu hình lộ ra ngay chứ không ẩn nấp tới lúc chạy thật.
+
+### 3. Chạy ứng dụng di động
+
+```bash
+cd mobile
+flutter pub get
+flutter run
+```
+
+Màn hình tạm có nút **Kiểm tra kết nối backend** — bấm vào để xác nhận toàn bộ chuỗi Flutter → Dio → NestJS → PostgreSQL đã thông.
+
+**Địa chỉ API mặc định là `http://10.0.2.2:3000/api/v1`** (cách máy ảo Android trỏ về `localhost` của máy tính). Với các nền tảng khác:
+
+```bash
+# Chạy trên Chrome hoặc iOS simulator
+flutter run --dart-define=API_BASE_URL=http://localhost:3000/api/v1
+
+# Chạy trên điện thoại thật cùng mạng Wi-Fi
+flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3000/api/v1
+```
+
+> ⚠️ **Android toolchain chưa được cài trên máy hiện tại.** Muốn build APK hoặc chạy máy ảo Android, cần cài Android Studio kèm Android SDK, rồi chạy `flutter doctor` để kiểm tra lại. Hiện tại chỉ chạy được trên Chrome.
+
+---
+
+## Bộ khung có sẵn những gì
+
+### Backend
+
+```
+backend/src/
+├── config/
+│   ├── configuration.ts        # Gom biến môi trường thành cấu hình có kiểu
+│   └── env.validation.ts       # Kiểm tra biến môi trường lúc khởi động (Joi)
+├── database/
+│   ├── database.module.ts      # Kết nối PostgreSQL, tự nạp entity của các module
+│   ├── data-source.ts          # DataSource cho TypeORM CLI (migration)
+│   └── migrations/             # Nơi chứa migration
+├── common/
+│   ├── exceptions/
+│   │   └── business.exception.ts   # Ngoại lệ nghiệp vụ kèm mã lỗi ổn định
+│   ├── filters/
+│   │   └── all-exceptions.filter.ts # Chuẩn hóa mọi phản hồi lỗi
+│   ├── interceptors/
+│   │   └── logging.interceptor.ts   # Ghi log request kèm thời gian xử lý
+│   ├── logger/
+│   │   └── app-logger.service.ts    # Logger JSON ở production, dễ đọc ở dev
+│   └── middleware/
+│       └── request-id.middleware.ts # Gắn mã truy vết cho mỗi request
+├── health/                     # Endpoint kiểm tra sức khỏe
+├── app.module.ts               # Nơi đăng ký các module nghiệp vụ
+└── main.ts                     # Khởi động, CORS, ValidationPipe, Swagger
+```
+
+### Mobile
+
+```
+mobile/lib/
+├── core/
+│   ├── config/app_config.dart          # Địa chỉ API và các cờ cấu hình
+│   ├── logging/app_logger.dart         # Logger có phân mức, tự tắt ở bản phát hành
+│   ├── network/
+│   │   ├── dio_client.dart             # Dio dùng chung kèm interceptor
+│   │   └── api_exception.dart          # Ngoại lệ thống nhất cho lỗi API
+│   ├── router/app_router.dart          # Định tuyến go_router
+│   └── theme/app_theme.dart            # Chủ đề sáng và tối
+├── features/                           # Mỗi người một thư mục tính năng tại đây
+└── main.dart
+```
+
+---
+
+## Bộ khung **không** có gì
+
+Đây là phần việc của nhóm, cố ý để trống:
+
+- Module `auth`, `users`, `friendships`, `groups`, `labels`
+- Module `expenses`, `settlements`, `ledger`, `statistics`
+- Module `payments`, `notifications`, worker nền, Mock Payment Gateway
+- Toàn bộ entity và migration — **thiết kế cơ sở dữ liệu do nhóm tự làm**
+- Mọi màn hình thật của ứng dụng di động
+
+---
+
+## Quy ước bắt buộc
+
+Những quy ước dưới đây bảo vệ tính đúng đắn của phần tài chính. Vi phạm chúng sẽ gây lỗi khó tìm về sau.
+
+1. **Tiền là số nguyên VND.** Dùng `bigint` trong cơ sở dữ liệu và `int` trong Dart. Tuyệt đối không dùng `float` hay `double` cho số tiền.
+2. **Schema chỉ đổi bằng migration.** `DB_SYNCHRONIZE` luôn để `false` khi làm việc chung. Chỉ một người phụ trách merge migration.
+3. **Ném `BusinessException` kèm mã lỗi**, không ném `HttpException` trần:
+   ```ts
+   throw new BusinessException('EXPENSE_LOCKED', 'Khoản chi đã bị khóa');
+   ```
+   Phía Flutter phân nhánh theo `errorCode`, không so sánh nội dung `message`.
+4. **Module không truy vấn thẳng vào bảng của module khác.** Giao tiếp qua service được export.
+5. **Đọc cấu hình qua `ConfigService`**, không đọc thẳng `process.env` ngoài thư mục `config/`.
+6. **Dùng `AppLogger`, không dùng `print` hay `console.log`.**
+7. **Mọi DTO đều có decorator kiểm tra của `class-validator`.** `ValidationPipe` đã bật `whitelist` và `forbidNonWhitelisted`, nên trường không khai báo sẽ bị loại bỏ hoặc báo lỗi.
+
+---
+
+## Lệnh hay dùng
+
+### Backend
+
+```bash
+npm run start:dev        # Chạy chế độ theo dõi thay đổi
+npm run build            # Biên dịch
+npm run test             # Chạy kiểm thử đơn vị
+npm run lint             # Kiểm tra và sửa lỗi định dạng
+
+npm run migration:create -- src/database/migrations/TenMigration
+npm run migration:generate -- src/database/migrations/TenMigration
+npm run migration:run
+npm run migration:revert
+```
+
+### Mobile
+
+```bash
+flutter run              # Chạy ứng dụng
+flutter test             # Chạy kiểm thử
+flutter analyze          # Phân tích tĩnh
+flutter build apk        # Đóng gói APK (cần Android SDK)
+```
+
+---
+
+## Việc tiếp theo
+
+| Người | Việc đầu tiên |
+|---|---|
+| BE-1 | Thiết kế schema, viết migration đầu tiên, dựng module `auth` |
+| BE-2 | Dựng module `expenses` cùng hàm chia tiền và kiểm thử theo thuộc tính cho bất biến tổng số dư bằng 0 |
+| BE-3 | Dựng khung `notifications` và Mock Payment Gateway |
+| MB-1 | Dựng luồng đăng nhập và danh sách nhóm trong `lib/features/` |
+| MB-2 | Dựng màn hình số dư và thống kê |

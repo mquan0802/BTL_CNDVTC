@@ -1,0 +1,30 @@
+import * as Joi from 'joi';
+
+/**
+ * Schema kiểm tra biến môi trường.
+ *
+ * Ứng dụng sẽ KHÔNG khởi động nếu thiếu hoặc sai biến môi trường.
+ * Điều này giúp phát hiện lỗi cấu hình ngay lúc chạy lệnh start,
+ * thay vì để lỗi xuất hiện giữa chừng khi đã có người dùng thật.
+ */
+export const envValidationSchema = Joi.object({
+  NODE_ENV: Joi.string()
+    .valid('development', 'test', 'production')
+    .default('development'),
+  PORT: Joi.number().port().default(3000),
+  API_PREFIX: Joi.string().default('api/v1'),
+
+  DB_HOST: Joi.string().required(),
+  DB_PORT: Joi.number().port().default(5432),
+  DB_USERNAME: Joi.string().required(),
+  DB_PASSWORD: Joi.string().allow('').required(),
+  DB_NAME: Joi.string().required(),
+  DB_SYNCHRONIZE: Joi.boolean().default(false),
+  DB_LOGGING: Joi.boolean().default(false),
+
+  LOG_LEVEL: Joi.string()
+    .valid('error', 'warn', 'log', 'debug', 'verbose')
+    .default('log'),
+
+  CORS_ORIGIN: Joi.string().default('*'),
+});
