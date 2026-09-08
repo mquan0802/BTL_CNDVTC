@@ -28,7 +28,7 @@ Mục tiêu thứ tư là ràng buộc quan trọng nhất. Một ứng dụng c
 
 ### Trong phạm vi
 
-Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; bình luận và phản đối khoản chi; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; chốt sổ và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
+Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; yêu cầu thanh toán giữa các thành viên; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; chốt sổ và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
 
 ### Ngoài phạm vi
 
@@ -44,7 +44,7 @@ Nhận diện hóa đơn bằng ảnh hoặc giọng nói với AI; trợ lý AI
 
 | Vai trò | Phạm vi | Quyền |
 |---|---|---|
-| **Thành viên nhóm** (`MEMBER`) | Trong một nhóm | Xem toàn bộ chi tiêu và số dư của nhóm; tạo khoản chi; sửa/xóa khoản chi **do chính mình tạo** khi chưa bị khóa; ghi nhận và xác nhận thanh toán; rời nhóm khi số dư bằng 0 |
+| **Thành viên nhóm** (`MEMBER`) | Trong một nhóm | Xem toàn bộ chi tiêu và số dư của nhóm; tạo khoản chi; sửa/xóa khoản chi **do chính mình tạo** khi còn `ACTIVE`, và sửa mô tả, danh mục, ảnh hóa đơn của khoản chi mình tạo kể cả khi đã `LOCKED`; ghi nhận và xác nhận thanh toán; rời nhóm khi số dư bằng 0 |
 | **Chủ nhóm** (`OWNER`) | Trong một nhóm | Toàn bộ quyền của `MEMBER`, cộng thêm: sửa thông tin nhóm, mời và xóa thành viên, tạo chi tiêu định kỳ, lưu trữ nhóm |
 | **Quản trị hệ thống** | Toàn hệ thống | Trang web nội bộ **chỉ-đọc**: xem danh sách người dùng và nhóm, khóa tài khoản vi phạm, xem log hệ thống. **Không có quyền sửa dữ liệu tài chính của bất kỳ nhóm nào** |
 
@@ -60,7 +60,7 @@ Việc giới hạn quản trị viên ở mức chỉ-đọc là có chủ đí
 |---|---|---|
 | **QĐ-1** | **Công nợ cấn trừ trong phạm vi từng nhóm**, không cấn trừ xuyên nhóm | Mỗi nhóm là một sổ khép kín, luôn thỏa mãn `Σ số dư = 0`. Dễ chứng minh đúng, dễ kiểm thử, dễ giải thích cho người dùng. Cấn trừ xuyên nhóm buộc mỗi lần trả tiền phải phân bổ ngược vào nhiều nhóm — phức tạp không tương xứng giá trị |
 | **QĐ-2** | **Số dư ròng là nguồn sự thật**, không lưu quan hệ nợ theo từng cặp | Thanh toán tối ưu sinh ra giao dịch giữa hai người vốn không nợ nhau trực tiếp (A nợ B, B nợ C, A sẽ trả C dù A nợ B). Mô hình nợ theo cặp mâu thuẫn với chính tính năng này |
-| **QĐ-3** | **Khoản chi bị khóa sau khi phát sinh thanh toán**; sửa sai bằng khoản chi điều chỉnh | Nếu sửa được khoản chi sau khi người khác đã chuyển tiền dựa trên số dư cũ, hệ thống tạo ra tranh chấp mới. Bút toán điều chỉnh là cách kế toán chuẩn giải quyết việc này |
+| **QĐ-3** | **Khoản chi bị khóa sau khi phát sinh thanh toán**; sửa sai bằng khoản chi mới, không sửa bản ghi cũ | Nếu sửa được khoản chi sau khi người khác đã chuyển tiền dựa trên số dư cũ, hệ thống tạo ra tranh chấp mới. Ghi thêm chứ không ghi đè là cách kế toán chuẩn giải quyết việc này, và nó không cần thực thể nào mới: sai ở đâu thì tạo một **khoản chi mới** ghi rõ trong mô tả rằng nó bù cho khoản nào. Không có loại bút toán điều chỉnh riêng, không có tham chiếu ngược, và **không có số tiền âm ở bất kỳ đâu** |
 | **QĐ-4** | **Mọi thành viên nhóm phải là tài khoản đã đăng ký** | Đơn giản hóa mô hình dữ liệu và luồng xác thực. Đánh đổi: người chưa cài ứng dụng không thể tham gia nhóm — bù lại bằng luồng mời qua QR và deep link thật mượt  |
 | **QĐ-5** | **Tích hợp thanh toán bằng Mock Payment Gateway tự xây**, kèm đường lui xác nhận thủ công | Cho phép trình diễn trọn vẹn kiến trúc webhook (ký HMAC, chống trùng, chống phát lại, đối soát) mà không phụ thuộc dịch vụ bên thứ ba và không xử lý tiền thật |
 | **QĐ-6** | **Kiến trúc monolith modular + worker nền qua hàng đợi** | Phù hợp nhóm 5 người trong 12–15 tuần. Thể hiện được kiến thức hàng đợi và xử lý bất đồng bộ mà không tiêu tốn thời gian cho hạ tầng microservices |
@@ -85,10 +85,7 @@ erDiagram
     GROUP ||--o{ RECURRING_RULE : "chi tiêu định kỳ"
     GROUP ||--o| GROUP_CLOSURE : "chốt sổ"
     EXPENSE ||--|{ EXPENSE_SHARE : "phân chia thành"
-    EXPENSE ||--o| EXPENSE : "điều chỉnh cho"
-    EXPENSE ||--o{ EXPENSE_COMMENT : "bình luận và phản đối"
     GROUP_MEMBER ||--o{ EXPENSE_SHARE : "chịu phần"
-    GROUP_MEMBER ||--o{ EXPENSE_COMMENT : "viết"
     SETTLEMENT ||--o| PAYMENT_INTENT : "đối soát qua"
 ```
 
@@ -99,12 +96,11 @@ erDiagram
 - **GROUP_LABEL** — nhãn phân loại nhóm, **thuộc sở hữu riêng của từng người dùng và chỉ người đó nhìn thấy**. Cùng một nhóm có thể được A gắn nhãn "Du lịch" và B gắn nhãn "Bạn cấp 3". Có biểu tượng và màu tùy chọn.
 - **GROUP** — nhóm chi tiêu: tên, ảnh, loại, chủ nhóm, trạng thái hoạt động hoặc đã lưu trữ.
 - **GROUP_MEMBER** — tư cách thành viên của một người dùng trong một nhóm, kèm vai trò `OWNER` hoặc `MEMBER`, thời điểm tham gia và rời nhóm. **Mọi tính toán tài chính tham chiếu tới bản ghi này, không tham chiếu trực tiếp tới USER** — nhờ đó người rời nhóm vẫn giữ nguyên lịch sử.
-- **EXPENSE** — một khoản chi: nhóm, người đã trả, số tiền, mô tả, thời điểm chi, kiểu chia, ảnh đính kèm, trạng thái, và tham chiếu tới khoản chi mà nó điều chỉnh (nếu là bút toán điều chỉnh).
+- **EXPENSE** — một khoản chi: nhóm, người đã trả, số tiền, mô tả, thời điểm chi, kiểu chia, ảnh đính kèm, trạng thái.
 - **EXPENSE_SHARE** — phần một thành viên phải chịu trong một khoản chi. Tổng các phần **luôn bằng đúng** số tiền khoản chi.
-- **SETTLEMENT** — một lần chuyển tiền giữa hai thành viên: người trả, người nhận, số tiền, phương thức, trạng thái, thời điểm xác nhận.
+- **SETTLEMENT** — một lần chuyển tiền giữa hai thành viên: người trả, người nhận, số tiền, phương thức, trạng thái, **người tạo**, thời điểm xác nhận. Một bản ghi `PENDING` do **chủ nợ** tạo ra chính là một *yêu cầu thanh toán* (Mục 7.5) — không có thực thể riêng cho việc đó.
 - **PAYMENT_INTENT** — yêu cầu thanh toán do hệ thống sinh ra kèm mã tham chiếu duy nhất và mã QR, dùng để đối soát webhook với đúng khoản thanh toán.
 - **LEDGER_ENTRY** — bản ghi nhật ký **chỉ thêm, không sửa, không xóa**: ai làm gì, lúc nào, dữ liệu trước và sau. Toàn nhóm nhìn thấy.
-- **EXPENSE_COMMENT** — bình luận trên một khoản chi. Một bình luận có thể được đánh dấu là **phản đối** kèm lý do; khi đó khoản chi chuyển sang trạng thái `DISPUTED` (xem Mục 7.4).
 - **GROUP_CLOSURE** — bản chốt sổ của một nhóm: thời điểm chốt, người chốt, và bản tổng kết bất biến tại thời điểm đó (xem Mục 7.13).
 - **RECURRING_RULE** — quy tắc chi tiêu định kỳ: chu kỳ, người phụ trách, cách chia mặc định, và cờ cho biết có cần xác nhận số tiền trước khi sinh khoản chi hay không.
 
@@ -123,21 +119,25 @@ Số dư của một thành viên là **hàm thuần túy** tính lại từ d�
 ```
 số_dư(m) = Σ(khoản chi m đã trả)
          − Σ(phần m phải chịu)
-         + Σ(thanh toán m đã nhận)
-         − Σ(thanh toán m đã trả)
+         − Σ(thanh toán m đã nhận)
+         + Σ(thanh toán m đã trả)
 ```
 
 Số dư dương nghĩa là nhóm đang nợ người đó; số dư âm nghĩa là người đó đang nợ nhóm.
+
+**Chú ý dấu của hai hạng tử thanh toán.** Nhận tiền **giảm** phần nhóm còn nợ mình, nên nó mang dấu trừ; trả tiền **giảm** phần mình còn nợ nhóm, nên nó mang dấu cộng. Đảo hai dấu này là lỗi dễ mắc và hậu quả nặng: số dư sẽ *phân kỳ* thay vì tiến về 0. Ví dụ A trả 100.000 chia đôi với B (A `+50.000`, B `−50.000`), rồi B trả A 50.000 — với dấu đúng cả hai về `0`; với dấu ngược, A thành `+100.000` và B thành `−100.000`, càng thanh toán càng xa nhau.
 
 Việc không lưu số dư loại bỏ hoàn toàn nguy cơ dữ liệu mâu thuẫn — trạng thái tính toán không bao giờ lệch khỏi dữ liệu gốc vì nó không tồn tại độc lập. Nếu về sau phát sinh vấn đề hiệu năng, giải pháp là bộ nhớ đệm có khóa vô hiệu, **không phải** cột số dư ghi trong bảng.
 
 ### 6.2 Bất biến bắt buộc
 
-Ba điều kiện sau phải đúng tại **mọi thời điểm**, và được kiểm chứng bằng kiểm thử tự động:
+Năm điều kiện sau phải đúng tại **mọi thời điểm**, và được kiểm chứng bằng kiểm thử tự động:
 
 1. `Σ(EXPENSE_SHARE.số_tiền) = EXPENSE.số_tiền` — với mọi khoản chi, kiểm tra ngay khi tạo.
 2. `Σ(số_dư của mọi thành viên trong nhóm) = 0` — với mọi nhóm, tại mọi thời điểm.
-3. Mọi số tiền là số nguyên không âm, đơn vị VND, lưu bằng kiểu `decimal` với phần thập phân bằng 0 và đi qua tầng ứng dụng dưới dạng chuỗi (Mục 6.6).
+3. **Thực hiện hết mọi giao dịch do Mục 6.5 gợi ý thì số dư của *từng* thành viên bằng 0**, không chỉ tổng bằng 0. Bất biến 2 một mình không đủ: một công thức sai dấu ở 6.1 vẫn cho tổng bằng 0 trong khi từng số dư phân kỳ đối xứng, nên phải kiểm cả hai.
+4. **Thanh toán chỉ triệt tiêu nghĩa vụ, không bao giờ tạo ra nghĩa vụ mới.** Mọi nghĩa vụ trong nhóm sinh ra từ `EXPENSE`; `SETTLEMENT` chỉ làm nghĩa vụ đã có tiến về 0. Hệ quả trực tiếp của bất biến này là giới hạn của yêu cầu thanh toán ở Mục 7.5.
+5. Mọi số tiền là số nguyên không âm, đơn vị VND, lưu bằng kiểu `decimal` với phần thập phân bằng 0 và đi qua tầng ứng dụng dưới dạng chuỗi (Mục 6.6).
 
 ### 6.3 Quy tắc phân bổ đồng lẻ
 
@@ -178,6 +178,8 @@ flowchart TD
 
 **Đặc tính cần nêu rõ trong báo cáo:** thuật toán tham lam này cho ra **tối đa n−1 giao dịch** với nhóm n người (so với tối đa n(n−1)/2 nếu trả theo từng cặp). Bài toán tìm số giao dịch tối thiểu tuyệt đối là **NP-hard** (quy về bài toán phân hoạch tập hợp), nên đây là **thuật toán xấp xỉ**, không phải tối ưu tuyệt đối. Trình bày trung thực điểm này thể hiện hiểu biết thuật toán tốt hơn là tuyên bố "tối ưu".
 
+Danh sách gợi ý này được **tính lại mỗi lần hiển thị** và không lưu xuống đâu cả. Màn kế hoạch thanh toán còn một mục thứ hai nằm tách rời bên cạnh nó — các yêu cầu thanh toán do thành viên tự tạo (Mục 7.5). Thuật toán ở mục này không biết gì về các yêu cầu đó và không cần biết.
+
 **Gợi ý thanh toán không được lưu vào cơ sở dữ liệu.** Chúng được tính lại mỗi lần người dùng mở màn hình. Chỉ khi người dùng thực sự bấm thanh toán thì mới sinh bản ghi `SETTLEMENT`.
 
 ### 6.6 Biểu diễn và lưu trữ số tiền
@@ -189,9 +191,6 @@ QĐ-7 chốt ba điều tách rời nhau. **Giá trị** của tiền là số n
 ```sql
 -- khoản chi, phần chia, thanh toán
 amount DECIMAL(20, 0) NOT NULL CHECK (amount >= 0)
-
--- khoản chi điều chỉnh: được phép âm (Mục 7.4)
-delta  DECIMAL(20, 0) NOT NULL
 ```
 
 Giữ kiểu số ở tầng lưu trữ đem lại ba thứ mà một cột chuỗi không có: ràng buộc "không âm" viết thẳng bằng phép so sánh chứ không phải biểu thức chính quy; `SUM()`, `ORDER BY` và lọc theo khoảng giá trị chạy đúng và dùng được index; và mọi giá trị không phải số bị từ chối ngay tại lệnh ghi.
@@ -200,7 +199,7 @@ Giữ kiểu số ở tầng lưu trữ đem lại ba thứ mà một cột chu�
 
 **Vì sao biểu diễn ở tầng ứng dụng là chuỗi.** Driver `pg` trả cột `decimal` về JavaScript dưới dạng **chuỗi**, và đó là hành vi mặc định có chủ đích: `number` của JavaScript là số dấu phẩy động 64 bit, chỉ nguyên vẹn tới `2^53 − 1`, nên chuyển đổi tự động sẽ làm hỏng giá trị ngay tại biên mà không ai nhìn thấy. Ta không chống lại hành vi đó mà giữ nguyên chuỗi suốt chặng còn lại: repository → service → API → model Flutter.
 
-**Quy ước biểu diễn.** Chuỗi số tiền hợp lệ chỉ gồm chữ số `0`–`9`: không dấu phân cách nghìn, không dấu thập phân, không khoảng trắng, không ký hiệu tiền tệ, không dạng mũ, và không có số 0 thừa ở đầu — `"0"` hợp lệ, `"007"` thì không. Riêng số tiền của khoản chi điều chỉnh được phép mang một dấu `-` đứng trước. Dạng chuẩn hóa này giúp mỗi giá trị chỉ có đúng một cách viết, nhờ đó so sánh chuỗi và so sánh số luôn cho cùng kết quả.
+**Quy ước biểu diễn.** Chuỗi số tiền hợp lệ chỉ gồm chữ số `0`–`9`: không dấu phân cách nghìn, không dấu thập phân, không khoảng trắng, không ký hiệu tiền tệ, không dạng mũ, và không có số 0 thừa ở đầu — `"0"` hợp lệ, `"007"` thì không. Không có giá trị âm ở bất kỳ đâu (QĐ-3). Dạng chuẩn hóa này giúp mỗi giá trị chỉ có đúng một cách viết, nhờ đó so sánh chuỗi và so sánh số luôn cho cùng kết quả.
 
 **Phía tầng service.** Đây là **nơi duy nhất** được phép chuyển đổi và tính toán. Repository trả về chuỗi; service chuyển sang `BigInt` để cộng trừ, chia phần, netting; kết quả chuyển ngược về chuỗi bằng `.toString()` trước khi ghi xuống hoặc trả ra ngoài. Bắt buộc dùng `BigInt` chứ không dùng `number`, vì lý do đã nêu ở trên và vì với `BigInt`, phép `/` vốn đã là chia lấy phần nguyên còn `%` cho phần dư — khớp trực tiếp với quy tắc dồn đồng lẻ ở Mục 6.3.
 
@@ -251,7 +250,7 @@ Nhãn **thuộc sở hữu riêng và chỉ chủ sở hữu nhìn thấy**. Cù
 
 Tạo khoản chi trong một nhóm gồm: mô tả, số tiền, người đã trả, thời điểm chi, danh mục, ảnh hóa đơn đính kèm (tùy chọn), và cách chia theo một trong bốn kiểu ở Mục 6.4.
 
-Cho phép **tạo khoản chi hộ người khác** (A ghi nhận "B đã trả tiền taxi"). Trường hợp này hệ thống ghi rõ trong nhật ký ai là người nhập liệu và thông báo cho người được ghi là đã trả tiền, để họ phản đối nếu sai — cơ chế phản đối được định nghĩa ở phần dưới của mục này.
+Cho phép **tạo khoản chi hộ người khác** (A ghi nhận "B đã trả tiền taxi"). Trường hợp này hệ thống ghi rõ trong nhật ký ai là người nhập liệu và **thông báo cho người được ghi là đã trả tiền**. Nếu sai, người đó tự sửa khi khoản chi còn `ACTIVE`, hoặc tạo một khoản chi mới để bù khi nó đã `LOCKED`.
 
 **Vòng đời khoản chi:**
 
@@ -260,32 +259,40 @@ stateDiagram-v2
     [*] --> ACTIVE: Tạo khoản chi
     ACTIVE --> ACTIVE: Sửa (người tạo, còn ACTIVE)
     ACTIVE --> DELETED: Xóa (người tạo, còn ACTIVE)
-    ACTIVE --> DISPUTED: Thành viên liên quan phản đối
-    DISPUTED --> ACTIVE: Rút phản đối, hoặc người tạo đã sửa
-    DISPUTED --> DELETED: Người tạo thừa nhận sai và xóa
     ACTIVE --> LOCKED: Nhóm phát sinh thanh toán hoàn tất
-    LOCKED --> LOCKED: Không thể sửa hay xóa
-    LOCKED --> [*]: Sửa sai bằng khoản chi điều chỉnh mới
+    LOCKED --> LOCKED: Sửa mô tả, danh mục, ảnh (vào nhật ký)
+    LOCKED --> [*]: Sửa số tiền sai bằng khoản chi mới
     DELETED --> [*]
 ```
 
-**Phạm vi khóa cần định nghĩa rõ:** khi một thanh toán trong nhóm chuyển sang trạng thái hoàn tất, **mọi khoản chi đang ở `ACTIVE` tại thời điểm đó** của nhóm chuyển sang `LOCKED`. Lý do: số dư là con số tổng hợp từ toàn bộ khoản chi, nên người trả tiền đã trả dựa trên tất cả chúng, không thể tách riêng khoản nào. Khoản chi tạo **sau** thời điểm thanh toán vẫn ở `ACTIVE` cho tới lần thanh toán hoàn tất kế tiếp.
+**Khóa những khoản chi nào.** Khi một thanh toán trong nhóm chuyển sang trạng thái hoàn tất, **mọi khoản chi đang ở `ACTIVE` tại thời điểm đó** của nhóm chuyển sang `LOCKED`. Lý do: số dư là con số tổng hợp từ toàn bộ khoản chi, nên người trả tiền đã trả dựa trên tất cả chúng, không thể tách riêng khoản nào. Khoản chi tạo **sau** thời điểm thanh toán vẫn ở `ACTIVE` cho tới lần thanh toán hoàn tất kế tiếp.
+
+**Khóa những trường nào.** `LOCKED` chỉ chặn các trường **làm đổi số dư**: số tiền, kiểu chia, người đã trả, danh sách người phải chịu, và việc xóa. Những trường không ảnh hưởng một đồng nào — **mô tả, danh mục, ảnh hóa đơn** — vẫn sửa được, và mọi lần sửa đều vào nhật ký nhóm. Khóa cả những trường này không bảo vệ thêm được gì mà chỉ khiến một lỗi chính tả sống mãi; giữ chúng mở còn cho phép người dùng sửa mô tả của khoản chi sai để trỏ sang khoản chi bù nó.
 
 Khoản chi bị xóa được đánh dấu xóa mềm và vẫn hiện trong nhật ký; nó chỉ ngừng tham gia vào tính toán số dư.
 
-**Khoản chi điều chỉnh** là một khoản chi mới, tham chiếu ngược tới khoản chi cần sửa, mang số tiền chênh lệch (có thể âm). Giao diện hiển thị hai bản ghi liên kết với nhau để người dùng hiểu điều gì đã xảy ra.
+**Sửa sai số tiền của một khoản chi đã `LOCKED`.** Không có đường nào sửa được con số cũ, kể cả chủ nhóm. Nhóm có hai lựa chọn, và tài liệu này cố ý không ép lựa chọn nào:
 
-**Bình luận và phản đối khoản chi.** Mỗi khoản chi có một luồng bình luận để các thành viên trao đổi ngay tại chỗ, thay vì tranh luận ở nơi khác rồi quên mất kết luận.
+- **Giải quyết ngoài ứng dụng** — hai bên tự đưa lại tiền cho nhau. Hệ thống không biết và không cần biết.
+- **Tạo một khoản chi mới**, mô tả nói rõ nó bù cho khoản nào. Ghi **thiếu** thì khoản chi bù giữ nguyên người trả cũ. Ghi **thừa** thì đảo vai: người trước đó được ghi là đã trả nay trở thành người **phải chịu** phần chênh, còn người bị tính dư là người trả.
 
-Ngoài bình luận thường, thành viên **bị ảnh hưởng bởi khoản chi** (người được ghi là đã trả, hoặc người phải chịu một phần) có thể bấm **"Tôi không đồng ý"** kèm lý do. Khi đó:
+> A ghi 500.000 chia đều cho A, B, C, D — mỗi người chịu 125.000. Thực tế chỉ 300.000, đáng lẽ mỗi người chịu 75.000. Khoản chi bù: **B trả 50.000, một mình A chịu**; tương tự cho C và D. Nợ của mỗi người với A giảm về đúng 75.000.
 
-- Khoản chi chuyển sang trạng thái `DISPUTED` và hiển thị nổi bật trong danh sách cho **toàn nhóm** nhìn thấy.
-- Hệ thống thông báo cho người tạo khoản chi.
-- Khoản chi vẫn **tiếp tục tham gia tính số dư** như bình thường — phản đối là tín hiệu cần xử lý, không phải lệnh tạm ngưng. Nếu tự động loại khoản chi đang tranh chấp ra khỏi số dư, một người có thể phản đối bừa để né nợ.
-- Hệ thống **chặn tạo thanh toán mới trong nhóm** khi còn khoản chi `DISPUTED` chưa giải quyết. Lý do: thanh toán sẽ khóa toàn bộ khoản chi `ACTIVE`, khiến tranh chấp không còn sửa được nữa.
-- Tranh chấp kết thúc khi người phản đối rút phản đối, hoặc người tạo sửa lại khoản chi cho đúng, hoặc người tạo xóa nó. Mọi bước đều ghi vào nhật ký nhóm.
+Cách này giữ được điều quan trọng nhất: số tiền **luôn dương**, và mọi nghĩa vụ vẫn sinh ra từ `EXPENSE` chứ không từ `SETTLEMENT` (bất biến 4, Mục 6.2). Cố ý **không** làm loại "bút toán điều chỉnh" riêng có tham chiếu ngược và số tiền âm — nó thêm một cột khóa ngoại, một nhánh hiển thị và một ngoại lệ cho ràng buộc không âm, đổi lấy đúng một thứ là cái mũi tên vẽ trên giao diện, thứ mà mô tả của khoản chi bù đã nói được.
 
-**Chống sửa đồng thời (khóa lạc quan).** Mỗi khoản chi mang một số phiên bản, tăng sau mỗi lần sửa. Yêu cầu cập nhật phải gửi kèm số phiên bản mà người dùng đang xem; nếu số này không khớp với số hiện tại trong cơ sở dữ liệu, hệ thống từ chối và báo "khoản chi vừa được người khác thay đổi, hãy xem lại". Không có cơ chế này, hai người sửa cùng lúc sẽ có một người ghi đè thay đổi của người kia mà không ai biết — với dữ liệu tài chính, đó là mất tiền im lặng.
+**Không có bình luận và không có phản đối.** Hệ thống cố ý dừng lại ở số liệu tài chính: ghi nhận khoản chi, chia tiền, tính số dư, gợi ý và ghi nhận thanh toán. Việc các thành viên trao đổi, tranh luận hay thuyết phục nhau là chuyện xảy ra **ngoài ứng dụng** — thêm luồng bình luận và cơ chế phản đối vào đây là kéo đồ án sang nghiệp vụ mạng xã hội, vốn không phục vụ mục tiêu nào của nó. Khi số liệu sai, ứng dụng cung cấp các đường **ghi thêm bản ghi** để số dư khớp lại — khoản chi bù ở trên, và yêu cầu thanh toán ở Mục 7.5 — chứ không cung cấp nơi để tranh luận về nó.
+
+**Chống ghi đè bằng dữ liệu cũ (khóa lạc quan).** Mỗi khoản chi mang một số phiên bản, tăng sau mỗi lần sửa. Yêu cầu cập nhật phải gửi kèm số phiên bản mà người dùng đang xem; nếu số này không khớp với số hiện tại trong cơ sở dữ liệu, hệ thống từ chối và báo "khoản chi này đã thay đổi kể từ lúc bạn mở nó, hãy xem lại".
+
+Cần nói rõ cơ chế này **không** dùng để phân xử giữa hai người, vì theo QT-06 chỉ có đúng **một** người được ghi vào một khoản chi là người tạo ra nó. Thứ nó chặn là **chính người đó ghi đè bằng một bản dữ liệu đã cũ**. Số phiên bản không đo thời gian, nó đo độ ôi của dữ liệu, nên ba tình huống dưới đây đều rơi vào nó dù không có ai tranh chấp với ai:
+
+- **Đồng bộ ngoại tuyến (Mục 7.14)** — ca thống trị, và là lý do chính đáng nhất để giữ cơ chế này. Thiết bị mất mạng ở quán ăn, người dùng sửa khoản chi, hai tiếng sau mới đồng bộ; trong khoảng đó bản trên máy chủ đã đổi. Đây là hành vi bình thường của tính năng ngoại tuyến chứ không phải sự cố hiếm.
+- **Hai thiết bị của cùng một người** — điện thoại và web, hoặc máy cũ còn đăng nhập.
+- **Màn hình sửa mở quá lâu** — mở ra, bỏ điện thoại vào túi, rồi mới bấm Lưu trên dữ liệu đã ôi.
+
+Không có cơ chế này, bản cũ sẽ đè lên bản mới mà không ai biết — với dữ liệu tài chính, đó là mất tiền im lặng. Giá phải trả gần bằng không: một cột số nguyên, và câu lệnh cập nhật kèm điều kiện `WHERE id = ? AND version = ?` rồi coi số dòng bị ảnh hưởng bằng 0 là xung đột.
+
+Đừng nhầm nó với **khóa chống trùng** (QT-23): số phiên bản chặn *ghi đè dữ liệu cũ*, khóa chống trùng chặn *ghi hai lần cùng một thao tác* khi ứng dụng gửi lại. Hai cơ chế giải hai bài toán khác nhau và cần cả hai.
 
 ### 7.5 Ghi nhận thanh toán
 
@@ -294,6 +301,31 @@ Hai đường ghi nhận, luôn tồn tại song song:
 **Đường tự động (qua Mock Payment Gateway):** người nợ bấm thanh toán, hệ thống hiển thị mã QR theo chuẩn VietQR chứa mã tham chiếu duy nhất; người nợ chuyển tiền; cổng thanh toán gửi webhook về; hệ thống đối soát và tự động cập nhật.
 
 **Đường thủ công:** người trả bấm "Tôi đã chuyển", người nhận bấm "Xác nhận đã nhận". Chỉ khi cả hai bước hoàn tất thì thanh toán mới được ghi nhận. Đây là **đường lui bắt buộc** — kịch bản demo không được phụ thuộc hoàn toàn vào webhook.
+
+**Yêu cầu thanh toán.** Ngoài các gợi ý do Mục 6.5 sinh ra, một thành viên **đang được nhóm nợ** có thể tự tạo một yêu cầu trỏ tới một thành viên **đang nợ nhóm**. Về mặt dữ liệu, yêu cầu chính là một `SETTLEMENT` ở trạng thái `PENDING` do chủ nợ tạo — không thực thể mới, không trạng thái mới, vì Mục 9 đã dùng sẵn `SETTLEMENT (PENDING)` cho luồng cổng thanh toán.
+
+*Bản ghi là bất biến.* Số tiền cố định tại thời điểm tạo và **không bao giờ được cập nhật**. Nó ghi lại một sự kiện — "B yêu cầu A trả 50.000 lúc T" — chứ không phải một con số nợ đang biến thiên. Nhờ vậy không có chuyện ghi đè, không có chạy đua giữa lúc trả tiền và lúc nhóm phát sinh khoản chi mới, và không bao giờ xuất hiện số tiền âm. Số nợ thực tế vẫn được tính lại từ Mục 6.1 mỗi lần hiển thị. Muốn đòi thêm thì tạo yêu cầu khác, không sửa yêu cầu cũ.
+
+*Giới hạn số tiền* — đây là thứ giữ cho bất biến 4 ở Mục 6.2 không bị phá:
+
+```
+số tiền yêu cầu ≤ min( |số dư người được yêu cầu|  nếu số dư đó âm,     ngược lại 0
+                     ,  số dư người yêu cầu        nếu số dư đó dương,  ngược lại 0 )
+```
+
+| Số dư hiện tại | A đòi B 50.000 | Kết quả |
+|---|---|---|
+| A `0`, B `0` | `min(0, 0) = 0` | **Từ chối.** "B đang không nợ nhóm khoản nào. Nếu có chi phí phát sinh, hãy tạo khoản chi mới." |
+| A `+100.000`, B `−50.000`, C `−50.000` | `min(50, 100) = 50` | Cho phép |
+| A `+30.000`, B `−50.000`, C `+20.000` | `min(50, 30) = 30` | Chỉ cho đòi 30.000 — A chỉ được nhóm nợ 30.000, phần còn lại của B là của C |
+
+Ca thứ nhất là lý do tồn tại của giới hạn này: nếu cho phép, B chuyển 50.000 và sổ ghi đúng những gì nó thấy — B vừa cho A tiền mà không vì nghĩa vụ nào, nên A trở thành người nợ B. Số dư nhóm không bao giờ về 0 được nữa. **Chi phí phát sinh là khoản chi, phải vào bằng `EXPENSE`.** Ca thứ ba cho thấy vì sao phải dùng `min` chứ không chỉ kiểm "B có nợ không": chỉ kiểm một vế thì A đòi được 50.000 và tự biến mình thành người nợ nhóm 20.000 — vẫn là nghĩa vụ sinh ra từ thanh toán, chỉ nhỏ hơn.
+
+*Chỉ kiểm tại lúc tạo yêu cầu, không kiểm lúc tiền về.* Khi webhook báo tiền đã đến thì tiền đã đến thật, không thể từ chối. Trường hợp đó rơi vào đúng quy tắc "chuyển sai số tiền" ngay bên dưới.
+
+*Các ràng buộc còn lại.* Mỗi cặp thành viên trong một nhóm chỉ được có **tối đa một** yêu cầu `PENDING`, để danh sách kế hoạch không bị làm loạn. Yêu cầu kết thúc khi người được yêu cầu bấm trả — đi tiếp vào một trong hai đường ghi nhận ở trên — hoặc bấm từ chối; người tạo cũng hủy được yêu cầu của mình. Mọi bước đều vào nhật ký nhóm. Khi yêu cầu hoàn tất, nó khóa các khoản chi `ACTIVE` giống hệt mọi thanh toán khác (QĐ-3).
+
+**Màn kế hoạch thanh toán có hai mục tách rời:** *Yêu cầu từ thành viên* và *Gợi ý của hệ thống*. Thuật toán Mục 6.5 giữ nguyên, chạy trên số dư thật và không trừ đi các yêu cầu đang chờ. Hai mục vì thế có thể trùng nhau, và điều đó chấp nhận được: trả trùng chỉ làm số dư đảo chiều, đúng như quy tắc ngay dưới đây, và lần hiển thị sau sẽ tự phản ánh.
 
 **Xử lý chuyển sai số tiền:** hệ thống luôn ghi nhận **đúng số tiền thực nhận** từ webhook, không giả định người dùng chuyển đúng. Nếu chuyển thiếu, phần còn lại vẫn nằm trong số dư; nếu chuyển thừa, số dư đảo chiều. Không có trường hợp ngoại lệ nào cần xử lý riêng vì số dư tự phản ánh đúng thực tế.
 
@@ -330,7 +362,7 @@ Trang web nội bộ, **chỉ-đọc** với dữ liệu tài chính: danh sách
 
 Yêu cầu phi chức năng đặt mục tiêu chịu được 500 khoản chi trong một nhóm. Ở quy mô đó, một danh sách cuộn đơn thuần không còn dùng được — người dùng cần tìm lại "bữa ăn hôm đi Đà Lạt" giữa hàng trăm dòng.
 
-Bộ lọc hỗ trợ: khoảng thời gian, danh mục, người đã trả, thành viên phải chịu, trạng thái (`ACTIVE` / `LOCKED` / `DISPUTED`), và tìm theo từ khóa trong mô tả. Các điều kiện lọc **kết hợp được với nhau**, và màn hình luôn hiển thị tổng số tiền của tập kết quả đang lọc — đây chính là thao tác "tổng hợp thủ công" mà đề tài muốn xóa bỏ.
+Bộ lọc hỗ trợ: khoảng thời gian, danh mục, người đã trả, thành viên phải chịu, trạng thái (`ACTIVE` / `LOCKED`), và tìm theo từ khóa trong mô tả. Các điều kiện lọc **kết hợp được với nhau**, và màn hình luôn hiển thị tổng số tiền của tập kết quả đang lọc — đây chính là thao tác "tổng hợp thủ công" mà đề tài muốn xóa bỏ.
 
 Danh sách phân trang theo con trỏ (cursor) thay vì theo số trang, để không bị lặp hoặc sót bản ghi khi có khoản chi mới được thêm trong lúc người dùng đang cuộn.
 
@@ -370,7 +402,7 @@ Do đó:
 >
 > 1. **Lưu trữ cục bộ bằng gì** — SQLite qua `drift`/`sqflite`, hay `hive`, hay giải pháp khác.
 > 2. **Mô hình đồng bộ** — hàng đợi thao tác chờ gửi lại theo thứ tự, hay đồng bộ theo mốc thời gian thay đổi.
-> 3. **Xử lý xung đột** — khi thao tác ngoại tuyến đụng phải dữ liệu đã đổi trên máy chủ (ví dụ khoản chi đã bị khóa vì có thanh toán trong lúc thiết bị mất mạng), hệ thống báo cho người dùng thế nào và giải quyết ra sao.
+> 3. **Xử lý xung đột** — khi thao tác ngoại tuyến đụng phải dữ liệu đã đổi trên máy chủ, hệ thống báo cho người dùng thế nào và giải quyết ra sao. Lưu ý phải phân biệt hai mức: nếu trong lúc thiết bị mất mạng nhóm phát sinh thanh toán, khoản chi đã chuyển sang `LOCKED` và bản sửa **số tiền** chờ đồng bộ sẽ bị từ chối hẳn, trong khi bản sửa **mô tả, danh mục hoặc ảnh** vẫn đồng bộ thành công (Mục 7.4). Ngoài ra còn mức xung đột số phiên bản, khi khoản chi vẫn `ACTIVE` nhưng đã đổi trên máy chủ trước khi thao tác ngoại tuyến kịp gửi lên.
 >
 > Câu hỏi thứ ba là câu khó nhất và cần được trả lời **trước khi viết dòng mã đầu tiên** của phần này.
 
@@ -523,8 +555,8 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-02 | Tổng số dư của mọi thành viên trong một nhóm luôn bằng 0 |
 | QT-03 | Mọi số tiền là số nguyên VND, không âm, lưu bằng kiểu `decimal` phần thập phân bằng 0 và truyền qua API dưới dạng chuỗi (Mục 6.6) |
 | QT-04 | Phần dư khi chia không hết luôn dồn cho người đã trả tiền |
-| QT-05 | Khoản chi ở trạng thái `LOCKED` không thể sửa hay xóa bằng bất kỳ đường nào |
-| QT-06 | Chỉ người tạo khoản chi hoặc chủ nhóm được sửa khoản chi khi còn `ACTIVE` |
+| QT-05 | Khoản chi ở trạng thái `LOCKED` không thể đổi số tiền, kiểu chia, người đã trả, người phải chịu, và không thể xóa, bằng bất kỳ đường nào |
+| QT-06 | Chỉ **người tạo** khoản chi được sửa hoặc xóa khoản chi đó, và chỉ khi nó còn `ACTIVE`. Chủ nhóm không có quyền này |
 | QT-07 | Không thể rời nhóm khi số dư của mình khác 0 |
 | QT-08 | Không thể xóa thành viên khỏi nhóm khi số dư của họ khác 0 |
 | QT-09 | Không thể xóa nhóm; chỉ lưu trữ, và chỉ khi mọi số dư đều bằng 0 |
@@ -534,9 +566,9 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-13 | Thanh toán luôn ghi nhận số tiền thực nhận, không phải số tiền dự kiến |
 | QT-14 | Đăng xuất phải thu hồi refresh token phía máy chủ |
 | QT-15 | Nhắc nợ giới hạn một lần mỗi ngày cho mỗi cặp người |
-| QT-16 | Khoản chi `DISPUTED` vẫn tham gia tính số dư như bình thường |
-| QT-17 | Không thể tạo thanh toán mới khi nhóm còn khoản chi `DISPUTED` chưa giải quyết |
-| QT-18 | Chỉ thành viên bị ảnh hưởng bởi khoản chi mới được phản đối khoản chi đó |
+| QT-16 | Khoản chi `LOCKED` vẫn cho sửa mô tả, danh mục và ảnh hóa đơn; mọi lần sửa phải vào nhật ký |
+| QT-17 | Yêu cầu thanh toán không được vượt quá `min(nợ ròng của người được yêu cầu, phần nhóm đang nợ người yêu cầu)`, kiểm tại lúc tạo |
+| QT-18 | Mỗi cặp thành viên trong một nhóm chỉ có tối đa một yêu cầu thanh toán ở trạng thái `PENDING` |
 | QT-19 | Cập nhật khoản chi phải kèm số phiên bản đúng, sai phiên bản thì từ chối |
 | QT-20 | Chủ nhóm không thể rời nhóm khi chưa chuyển quyền cho thành viên khác |
 | QT-21 | Chỉ chốt sổ được khi mọi số dư trong nhóm bằng 0; nhóm đã chốt sổ là chỉ-đọc |
@@ -593,7 +625,8 @@ gantt
 
 **Vị trí của các hạng mục bổ sung:**
 
-- **Bình luận, phản đối và khóa lạc quan** thuộc Mốc 1, làm cùng module khoản chi. Chúng thay đổi mô hình khoản chi nên phải có mặt từ đầu, không thể ghép vào sau.
+- **Khóa lạc quan** thuộc Mốc 1, làm cùng module khoản chi. Nó thay đổi mô hình khoản chi nên phải có mặt từ đầu, không thể ghép vào sau.
+- **Yêu cầu thanh toán** làm cùng module thanh toán chứ không tách thành hạng mục riêng: nó chỉ là một `SETTLEMENT` `PENDING` do chủ nợ tạo, cộng một phép kiểm giới hạn ở tầng service.
 - **Tìm kiếm, lọc và chuyển quyền chủ nhóm** thuộc Mốc 2 — đây là phần hoàn thiện trải nghiệm, không đụng tới lõi tài chính.
 - **Hoạt động ngoại tuyến** thuộc Mốc 3 và chạy **song song** với công việc webhook của backend, do người mobile phụ trách. Nhờ tách đôi như vậy, hai điểm nhấn kỹ thuật của đồ án — một phía backend, một phía mobile — không tranh nhau thời gian.
 - **Chốt sổ và xuất bảng kê** thuộc Mốc 4, là hạng mục cắt được nếu thiếu thời gian mà không ảnh hưởng phần còn lại.
@@ -631,6 +664,7 @@ Rẻ để viết, giá trị cao nhất. Các ca bắt buộc:
 - Netting với A→B→C như ví dụ đề bài → đúng **một** giao dịch A→C.
 - Netting nhóm 6 người số dư lẫn lộn → số giao dịch **≤ n−1**.
 - Netting khi mọi số dư bằng 0 → không sinh giao dịch nào.
+- **Thực hiện hết mọi giao dịch do thuật toán gợi ý → số dư của *từng* thành viên bằng 0**, không chỉ tổng bằng 0. Ca này bắt được lỗi sai dấu ở công thức Mục 6.1, thứ mà bất biến "tổng bằng 0" không bao giờ bắt được vì tổng vẫn đúng khi hai số dư phân kỳ đối xứng.
 - Chuyển đổi khứ hồi chuỗi → `BigInt` → chuỗi với số tiền lớn hơn `2^53` (ví dụ `"9007199254740993"`) → giá trị không đổi; chạy cùng ca đó qua `number` để làm đối chứng cho thấy vì sao phải dùng `BigInt`.
 - Chuỗi không chuẩn hóa (`"007"`, `"1 000"`, `"1e5"`, `"12.5"`, `""`, `"-0"`) → DTO từ chối ngay, không lọt xuống tầng service. Ca `"12.5"` là quan trọng nhất: nếu lọt, cơ sở dữ liệu sẽ làm tròn mà không báo lỗi.
 - **Kiểm thử theo thuộc tính (property test):** sinh ngẫu nhiên 1.000 nhóm với khoản chi và cách chia ngẫu nhiên → tổng số dư bằng 0 đúng trong **mọi** trường hợp, không ngoại lệ.
@@ -642,13 +676,14 @@ Rẻ để viết, giá trị cao nhất. Các ca bắt buộc:
 - Webhook sai chữ ký → bị từ chối, không thay đổi dữ liệu.
 - Webhook có dấu thời gian quá cũ → bị coi là phát lại và từ chối.
 - Webhook báo số tiền khác dự kiến → ghi nhận đúng số thực nhận, số dư phản ánh phần còn lại.
-- Sửa khoản chi đã `LOCKED` → bị từ chối.
+- Sửa số tiền của khoản chi đã `LOCKED` → bị từ chối; sửa mô tả của đúng khoản chi đó → được ghi nhận và hiện trong nhật ký.
 - Rời nhóm khi số dư khác 0 → bị từ chối.
 - Xóa thành viên còn nợ → bị từ chối.
 - Đăng xuất rồi dùng lại refresh token cũ → bị từ chối.
 - Hai yêu cầu sửa cùng khoản chi với cùng số phiên bản → yêu cầu đến sau bị từ chối.
-- Tạo thanh toán khi nhóm còn khoản chi `DISPUTED` → bị từ chối.
-- Người không bị ảnh hưởng bởi khoản chi bấm phản đối → bị từ chối.
+- Tạo yêu cầu thanh toán khi cả hai người đều có số dư bằng 0 → bị từ chối; sổ không cho phép thanh toán sinh ra nghĩa vụ.
+- Tạo yêu cầu thanh toán vượt quá `min(hai số dư)` → bị từ chối, kể cả khi người được yêu cầu đang nợ đủ nhiều.
+- Tạo yêu cầu thứ hai cho cùng một cặp khi yêu cầu cũ còn `PENDING` → bị từ chối.
 - Chủ nhóm rời nhóm khi chưa chuyển quyền → bị từ chối.
 - Gửi lại cùng một thao tác ngoại tuyến hai lần với cùng khóa chống trùng → chỉ ghi một bản ghi.
 - Gửi số tiền có phần thập phân (`"1.5"`) qua API → DTO từ chối; kèm một ca ghi thẳng xuống cơ sở dữ liệu để chứng minh cột `decimal(20, 0)` làm tròn âm thầm, tức lớp chặn ở DTO là bắt buộc chứ không thừa.
@@ -663,8 +698,8 @@ Bảy kịch bản viết sẵn, chạy lại đầy đủ trước buổi bảo
 2. Nhóm ở trọ với chi tiêu định kỳ tiền điện cần xác nhận số tiền.
 3. Thanh toán qua webhook thành công, và thanh toán chuyển thiếu tiền.
 4. Webhook sai chữ ký và webhook lặp lại — chứng minh phòng vệ hoạt động.
-5. Thử sửa khoản chi đã khóa, dùng bút toán điều chỉnh để sửa sai.
-6. Ghi khoản chi hộ người khác, người đó phản đối, hai bên trao đổi trong phần bình luận rồi giải quyết — cho thấy tranh chấp được xử lý trong ứng dụng chứ không phải ngoài ứng dụng.
+5. Khoản chi đã khóa: sửa **số tiền** bị từ chối, sửa **mô tả** thì được và hiện ngay trong nhật ký; sau đó sửa con số sai bằng một khoản chi bù có mô tả rõ ràng.
+6. Nhóm 3 người, A trả 90.000 chia đều nên B và C mỗi người nợ 30.000. **A tạo yêu cầu thanh toán 30.000 tới B** → B nhận thông báo, thấy dòng đó trong kế hoạch, quét QR trả → webhook về → **số dư B về đúng 0**. Thử cho A đòi tiếp B khi B đã hết nợ → bị từ chối kèm giải thích. Kịch bản này chạy qua QĐ-3, phạm vi khóa từng trường, giới hạn của yêu cầu thanh toán, và công thức số dư ở Mục 6.1.
 7. **Bật chế độ máy bay**, tạo hai khoản chi, tắt chế độ máy bay và cho cả lớp thấy chúng tự đồng bộ lên máy chủ. Đây là kịch bản gây ấn tượng nhất và cũng đúng trọng tâm môn Lập trình di động.
 
 ### Tiêu chí nghiệm thu mỗi mốc
@@ -686,7 +721,7 @@ Một mốc chỉ được coi là hoàn thành khi hội đủ ba điều kiệ
 | Người dùng không có tài khoản Google khi demo | Trung bình | Đường đăng nhập demo bằng email và mật khẩu (Mục 7.1) |
 | Sa đà vào tính năng AI đã hoãn | Trung bình | Đưa dứt khoát vào chương "Hướng phát triển", không viết code |
 | Đồng bộ ngoại tuyến sinh dữ liệu trùng hoặc sai lệch | Cao | Khóa chống trùng cho mọi thao tác chờ gửi (QT-23); cấm tạo thanh toán khi ngoại tuyến (QT-22); chốt cách xử lý xung đột trước khi viết mã (Mục 7.14) |
-| Cơ chế phản đối bị lạm dụng để né nợ | Thấp | Khoản chi `DISPUTED` vẫn tính vào số dư (QT-16); chỉ người bị ảnh hưởng mới phản đối được (QT-18); mọi phản đối đều ghi nhật ký công khai |
+| Yêu cầu thanh toán bị dùng để tạo nợ khống | Thấp | Giới hạn `min(hai số dư)` chặn ngay tại lúc tạo (QT-17); mỗi cặp tối đa một yêu cầu `PENDING` (QT-18); bất biến "thanh toán không sinh nghĩa vụ" được kiểm tự động (Mục 6.2) |
 
 ---
 
