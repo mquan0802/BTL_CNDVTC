@@ -180,7 +180,7 @@ export function suggestSettlements(
 
 ---
 
-## G0-3 · Hợp đồng API và mock server
+## G0-3 · Khung endpoint và mock server bằng Swagger tự sinh
 
 | | |
 |---|---|
@@ -189,18 +189,17 @@ export function suggestSettlements(
 | **Chặn** | Toàn bộ làn mobile của Đợt 1 và Đợt 2 |
 | **Ước lượng** | 3 ngày công |
 
-**Mục tiêu.** Viết đặc tả OpenAPI cho toàn bộ endpoint của Đợt 1 và Đợt 2 **trước khi** viết mã, kèm ví dụ phản hồi thật, rồi dựng mock server để làn mobile code ngay từ tuần 1.
+**Mục tiêu.** Dựng khung toàn bộ endpoint của Đợt 1 và Đợt 2 (route, DTO, decorator `@ApiOperation`/`@ApiResponse`) **trước khi** viết logic nghiệp vụ, để có tài liệu Swagger tự sinh sớm — không viết tay một file hợp đồng riêng. Từ chính tài liệu Swagger đó dựng mock server để làn mobile code ngay từ tuần 1.
 
 **Phạm vi file (sở hữu độc quyền).**
 
-- `contracts/openapi.yaml`
-- `contracts/examples/**`
-- `contracts/README.md` — hướng dẫn chạy mock
+- `backend/src/**/*.controller.ts` — khung route, DTO và decorator Swagger cho mọi endpoint Đợt 1 và Đợt 2 (thân hàm chỉ trả stub, chưa cài logic thật)
+- `contracts/README.md` — hướng dẫn export Swagger JSON và chạy mock
 
-**Nội dung bắt buộc của hợp đồng.**
+**Nội dung bắt buộc của khung endpoint.**
 
-- **Mọi trường tiền là `type: string` kèm `pattern: '^(0|[1-9][0-9]*)$'`**, không phải `type: number`. Đây là điểm dễ sai nhất và cũng là điểm phải kiểm trong review.
-- Chuẩn phong bì lỗi thống nhất cho toàn hệ thống:
+- **Mọi trường tiền là DTO khai `type: 'string'` kèm `pattern: '^(0|[1-9][0-9]*)$'` qua `@ApiProperty`**, không phải `number`. Đây là điểm dễ sai nhất và cũng là điểm phải kiểm trong review.
+- Chuẩn phong bì lỗi thống nhất cho toàn hệ thống, khai qua một DTO lỗi dùng chung cho `@ApiResponse`:
 
 ```json
 {
@@ -215,26 +214,25 @@ export function suggestSettlements(
 
 - Bảng mã lỗi: mỗi mã QT-xx trong Mục 10 của đặc tả ánh xạ tới ít nhất một `error.code`. Ví dụ QT-05 tới `EXPENSE_LOCKED`, QT-17 tới `GROUP_HAS_DISPUTES`, QT-19 tới `VERSION_CONFLICT`.
 - Chuẩn phân trang theo con trỏ (Mục 7.11): `?limit=&cursor=`, phản hồi kèm `{ items, nextCursor, totalAmount }`.
-- Header `Idempotency-Key` khai báo sẵn cho các endpoint ghi, kể cả khi Đợt 1 chưa dùng tới — vì Đợt 3 sẽ cần (QT-23) và thêm sau sẽ phải sửa lại toàn bộ client.
+- Header `Idempotency-Key` khai báo sẵn cho các endpoint ghi qua `@ApiHeader`, kể cả khi Đợt 1 chưa dùng tới — vì Đợt 3 sẽ cần (QT-23) và thêm sau sẽ phải sửa lại toàn bộ client.
 
-**Endpoint phải có trong hợp đồng phiên bản đầu.** Nhóm theo module: `auth` (4 endpoint), `users` (3), `groups` (7), `expenses` (6), `comments` (3), `balances` (2), `settlements` (5), `ledger` (1), `friendships` (5), `labels` (4), `statistics` (4). Con số là ước lượng để định lượng công việc; số chính xác do người làm gói quyết định.
+**Endpoint phải có trong khung phiên bản đầu.** Nhóm theo module: `auth` (4 endpoint), `users` (3), `groups` (7), `expenses` (6), `comments` (3), `balances` (2), `settlements` (5), `ledger` (1), `friendships` (5), `labels` (4), `statistics` (4). Con số là ước lượng để định lượng công việc; số chính xác do người làm gói quyết định.
 
-**Giao diện công khai.** Lệnh `npm run mock` khởi động Prism ở cổng 4010 phục vụ `contracts/openapi.yaml`. Làn mobile trỏ `API_BASE_URL` vào đó.
+**Giao diện công khai.** Lệnh `npm run mock` khởi động backend, export Swagger JSON từ `/api-json`, rồi khởi động Prism ở cổng 4010 phục vụ đúng file đó. Làn mobile trỏ `API_BASE_URL` vào đó.
 
-**Không thuộc gói này.** Không cài đặt endpoint thật. Không sinh mã tự động cho client (làn mobile tự quyết dùng `retrofit`/`chopper` hay viết tay ở G0-5).
+**Không thuộc gói này.** Không cài đặt logic nghiệp vụ thật (thân hàm trả stub/`501`). Không sinh mã tự động cho client (làn mobile tự quyết dùng `retrofit`/`chopper` hay viết tay ở G0-5).
 
 **Kiểm thử bắt buộc.**
 
-- `spectral lint contracts/openapi.yaml` sạch, không cảnh báo
-- Chạy `npm run mock` rồi gọi thử 5 endpoint bất kỳ, phản hồi khớp schema
-- Một kiểm thử trong CI so đặc tả Swagger do NestJS tự sinh với `contracts/openapi.yaml` — báo đỏ khi hai bên lệch. Kiểm thử này bắt đầu có tác dụng từ Đợt 1, nhưng khung phải dựng ở đây
+- `npm run mock` chạy được, `GET /api-json` trả về tài liệu Swagger hợp lệ
+- Gọi thử 5 endpoint bất kỳ qua mock, phản hồi khớp schema
 
 **Xong khi.**
 
 - [ ] Mọi trường tiền là string có `pattern`, đã rà lại từng trường một
 - [ ] Bảng ánh xạ QT-xx sang `error.code` đầy đủ 24 quy tắc
 - [ ] `npm run mock` chạy được trên máy của cả hai người làn mobile
-- [ ] Đã phổ biến cho cả nhóm cách đọc hợp đồng và quy trình đổi hợp đồng
+- [ ] Đã phổ biến cho cả nhóm quy trình đổi khung endpoint (thêm/sửa route, DTO) khi cần
 
 ---
 
@@ -364,7 +362,7 @@ class AppErrorView extends StatelessWidget { ... }      // hiển thị AppFailu
 class EmptyStateView extends StatelessWidget { ... }
 ```
 
-**Quyết định phải chốt trong gói này.** Cách sinh tầng gọi API: viết tay bằng Dio, hay sinh tự động từ `contracts/openapi.yaml`. Sinh tự động tốn công dựng lần đầu nhưng bảo đảm khớp hợp đồng. Chốt xong ghi vào `mobile/README.md`.
+**Quyết định phải chốt trong gói này.** Cách sinh tầng gọi API: viết tay bằng Dio, hay sinh tự động từ Swagger JSON xuất ra ở `/api-json`. Sinh tự động tốn công dựng lần đầu nhưng bảo đảm khớp khung endpoint hiện có. Chốt xong ghi vào `mobile/README.md`.
 
 **Không thuộc gói này.** Không viết màn hình nghiệp vụ nào. Không viết logic đăng nhập (đó là G1-10, gói này chỉ cung cấp `TokenStorage` và `AuthInterceptor`).
 
@@ -407,8 +405,6 @@ class EmptyStateView extends StatelessWidget { ... }
 1. Dựng PostgreSQL và Redis bằng service container
 2. `npm ci` rồi `npm run lint` rồi `npm run migration:run` rồi `npm test` rồi `npm run test:e2e` cho backend
 3. `flutter analyze` rồi `flutter test` cho mobile
-4. `spectral lint contracts/openapi.yaml`
-5. Kiểm thử hợp đồng: so Swagger tự sinh với `contracts/openapi.yaml`
 
 CI đỏ thì không merge. Đây là quy tắc, không phải khuyến nghị.
 

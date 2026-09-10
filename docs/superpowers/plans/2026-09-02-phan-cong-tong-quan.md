@@ -105,7 +105,6 @@ flowchart LR
 | `backend/src/database/migrations/**` | **G0-1 độc quyền suốt dự án** | Không ai khác được tạo migration. Cần đổi lược đồ thì mở issue gửi người giữ G0-1 |
 | `backend/src/common/money/**` | G0-2 | Sau khi đóng gói thì đóng băng; sửa phải có review của 2 người |
 | `backend/src/common/**` (còn lại) | G0-4 | Guard, interceptor, filter, transaction helper |
-| `contracts/openapi.yaml` | G0-3 | Sửa hợp đồng phải thông báo cả làn mobile |
 | `backend/src/modules/auth/**` | G1-1 | |
 | `backend/src/modules/users/**` | G1-2 | |
 | `backend/src/modules/groups/**` | G1-3 | Chuyển quyền chủ nhóm bổ sung ở G2-6 |
@@ -157,7 +156,7 @@ Ba điểm dưới đây không có sẵn trong đặc tả thiết kế nhưng 
 
 **Vấn đề.** Làn mobile phụ thuộc hoàn toàn vào làn backend. Nếu chờ endpoint thật, hai người mobile sẽ nhàn rỗi gần hết Đợt 1 rồi quá tải ở Đợt 3.
 
-**Giải pháp.** G0-3 viết file OpenAPI mô tả toàn bộ endpoint của Đợt 1 và Đợt 2 **trước khi** viết mã backend, kèm ví dụ phản hồi thật. Chạy `prism mock contracts/openapi.yaml` là mobile có ngay một máy chủ giả trả đúng hình dạng dữ liệu. Backend sau đó có nghĩa vụ khớp đúng hợp đồng, và một kiểm thử hợp đồng trong CI canh việc đó.
+**Giải pháp.** G0-3 dựng khung toàn bộ endpoint của Đợt 1 và Đợt 2 (route, DTO, decorator Swagger) **trước khi** viết logic nghiệp vụ, để có tài liệu Swagger tự sinh sớm — không viết tay một file hợp đồng riêng. Export Swagger JSON từ `/api-json` rồi chạy `prism mock` trên chính file đó là mobile có ngay một máy chủ giả trả đúng hình dạng dữ liệu.
 
 **Đánh đổi.** Tốn thêm khoảng 3 ngày công ở Đợt 0 và buộc phải kỷ luật khi đổi hợp đồng. Đổi lại, hai làn chạy song song thật sự trong suốt 15 tuần.
 
@@ -228,7 +227,7 @@ Một gói chỉ được đóng khi hội đủ:
 1. Mã nguồn đã merge vào nhánh chính qua pull request, có ít nhất một người khác duyệt.
 2. Kiểm thử bắt buộc của gói đã viết và **xanh trên CI**, không chỉ xanh trên máy người viết.
 3. Không làm đỏ kiểm thử của gói khác.
-4. Giao diện công khai của gói đã cập nhật vào `contracts/openapi.yaml` (với gói backend) và tài liệu Swagger tự sinh khớp thực tế.
+4. Giao diện công khai của gói backend đã có đầy đủ decorator Swagger (`@ApiOperation`, `@ApiResponse`...) khớp thực tế, xem được qua `/api-json`.
 5. Có dữ liệu seed để người khác chạy thử tính năng mà không phải nhập tay.
 6. Với gói có ảnh hưởng tài chính: đã ghi `LEDGER_ENTRY` cho mọi thao tác ghi.
 
@@ -252,7 +251,7 @@ Lấy từ Mục 13 của đặc tả, áp dụng cho toàn đợt chứ không 
 
 **Cần đổi lược đồ CSDL.** Mở issue gắn nhãn `schema`, mô tả bảng và cột cần đổi kèm lý do. Người giữ G0-1 gộp các yêu cầu lại thành một migration mỗi tuần thay vì mỗi yêu cầu một migration.
 
-**Cần đổi hợp đồng API sau khi đã chốt.** Báo trong nhóm chat trước khi sửa `contracts/openapi.yaml`, vì làn mobile có thể đang code dựa trên bản cũ.
+**Cần đổi khung endpoint sau khi đã chốt.** Báo trong nhóm chat trước khi sửa route/DTO đã công bố, vì làn mobile có thể đang code dựa trên bản cũ.
 
 **Họp đồng bộ.** Hai buổi mỗi tuần, mỗi buổi 20 phút: mỗi người nói gói đang làm, gói đang bị chặn, và có cần ai đó merge gì không.
 

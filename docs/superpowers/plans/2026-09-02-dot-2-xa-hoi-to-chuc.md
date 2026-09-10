@@ -74,7 +74,7 @@ export class FriendshipsService {
 **Xong khi.**
 
 - [ ] Năm ca kiểm thử trên xanh
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -115,7 +115,7 @@ GET  /invites/:token                                -> xem trước nhóm trư�
 
 - [ ] Năm ca kiểm thử trên xanh
 - [ ] Định dạng deep link đã thống nhất với người làm G2-8 và ghi vào `contracts/README.md`
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -162,7 +162,7 @@ PUT    /groups/:id/labels         { labelIds }   -> gán nhãn cho nhóm, thay t
 **Xong khi.**
 
 - [ ] Bốn ca kiểm thử trên xanh, đặc biệt ca rò rỉ nhãn giữa hai người dùng
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -230,7 +230,7 @@ export class ExpenseSearchService {
 - [ ] Sáu ca kiểm thử trên xanh
 - [ ] `EXPLAIN ANALYZE` cho thấy truy vấn dùng index của G0-1, không quét tuần tự
 - [ ] `streamAll` sẵn sàng cho G4-2 dùng lại
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -288,7 +288,7 @@ GET /users/me/statistics                ?from=&to=
 
 - [ ] Sáu ca kiểm thử trên xanh
 - [ ] Mọi trường tiền trả ra là chuỗi
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -338,7 +338,7 @@ Cộng thêm QT-07: không thể rời nhóm khi số dư của mình khác 0 �
 
 - [ ] Sáu ca kiểm thử trên xanh
 - [ ] Mọi lần chuyển quyền sinh `LEDGER_ENTRY` và job thông báo cho cả nhóm
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -383,7 +383,7 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 
 - [ ] Bốn ca kiểm thử trên xanh
 - [ ] Danh sách route của module admin đã được rà và ghi vào mã kèm chú thích
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -586,7 +586,6 @@ Tài liệu cũng phải nêu rõ nguyên tắc bất di bất dịch của Mụ
 
 - Chạy lại toàn bộ bộ kiểm thử của G1-9 sau khi Đợt 2 merge xong, xác nhận không có ca nào đỏ.
 - Ca rò rỉ dữ liệu giữa người dùng: A không thấy nhãn của B, A không thấy nhóm của B, A không thấy thống kê của B, `GET /users/:id` không lộ email và số tài khoản.
-- Kiểm thử hợp đồng: Swagger tự sinh khớp `contracts/openapi.yaml` cho toàn bộ endpoint mới của Đợt 2.
 - Kiểm hiệu năng: dựng nhóm 20 thành viên và 500 khoản chi bằng seed, đo `GET /groups/:id/balances`, `GET /groups/:id/expenses/search` và `GET /groups/:id/statistics/by-category`, ghi lại phân vị 95.
 
 **Xong khi.**

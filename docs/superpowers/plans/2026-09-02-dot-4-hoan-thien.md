@@ -64,7 +64,7 @@ GET  /groups/:id/closure             -> bản tổng kết bất biến
 
 - [ ] Năm ca kiểm thử trên xanh
 - [ ] Chốt sổ và mở lại đều sinh `LEDGER_ENTRY`
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -113,7 +113,7 @@ GET  /exports/:jobId                -> trạng thái và liên kết tải
 - [ ] Sáu ca kiểm thử trên xanh
 - [ ] Đã mở thử tệp CSV bằng Excel thật và tệp PDF bằng trình đọc thật
 - [ ] Tái dùng `streamAll` của G2-4, không có truy vấn lọc thứ hai
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 

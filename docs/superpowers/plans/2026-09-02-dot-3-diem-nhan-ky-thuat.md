@@ -135,7 +135,7 @@ GET  /settlements/:id/payment-status                -> để mobile hỏi trạn
 - [ ] Phần thân thô giữ được cho route webhook, chữ ký xác minh đúng
 - [ ] Khóa chống trùng có ràng buộc duy nhất ở cơ sở dữ liệu, ghi trong cùng transaction
 - [ ] Log webhook đầy đủ theo yêu cầu Mục 11: "ghi log riêng cho mọi webhook nhận được", nhưng **không ghi chữ ký vào log**
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -248,7 +248,7 @@ PUT  /users/me/devices     { fcmToken, platform }   -> đăng ký thiết bị n
 
 - [ ] Năm ca kiểm thử trên xanh
 - [ ] Worker của G3-3 đã kiểm cấu hình trước khi gửi
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -307,7 +307,7 @@ POST   /recurring-runs/:id/skip                       -> bỏ qua kỳ này
 - [ ] Sáu ca kiểm thử trên xanh
 - [ ] Kịch bản demo số 2 chạy được: nhóm ở trọ với chi tiêu định kỳ tiền điện cần xác nhận số tiền
 - [ ] Có thể tua nhanh thời gian trong môi trường phát triển để demo mà không phải đợi tới hạn thật
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 

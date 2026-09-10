@@ -81,7 +81,7 @@ export class AuthService {
 - [ ] Cả 6 ca kiểm thử trên xanh
 - [ ] Refresh token lưu ở Redis với TTL 7 ngày, không lưu token thô mà lưu băm của nó
 - [ ] 6 tài khoản seed đăng nhập demo được
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -128,7 +128,7 @@ export class UsersService {
 **Xong khi.**
 
 - [ ] Ba ca kiểm thử trên xanh
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -187,7 +187,7 @@ export class GroupsService {
 - [ ] Sáu ca kiểm thử trên xanh
 - [ ] `BalanceChecker` đã khai interface và có ghi chú `TODO(G1-6)` chỉ rõ chỗ phải thay
 - [ ] Tải ảnh lên hoạt động, ảnh nhóm hiển thị được từ mobile
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -258,7 +258,7 @@ export class ExpensesService {
 - [ ] Khoản chi điều chỉnh liên kết ngược đúng và `delta` cho phép âm
 - [ ] Transaction rollback sạch khi ghi share lỗi giữa chừng
 - [ ] Bộ kiểm thử của G1-9 xanh
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -311,7 +311,7 @@ POST   /comments/:id/withdraw                         -> rút phản đối
 - [ ] Năm ca kiểm thử trên xanh
 - [ ] `hasUnresolvedDisputes` trả đúng và đã được G1-7 gọi
 - [ ] Mọi thay đổi trạng thái phản đối đều sinh `LEDGER_ENTRY`
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -372,7 +372,7 @@ export class BalancesService implements BalanceChecker {
 - [ ] Không có cột số dư nào trong lược đồ, không có bảng gợi ý thanh toán nào
 - [ ] Danh sách sự kiện gọi `invalidateCache` đã viết ra và đã rà lại với người làm G1-4 và G1-7
 - [ ] `BalanceChecker` giả ở G1-3 đã bị thay bằng cài đặt thật
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -437,7 +437,7 @@ export class SettlementsService {
 - [ ] `completeSettlement` nhận `actualAmount` và `EntityManager` làm tham số, sẵn sàng cho G3-2
 - [ ] Mọi bước đều sinh `LEDGER_ENTRY`
 - [ ] Cache số dư được vô hiệu sau khi hoàn tất
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -498,7 +498,7 @@ export class LedgerService {
 - [ ] Năm nhóm ca kiểm thử trên xanh
 - [ ] Enum `LedgerEntryType` phủ đủ danh sách sự kiện ở Mục 7.8
 - [ ] Đã rà cùng người làm G1-4, G1-5, G1-7 rằng mọi thao tác ghi của họ đều gọi `append`
-- [ ] Đã cập nhật `contracts/openapi.yaml`
+- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
 
 ---
 
@@ -756,4 +756,3 @@ export class LedgerService {
 - [ ] **Kịch bản demo số 6 chạy được:** ghi chi hộ người khác, người đó phản đối, trao đổi trong bình luận rồi giải quyết
 - [ ] Tổng số dư mọi nhóm trong dữ liệu seed đều bằng 0, kiểm bằng một truy vấn SQL trực tiếp
 - [ ] Không có cột số dư nào trong lược đồ, không có bảng gợi ý thanh toán nào
-- [ ] `contracts/openapi.yaml` khớp với Swagger tự sinh, kiểm thử hợp đồng xanh
