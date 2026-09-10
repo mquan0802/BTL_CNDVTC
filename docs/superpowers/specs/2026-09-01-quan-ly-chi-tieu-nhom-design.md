@@ -397,14 +397,60 @@ Do đó:
 
 **Yêu cầu bắt buộc về tính đúng đắn:** số dư hiển thị lúc ngoại tuyến là **giá trị tạm tính tại thiết bị**, và giao diện phải nói rõ điều đó. Máy chủ vẫn là nguồn sự thật duy nhất. Tuyệt đối không cho phép **tạo thanh toán** khi đang ngoại tuyến — thanh toán phụ thuộc vào số dư của cả nhóm tại thời điểm thực, mà thiết bị ngoại tuyến không thể biết người khác vừa làm gì.
 
-> **Quyết định mở — nhóm phát triển sẽ nghiên cứu và bổ sung.**
-> Phần *cách triển khai* của mục này chưa được chốt và sẽ do nhóm quyết định rồi cập nhật vào tài liệu. Ba câu hỏi cần trả lời:
->
-> 1. **Lưu trữ cục bộ bằng gì** — SQLite qua `drift`/`sqflite`, hay `hive`, hay giải pháp khác.
-> 2. **Mô hình đồng bộ** — hàng đợi thao tác chờ gửi lại theo thứ tự, hay đồng bộ theo mốc thời gian thay đổi.
-> 3. **Xử lý xung đột** — khi thao tác ngoại tuyến đụng phải dữ liệu đã đổi trên máy chủ, hệ thống báo cho người dùng thế nào và giải quyết ra sao. Lưu ý phải phân biệt hai mức: nếu trong lúc thiết bị mất mạng nhóm phát sinh thanh toán, khoản chi đã chuyển sang `LOCKED` và bản sửa **số tiền** chờ đồng bộ sẽ bị từ chối hẳn, trong khi bản sửa **mô tả, danh mục hoặc ảnh** vẫn đồng bộ thành công (Mục 7.4). Ngoài ra còn mức xung đột số phiên bản, khi khoản chi vẫn `ACTIVE` nhưng đã đổi trên máy chủ trước khi thao tác ngoại tuyến kịp gửi lên.
->
-> Câu hỏi thứ ba là câu khó nhất và cần được trả lời **trước khi viết dòng mã đầu tiên** của phần này.
+Cùng lý do đó, **mọi thao tác quản lý nhóm cũng bị cấm khi ngoại tuyến**, không được đưa vào hàng đợi chờ đồng bộ: **mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, chuyển quyền chủ nhóm, và chốt sổ**. Tất cả đều bị khóa bởi điều kiện phụ thuộc trạng thái *toàn nhóm* tại thời điểm thực (số dư của một hoặc nhiều thành viên khác, hoặc việc nhóm có đang có chủ hay không) — điều mà một thiết bị ngoại tuyến không có cách nào biết chắc. Ví dụ: A thấy số dư mình bằng 0 nên bấm rời nhóm lúc mất mạng; cùng lúc đó B (đang có mạng) tạo một khoản chi mới chia cho A, khiến số dư thật của A đã khác 0 trước khi thao tác rời của A kịp gửi lên — nếu cho phép rời ngoại tuyến, A sẽ trốn được nghĩa vụ vừa phát sinh. Nút/hành động tương ứng bị vô hiệu hoặc báo cần có mạng khi thiết bị đang ngoại tuyến, thay vì xếp vào hàng đợi.
+
+**Lưu trữ cục bộ (đã chốt).** SQLite trên thiết bị (qua `drift`/`sqflite`), lưu bản sao dữ liệu đã tải và hàng đợi thao tác chờ đồng bộ.
+
+**Mô hình đồng bộ (đã chốt).** Tách riêng chiều đọc và chiều ghi:
+
+- **Ghi (thao tác của chính người dùng):** hàng đợi thao tác cục bộ, gửi lại **theo đúng thứ tự tạo ra** khi có mạng trở lại — không đồng bộ theo mốc thời gian thay đổi, vì cách xử lý xung đột ở trên (xóa luôn thắng, LWW theo timestamp đã hiệu chỉnh) cần biết thứ tự và loại của từng thao tác, thứ mà mô hình theo mốc thời gian không giữ được rõ ràng.
+- **Đọc (dữ liệu do người khác thay đổi):** **pull**, không dùng kênh đẩy (push/WebSocket) — bài toán này là xem số liệu khi mở app, không phải trò chuyện thời gian thực, nên không cần thêm hạ tầng ngoài REST API + hàng đợi đã chọn ở QĐ-6. Pull lại xảy ra khi: mở màn hình / app quay lại foreground; ngay sau khi tự mình ghi một khoản chi; và định kỳ mỗi **30 giây** trong lúc màn hình khoản chi đang mở ở foreground (dừng khi xuống nền, để không tốn pin và dữ liệu di động).
+
+**Sơ đồ luồng đồng bộ.**
+
+```mermaid
+flowchart TD
+    subgraph GHI["Ghi — hàng đợi thao tác cục bộ"]
+        A["Người dùng thao tác<br/>khi ngoại tuyến"] --> B["Ghi vào hàng đợi cục bộ<br/>kèm version thấy lúc đó +<br/>timestamp đã hiệu chỉnh offset"]
+        B --> C{"Có mạng trở lại?"}
+        C -- Chưa --> C
+        C -- Có --> D["Worker gửi thao tác<br/>theo đúng thứ tự hàng đợi"]
+        D --> E{"CAS khớp version?"}
+        E -- Khớp --> F["Ghi thành công, version + 1<br/>Xóa khỏi hàng đợi, đánh dấu đã đồng bộ"]
+        E -- Lệch --> G["Lấy trạng thái mới nhất từ server"]
+        G --> H{"Trạng thái hiện tại?"}
+        H -- DELETED --> I{"Thao tác đang chờ là gì?"}
+        I -- Update --> J["Bỏ thao tác<br/>Ghi nhật ký: không áp dụng vì đã xóa"]
+        I -- Delete --> K["Coi như đã xong, bỏ qua"]
+        H -- LOCKED --> L{"Đụng trường ảnh hưởng<br/>số dư, hoặc là xóa?"}
+        L -- Có --> M["Từ chối hẳn, báo người dùng<br/>(Mục 7.4)"]
+        L -- "Không, chỉ mô tả/danh mục/ảnh" --> D
+        H -- ACTIVE --> N["So thời điểm thao tác thực<br/>(đã hiệu chỉnh offset)<br/>với updated_at trên server"]
+        N --> O{"Thao tác cục bộ mới hơn?"}
+        O -- Có --> D
+        O -- Không --> P["Bỏ thao tác<br/>Ghi nhật ký: bị thay thế bởi bản mới hơn"]
+    end
+
+    subgraph DOC["Đọc — pull"]
+        Q["Mở màn hình / app resume"] --> R["Gọi API lấy dữ liệu mới"]
+        S["Vừa tự ghi một khoản chi thành công"] --> R
+        T["Định kỳ 30s khi màn hình<br/>khoản chi đang mở"] --> R
+        R --> U["Cập nhật kho SQLite cục bộ"]
+    end
+```
+
+**Số dư khi tạo thanh toán luôn lấy trực tiếp, không dùng bản đã pull định kỳ.** Vì tạo thanh toán bắt buộc phải có mạng (QT-22), màn hình tạo thanh toán gọi lại API lấy số dư mới nhất ngay khi mở, thay vì dùng số đã pull định kỳ trước đó để gợi ý số tiền. Trường hợp số dư giảm giữa lúc mở màn hình và lúc bấm xác nhận (ví dụ người kia vừa trả bớt) đã được QT-17 chặn sẵn ("kiểm tại lúc tạo"): thao tác bị từ chối, người dùng phải tạo lại theo số dư mới. Trường hợp số dư tăng lên không cần xử lý gì thêm — thanh toán thấp hơn số dư mới vẫn là thanh toán một phần hợp lệ, và số dư còn lại tự hiện đúng ở lần pull kế tiếp.
+
+**Xử lý xung đột (đã chốt).** Xung đột ngoại tuyến rơi vào hai mức, xử lý khác nhau.
+
+**Mức 1 — trạng thái khoản chi đã đổi (`LOCKED`).** Nếu trong lúc thiết bị mất mạng nhóm phát sinh thanh toán, khoản chi chuyển sang `LOCKED`: thao tác chờ đồng bộ sửa **số tiền, kiểu chia, người trả, danh sách người chịu** hoặc **xóa** bị từ chối hẳn; thao tác sửa **mô tả, danh mục, ảnh** vẫn đồng bộ thành công. Quy tắc này lấy nguyên từ Mục 7.4, không có gì mới ở đây.
+
+**Mức 2 — cùng một người sửa từ nhiều thiết bị** (điện thoại mất mạng, đồng thời sửa trên web, hoặc máy cũ còn đăng nhập), khoản chi vẫn `ACTIVE`. `version` chỉ dùng để ghi an toàn bằng khóa lạc quan khi gửi lên (giữ nguyên Mục 7.4: `WHERE id = ? AND version = ?`), **không** dùng để phân xử ai thắng — vì hai thao tác ngoại tuyến trên hai máy đều xuất phát từ cùng một version lúc mất mạng, nên version sau xung đột chỉ phản ánh máy nào có mạng lại trước, không phản ánh máy nào **sửa sau theo thời gian thực**. Ai thắng được quyết định bởi hai quy tắc:
+
+- **Một bên là xóa → xóa luôn thắng vô điều kiện**, không so thời gian. Khớp với vòng đời khoản chi (Mục 7.3): `DELETED` là trạng thái cuối, không có cạnh nào quay lại `ACTIVE`, nên một thao tác sửa — dù mới hơn — cũng không được phép làm bản ghi đã xóa "sống lại".
+- **Cả hai bên đều là sửa → so thời điểm thao tác thực tế**, bên sau thắng. Thời điểm này không lấy thẳng từ đồng hồ máy (dễ lệch giờ giữa các thiết bị), mà được hiệu chỉnh theo giờ máy chủ: mỗi lần gọi API thành công lúc còn mạng, ứng dụng tính `offset = giờ máy chủ − giờ máy` (từ header `Date` có sẵn, không cần API riêng) và lưu lại; timestamp gắn vào một thao tác trong hàng đợi khi offline là `giờ máy + offset` đã lưu gần nhất. Máy chưa từng gọi API nào trước khi offline dùng offset = 0.
+
+Thao tác bị loại (thua ở một trong hai quy tắc trên) **không được âm thầm biến mất khỏi hàng đợi** — phải ghi một dòng vào nhật ký khoản chi ("một thay đổi ngoại tuyến từ thiết bị khác không được áp dụng vì đã có bản mới hơn"), giữ đúng lý do ban đầu của khóa lạc quan (Mục 7.4): âm thầm ghi đè dữ liệu tài chính là mất tiền im lặng, kể cả khi người ghi đè và người bị đè là cùng một người.
 
 ---
 
@@ -575,6 +621,7 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-22 | Không thể tạo thanh toán khi thiết bị đang ngoại tuyến |
 | QT-23 | Thao tác ngoại tuyến gửi lên phải kèm khóa chống trùng để không ghi hai lần |
 | QT-24 | Mọi phép tính trên số tiền chỉ được thực hiện ở tầng service bằng `BigInt`; DTO phải từ chối số tiền có phần thập phân trước khi ghi, vì cột `decimal(20, 0)` sẽ làm tròn âm thầm |
+| QT-25 | Mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, chuyển quyền chủ nhóm và chốt sổ đều yêu cầu thiết bị đang có mạng; không thao tác nào trong nhóm này được đưa vào hàng đợi ngoại tuyến |
 
 ---
 
