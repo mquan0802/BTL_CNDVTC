@@ -10,7 +10,7 @@ import { requestIdMiddleware } from './common/middleware/request-id.middleware';
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, {
     // Tạm dùng logger mặc định cho tới khi đọc được cấu hình.
-    bufferLogs: true,
+    bufferLogs: true
   });
 
   const config = app.get(ConfigService);
@@ -29,7 +29,7 @@ async function bootstrap(): Promise<void> {
 
   app.enableCors({
     origin: corsOrigin === '*' ? true : corsOrigin.split(','),
-    credentials: true,
+    credentials: true
   });
 
   // Mọi DTO đều được kiểm tra tự động. `whitelist` loại bỏ trường lạ,
@@ -40,17 +40,15 @@ async function bootstrap(): Promise<void> {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
-      transformOptions: { enableImplicitConversion: true },
-    }),
+      transformOptions: { enableImplicitConversion: true }
+    })
   );
 
   // Tài liệu API chỉ mở ở môi trường không phải production.
   if (env !== 'production') {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('Group Expense API')
-      .setDescription(
-        'API quản lý chi tiêu, chia tiền và theo dõi công nợ nhóm',
-      )
+      .setDescription('API quản lý chi tiêu, chia tiền và theo dõi công nợ nhóm')
       .setVersion('0.1.0')
       .addBearerAuth()
       .build();
@@ -66,10 +64,7 @@ async function bootstrap(): Promise<void> {
   const logger = new AppLogger(logLevel, env);
   logger.log(`Backend đang chạy tại http://localhost:${port}/${apiPrefix}`, 'Bootstrap');
   if (env !== 'production') {
-    logger.log(
-      `Tài liệu API: http://localhost:${port}/${apiPrefix}/docs`,
-      'Bootstrap',
-    );
+    logger.log(`Tài liệu API: http://localhost:${port}/${apiPrefix}/docs`, 'Bootstrap');
   }
 }
 

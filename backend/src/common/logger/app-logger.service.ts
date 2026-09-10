@@ -6,7 +6,7 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
   log: 2,
   warn: 3,
   error: 4,
-  fatal: 5,
+  fatal: 5
 };
 
 /**
@@ -25,7 +25,7 @@ export class AppLogger implements LoggerService {
 
   constructor(
     level: LogLevel = 'log',
-    private readonly env: string = 'development',
+    private readonly env: string = 'development'
   ) {
     this.threshold = LEVEL_ORDER[level] ?? LEVEL_ORDER.log;
     this.asJson = env === 'production';
@@ -55,19 +55,13 @@ export class AppLogger implements LoggerService {
     this.write('fatal', message, context);
   }
 
-  private write(
-    level: LogLevel,
-    message: unknown,
-    context?: string,
-    stack?: string,
-  ): void {
+  private write(level: LogLevel, message: unknown, context?: string, stack?: string): void {
     if (LEVEL_ORDER[level] < this.threshold) {
       return;
     }
 
     const timestamp = new Date().toISOString();
-    const text =
-      typeof message === 'string' ? message : JSON.stringify(message);
+    const text = typeof message === 'string' ? message : JSON.stringify(message);
 
     if (this.asJson) {
       process.stdout.write(
@@ -76,8 +70,8 @@ export class AppLogger implements LoggerService {
           level,
           context: context ?? 'Application',
           message: text,
-          stack,
-        }) + '\n',
+          stack
+        }) + '\n'
       );
       return;
     }

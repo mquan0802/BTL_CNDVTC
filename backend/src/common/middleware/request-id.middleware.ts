@@ -10,11 +10,7 @@ import { NextFunction, Request, Response } from 'express';
  *
  * Đăng ký bằng app.use() trong main.ts để áp dụng cho mọi đường dẫn.
  */
-export function requestIdMiddleware(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
+export function requestIdMiddleware(req: Request, res: Response, next: NextFunction): void {
   const requestId = (req.headers['x-request-id'] as string) || randomUUID();
   req.headers['x-request-id'] = requestId;
   res.setHeader('x-request-id', requestId);

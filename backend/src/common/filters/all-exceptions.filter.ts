@@ -1,11 +1,4 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  HttpStatus,
-  Logger,
-} from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { BusinessException } from '../exceptions/business.exception';
 
@@ -51,20 +44,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
       details,
       path: request.url,
       timestamp: new Date().toISOString(),
-      requestId,
+      requestId
     };
 
-    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (status >= Number(HttpStatus.INTERNAL_SERVER_ERROR)) {
       // Lỗi phía máy chủ: ghi log đầy đủ kèm stack để còn truy vết.
       this.logger.error(
         `${request.method} ${request.url} -> ${status} [${requestId ?? '-'}]`,
-        exception instanceof Error ? exception.stack : String(exception),
+        exception instanceof Error ? exception.stack : String(exception)
       );
     } else {
       // Lỗi phía người gọi: ghi mức warn, không cần stack.
-      this.logger.warn(
-        `${request.method} ${request.url} -> ${status} ${errorCode} [${requestId ?? '-'}]`,
-      );
+      this.logger.warn(`${request.method} ${request.url} -> ${status} ${errorCode} [${requestId ?? '-'}]`);
     }
 
     response.status(status).json(body);
@@ -86,7 +77,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status: exception.getStatus(),
         errorCode: payload.errorCode,
         message: payload.message,
-        details: payload.details,
+        details: payload.details
       };
     }
 
@@ -103,22 +94,24 @@ export class AllExceptionsFilter implements ExceptionFilter {
           errorCode: this.defaultErrorCode(status),
           message: Array.isArray(rawMessage)
             ? 'Dữ liệu gửi lên không hợp lệ'
-            : String(rawMessage ?? exception.message),
-          details: Array.isArray(rawMessage) ? rawMessage : undefined,
+            : typeof rawMessage === 'string'
+              ? rawMessage
+              : exception.message,
+          details: Array.isArray(rawMessage) ? rawMessage : undefined
         };
       }
 
       return {
         status,
         errorCode: this.defaultErrorCode(status),
-        message: String(payload),
+        message: String(payload)
       };
     }
 
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
       errorCode: 'INTERNAL_SERVER_ERROR',
-      message: 'Đã có lỗi xảy ra, vui lòng thử lại sau',
+      message: 'Đã có lỗi xảy ra, vui lòng thử lại sau'
     };
   }
 
@@ -130,7 +123,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       [HttpStatus.NOT_FOUND]: 'NOT_FOUND',
       [HttpStatus.CONFLICT]: 'CONFLICT',
       [HttpStatus.UNPROCESSABLE_ENTITY]: 'UNPROCESSABLE_ENTITY',
-      [HttpStatus.TOO_MANY_REQUESTS]: 'TOO_MANY_REQUESTS',
+      [HttpStatus.TOO_MANY_REQUESTS]: 'TOO_MANY_REQUESTS'
     };
     return map[status] ?? 'INTERNAL_SERVER_ERROR';
   }
