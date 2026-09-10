@@ -1,7 +1,6 @@
 // @ts-check
 import eslint from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier';
-import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -9,8 +8,9 @@ export default tseslint.config(
   { ignores: ['dist/**', 'coverage/**'] },
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
+  // Tắt các rule format của ESLint có thể đụng Prettier — ESLint chỉ lo chất
+  // lượng code, Prettier lo format riêng, không ai chạy chồng lên ai nữa.
   eslintConfigPrettier,
-  eslintPluginPrettierRecommended,
   {
     languageOptions: {
       globals: { ...globals.node, ...globals.jest },

@@ -21,14 +21,14 @@ import { HealthModule } from './health/health.module';
       load: [configuration],
       validationSchema: envValidationSchema,
       validationOptions: {
-        abortEarly: false,
-      },
+        abortEarly: false
+      }
     }),
     SharedModule,
     DatabaseModule,
-    HealthModule,
+    HealthModule
 
     // >>> Các module nghiệp vụ được thêm vào đây <<<
-  ],
+  ]
 })
 export class AppModule {}

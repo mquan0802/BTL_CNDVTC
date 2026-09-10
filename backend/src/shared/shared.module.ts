@@ -13,16 +13,16 @@ import { TransformInterceptor } from '../common/interceptors/transform.intercept
   providers: [
     {
       provide: APP_FILTER,
-      useClass: AllExceptionsFilter,
+      useClass: AllExceptionsFilter
     },
     {
       provide: APP_INTERCEPTOR,
-      useClass: LoggingInterceptor,
+      useClass: LoggingInterceptor
     },
     {
       provide: APP_INTERCEPTOR,
-      useClass: TransformInterceptor,
-    },
-  ],
+      useClass: TransformInterceptor
+    }
+  ]
 })
 export class SharedModule {}

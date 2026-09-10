@@ -18,7 +18,7 @@ export class BusinessException extends HttpException {
     public readonly errorCode: string,
     message: string,
     status: HttpStatus = HttpStatus.BAD_REQUEST,
-    public readonly details?: unknown,
+    public readonly details?: unknown
   ) {
     super({ errorCode, message, details }, status);
   }

@@ -10,7 +10,7 @@ export default () => ({
     env: process.env.NODE_ENV ?? 'development',
     port: parseInt(process.env.PORT ?? '3000', 10),
     apiPrefix: process.env.API_PREFIX ?? 'api/v1',
-    corsOrigin: process.env.CORS_ORIGIN ?? '*',
+    corsOrigin: process.env.CORS_ORIGIN ?? '*'
   },
   database: {
     host: process.env.DB_HOST ?? 'localhost',
@@ -19,9 +19,9 @@ export default () => ({
     password: process.env.DB_PASSWORD ?? 'postgres',
     database: process.env.DB_NAME ?? 'group_expense',
     synchronize: process.env.DB_SYNCHRONIZE === 'true',
-    logging: process.env.DB_LOGGING === 'true',
+    logging: process.env.DB_LOGGING === 'true'
   },
   log: {
-    level: process.env.LOG_LEVEL ?? 'log',
-  },
+    level: process.env.LOG_LEVEL ?? 'log'
+  }
 });

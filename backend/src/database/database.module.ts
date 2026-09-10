@@ -27,9 +27,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
         // Xem giải thích trong data-source.ts: schema chỉ đổi bằng migration.
         synchronize: config.get<boolean>('database.synchronize'),
-        logging: config.get<boolean>('database.logging'),
-      }),
-    }),
-  ],
+        logging: config.get<boolean>('database.logging')
+      })
+    })
+  ]
 })
 export class DatabaseModule {}
