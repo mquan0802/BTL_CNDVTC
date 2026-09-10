@@ -1,12 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 
 import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
-import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { SharedModule } from './shared/shared.module';
 import { HealthModule } from './health/health.module';
 
 /**
@@ -26,20 +24,11 @@ import { HealthModule } from './health/health.module';
         abortEarly: false,
       },
     }),
+    SharedModule,
     DatabaseModule,
     HealthModule,
 
     // >>> Các module nghiệp vụ được thêm vào đây <<<
-  ],
-  providers: [
-    {
-      provide: APP_FILTER,
-      useClass: AllExceptionsFilter,
-    },
-    {
-      provide: APP_INTERCEPTOR,
-      useClass: LoggingInterceptor,
-    },
   ],
 })
 export class AppModule {}
