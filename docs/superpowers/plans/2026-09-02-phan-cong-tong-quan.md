@@ -16,12 +16,12 @@ Công việc được chia thành **5 đợt**, mỗi đợt một file riêng. 
 | Đợt | File | Thời lượng | Khối lượng | Kết quả có được sau đợt |
 |---|---|---|---|---|
 | **Đợt 0** — Nền móng | [dot-0-nen-mong.md](2026-09-02-dot-0-nen-mong.md) | Tuần 1–1.5 | ~22 ngày công | Lược đồ CSDL chốt, nhân tính tiền có test, hợp đồng API để mobile chạy trước |
-| **Đợt 1** — Xương sống công nợ | [dot-1-xuong-song-cong-no.md](2026-09-02-dot-1-xuong-song-cong-no.md) | Tuần 2–5 | ~68 ngày công | Ứng dụng đã **dùng được thật**: đăng nhập, tạo nhóm, ghi chi, xem số dư, trả tiền thủ công |
+| **Đợt 1** — Xương sống công nợ | [dot-1-xuong-song-cong-no.md](2026-09-02-dot-1-xuong-song-cong-no.md) | Tuần 2–5 | ~67 ngày công | Ứng dụng đã **dùng được thật**: đăng nhập, tạo nhóm, ghi chi, xem số dư, trả tiền thủ công |
 | **Đợt 2** — Xã hội và tổ chức | [dot-2-xa-hoi-to-chuc.md](2026-09-02-dot-2-xa-hoi-to-chuc.md) | Tuần 6–8 | ~46 ngày công | Kết bạn, QR, deep link, nhãn nhóm, tìm kiếm, thống kê, và **chốt kiến trúc ngoại tuyến** |
 | **Đợt 3** — Điểm nhấn kỹ thuật | [dot-3-diem-nhan-ky-thuat.md](2026-09-02-dot-3-diem-nhan-ky-thuat.md) | Tuần 9–12 | ~52 ngày công | Webhook thanh toán có 3 lớp phòng vệ, worker hàng đợi, chi tiêu định kỳ, **hoạt động ngoại tuyến** |
 | **Đợt 4** — Hoàn thiện | [dot-4-hoan-thien.md](2026-09-02-dot-4-hoan-thien.md) | Tuần 13–15 | ~28 ngày công | Chốt sổ, xuất CSV/PDF, đo hiệu năng, 7 kịch bản demo, báo cáo |
 
-**Tổng:** ~216 ngày công chia thành **51 gói việc**. Với 5 người × 15 tuần × 3 ngày công thực mỗi tuần = 225 ngày công khả dụng. Biên an toàn chỉ khoảng 5% — nên các gói **cắt được** ở Mục 6 cần được cắt sớm chứ không phải cắt vào tuần 14.
+**Tổng:** ~215 ngày công chia thành **49 gói việc**. Với 5 người × 15 tuần × 3 ngày công thực mỗi tuần = 225 ngày công khả dụng. Biên an toàn chỉ khoảng 4% — nên các gói **cắt được** ở Mục 6 cần được cắt sớm chứ không phải cắt vào tuần 14.
 
 ### Quy ước mã gói
 
@@ -108,10 +108,10 @@ flowchart LR
 | `backend/src/modules/auth/**` | G1-1 | |
 | `backend/src/modules/users/**` | G1-2 | |
 | `backend/src/modules/groups/**` | G1-3 | Chuyển quyền chủ nhóm bổ sung ở G2-6 |
-| `backend/src/modules/expenses/**` | G1-4 | Bình luận/phản đối bổ sung ở G1-5; lọc bổ sung ở G2-4 |
-| `backend/src/modules/balances/**` | G1-6 | |
-| `backend/src/modules/settlements/**` | G1-7 | Webhook bổ sung ở G3-2 |
-| `backend/src/modules/ledger/**` | G1-8 | |
+| `backend/src/modules/expenses/**` | G1-4 | Lọc bổ sung ở G2-4 |
+| `backend/src/modules/balances/**` | G1-5 | |
+| `backend/src/modules/settlements/**` | G1-6 | Yêu cầu thanh toán cũng thuộc gói này; webhook bổ sung ở G3-2 |
+| `backend/src/modules/ledger/**` | G1-7 | |
 | `backend/src/modules/friendships/**` | G2-1 | |
 | `backend/src/modules/labels/**` | G2-3 | |
 | `backend/src/modules/statistics/**` | G2-5 | |
@@ -130,11 +130,11 @@ flowchart LR
 |---|---|
 | `mobile/lib/core/**` | G0-5 |
 | `mobile/lib/core/money/**` | G0-2 (bản Dart của nhân tính tiền) |
-| `mobile/lib/features/auth/**` | G1-10 |
-| `mobile/lib/features/groups/**` | G1-11 |
-| `mobile/lib/features/expenses/**` | G1-12 |
-| `mobile/lib/features/balances/**` | G1-13 |
-| `mobile/lib/features/comments/**` và `mobile/lib/features/ledger/**` | G1-14 |
+| `mobile/lib/features/auth/**` | G1-9 |
+| `mobile/lib/features/groups/**` | G1-10 |
+| `mobile/lib/features/ledger/**` | G1-10 |
+| `mobile/lib/features/expenses/**` | G1-11 |
+| `mobile/lib/features/balances/**` | G1-12 |
 | `mobile/lib/features/friends/**` | G2-8 |
 | `mobile/lib/features/labels/**` | G2-9 |
 | `mobile/lib/features/search/**` | G2-10 |
@@ -182,9 +182,9 @@ Nhóm tự gán người, nhưng bốn ràng buộc sau là bắt buộc, lấy 
 
 1. **Một người duy nhất giữ migration.** Người giữ G0-1 là người duy nhất được tạo và merge migration suốt 15 tuần. Đây là nguồn xung đột lớn nhất khi 5 người làm song song trên cùng cơ sở dữ liệu.
 
-2. **`expenses` và `settlements` cùng một người.** Hai module này phụ thuộc lẫn nhau chặt chẽ (khóa khoản chi khi thanh toán hoàn tất). Tách cho hai người sẽ sinh ra một cuộc đàm phán liên tục. Cụ thể: G1-4, G1-5, G1-6, G1-7 nên về cùng một người.
+2. **`expenses` và `settlements` cùng một người.** Hai module này phụ thuộc lẫn nhau chặt chẽ (khóa khoản chi khi thanh toán hoàn tất). Tách cho hai người sẽ sinh ra một cuộc đàm phán liên tục. Cụ thể: G1-4, G1-5, G1-6 nên về cùng một người.
 
-3. **Người viết lõi tài chính không viết kiểm thử cho chính mình.** Gói G1-9 (kiểm thử lõi tài chính) và G3-11 (kiểm thử webhook) **phải** do người khác với người viết mã tương ứng đảm nhận.
+3. **Người viết lõi tài chính không viết kiểm thử cho chính mình.** Gói G1-8 (kiểm thử lõi tài chính) và G3-11 (kiểm thử webhook) **phải** do người khác với người viết mã tương ứng đảm nhận.
 
 4. **Hai điểm nhấn kỹ thuật không chung người.** Webhook (G3-1, G3-2) và hoạt động ngoại tuyến (G2-12, G3-6 đến G3-8) là hai hạng mục ghi điểm cao nhất của đồ án và diễn ra cùng lúc trong Đợt 3. Gán chung một người là tự tạo nút thắt.
 
@@ -192,13 +192,13 @@ Nhóm tự gán người, nhưng bốn ràng buộc sau là bắt buộc, lấy 
 
 | Làn | Đợt 0 | Đợt 1 | Đợt 2 | Đợt 3 | Đợt 4 | Tổng |
 |---|---|---|---|---|---|---|
-| Backend | 13 | 38 | 26 | 30 | 13 | **120** |
-| Mobile | 6 | 22 | 15 | 20 | 5 | **68** |
+| Backend | 13 | 36 | 26 | 30 | 13 | **118** |
+| Mobile | 6 | 23 | 15 | 20 | 5 | **69** |
 | Kiểm thử | 2 | 8 | 2 | 2 | 6 | **20** |
 | Tài liệu | 1 | 0 | 3 | 0 | 4 | **8** |
-| **Tổng đợt** | **22** | **68** | **46** | **52** | **28** | **216** |
+| **Tổng đợt** | **22** | **67** | **46** | **52** | **28** | **215** |
 
-Tỷ lệ backend trên mobile là 120 so với 68. Với phân bổ 3 người backend và 2 người mobile thì mỗi người backend gánh khoảng 40 ngày công, mỗi người mobile khoảng 34, và 28 ngày công của làn kiểm thử cùng tài liệu chia đều cho cả năm — khá cân. Nếu nhóm muốn 2 backend và 3 mobile thì phải chuyển các gói giao diện thuần (G1-14, G2-9, G2-11) sang người backend hoặc chấp nhận lệch tải.
+Tỷ lệ backend trên mobile là 118 so với 69. Với phân bổ 3 người backend và 2 người mobile thì mỗi người backend gánh khoảng 39 ngày công, mỗi người mobile khoảng 35, và 28 ngày công của làn kiểm thử cùng tài liệu chia đều cho cả năm — khá cân. Nếu nhóm muốn 2 backend và 3 mobile thì phải chuyển các gói giao diện thuần (G2-9, G2-11) sang người backend hoặc chấp nhận lệch tải.
 
 ---
 
@@ -214,9 +214,9 @@ Khi trễ tiến độ, cắt theo đúng thứ tự sau. Thứ tự này đư�
 | 4 | G4-1 và phần chốt sổ của G4-4 — Chốt sổ | 6 | Nhóm dài hạn vẫn dùng bình thường, chỉ mất khái niệm "kết thúc nhóm" |
 | 5 | G3-5 — Chi tiêu định kỳ | 6 | Mất kịch bản demo số 2. Cân nhắc kỹ trước khi cắt |
 
-Cắt hết năm mục trên tiết kiệm 27 ngày công, đưa tổng xuống còn 189 — đủ biên an toàn cho một nhóm chạy chậm hơn dự kiến.
+Cắt hết năm mục trên tiết kiệm 27 ngày công, đưa tổng xuống còn 188 — đủ biên an toàn cho một nhóm chạy chậm hơn dự kiến.
 
-**Tuyệt đối không cắt:** G0-2 (nhân tính tiền), G1-6 (số dư và netting), G1-9 (kiểm thử lõi tài chính), G3-1 và G3-2 (cổng giả và webhook), G2-12 cùng G3-6 đến G3-8 (ngoại tuyến), G4-6 (bảy kịch bản demo). Đây là toàn bộ giá trị kỹ thuật của đồ án và là thứ được chấm.
+**Tuyệt đối không cắt:** G0-2 (nhân tính tiền), G1-5 (số dư và netting), G1-8 (kiểm thử lõi tài chính), G3-1 và G3-2 (cổng giả và webhook), G2-12 cùng G3-6 đến G3-8 (ngoại tuyến), G4-6 (bảy kịch bản demo). Đây là toàn bộ giá trị kỹ thuật của đồ án và là thứ được chấm.
 
 ---
 
@@ -257,7 +257,7 @@ Lấy từ Mục 13 của đặc tả, áp dụng cho toàn đợt chứ không 
 
 ---
 
-## 9. Danh mục toàn bộ 51 gói việc
+## 9. Danh mục toàn bộ 49 gói việc
 
 Bảng tra cứu nhanh để gán người. Cột **Chặn** cho biết gói đó đang cản bao nhiêu gói khác — số càng lớn thì càng nên giao cho người làm nhanh và bắt đầu sớm.
 
@@ -272,24 +272,22 @@ Bảng tra cứu nhanh để gán người. Cột **Chặn** cho biết gói đ�
 | G0-5 | Khung chung mobile | MB | 4 | cả làn mobile |
 | G0-6 | CI, dữ liệu seed và quy ước làm việc | QA | 2 | — |
 
-### Đợt 1 — Xương sống công nợ (68 ngày công)
+### Đợt 1 — Xương sống công nợ (67 ngày công)
 
 | Mã | Tên gói | Làn | Ngày công | Chặn |
 |---|---|---|---|---|
 | G1-1 | Xác thực và phiên đăng nhập | BE | 5 | 1 gói |
 | G1-2 | Người dùng và hồ sơ | BE | 3 | 3 gói |
 | G1-3 | Nhóm và thành viên | BE | 5 | 8 gói |
-| G1-4 | **Khoản chi và bốn kiểu chia** | BE | 7 | 7 gói |
-| G1-5 | Bình luận và phản đối khoản chi | BE | 4 | 2 gói |
-| G1-6 | **Số dư và thuật toán tối ưu thanh toán** | BE | 5 | 4 gói |
-| G1-7 | Thanh toán thủ công và khóa khoản chi | BE | 5 | 3 gói |
-| G1-8 | Nhật ký nhóm | BE | 4 | 1 gói |
-| G1-9 | **Bộ kiểm thử lõi tài chính** (người khác viết) | QA | 8 | cổng nghiệm thu |
-| G1-10 | Đăng nhập và quản lý phiên | MB | 4 | 2 gói |
-| G1-11 | Danh sách nhóm và chi tiết nhóm | MB | 5 | 3 gói |
-| G1-12 | **Màn hình chia tiền** | MB | 7 | 2 gói |
-| G1-13 | Số dư và gợi ý thanh toán | MB | 4 | 1 gói |
-| G1-14 | Bình luận, phản đối và nhật ký (giao diện) | MB | 2 | — |
+| G1-4 | **Khoản chi và bốn kiểu chia** | BE | 7 | 6 gói |
+| G1-5 | **Số dư và thuật toán tối ưu thanh toán** | BE | 5 | 4 gói |
+| G1-6 | Thanh toán thủ công, khóa khoản chi và yêu cầu thanh toán | BE | 7 | 3 gói |
+| G1-7 | Nhật ký nhóm | BE | 4 | 1 gói |
+| G1-8 | **Bộ kiểm thử lõi tài chính** (người khác viết) | QA | 8 | cổng nghiệm thu |
+| G1-9 | Đăng nhập và quản lý phiên | MB | 4 | 2 gói |
+| G1-10 | Danh sách nhóm, chi tiết nhóm và nhật ký | MB | 6 | 3 gói |
+| G1-11 | **Màn hình chia tiền** | MB | 7 | 2 gói |
+| G1-12 | Số dư, gợi ý và yêu cầu thanh toán | MB | 6 | 1 gói |
 
 ### Đợt 2 — Xã hội và tổ chức (46 ngày công)
 

@@ -171,7 +171,7 @@ PUT    /groups/:id/labels         { labelIds }   -> gán nhãn cho nhóm, thay t
 | | |
 |---|---|
 | **Làn** | Backend |
-| **Phụ thuộc** | G1-4, G1-6 |
+| **Phụ thuộc** | G1-4, G1-5 |
 | **Chặn** | G2-10, G4-2 (xuất bảng kê dùng đúng bộ lọc này) |
 | **Ước lượng** | 5 ngày công |
 
@@ -239,7 +239,7 @@ export class ExpenseSearchService {
 | | |
 |---|---|
 | **Làn** | Backend |
-| **Phụ thuộc** | G1-4, G1-6 |
+| **Phụ thuộc** | G1-4, G1-5 |
 | **Chặn** | G2-11 |
 | **Ước lượng** | 5 ngày công |
 
@@ -297,7 +297,7 @@ GET /users/me/statistics                ?from=&to=
 | | |
 |---|---|
 | **Làn** | Backend |
-| **Phụ thuộc** | G1-3, G1-6 |
+| **Phụ thuộc** | G1-3, G1-5 |
 | **Chặn** | Không |
 | **Ước lượng** | 2 ngày công |
 
@@ -321,9 +321,9 @@ POST /groups/:id/leave
 3. Nhóm chỉ có một thành viên duy nhất, chính là chủ nhóm, thì được rời và **nhóm tự chuyển sang trạng thái lưu trữ**.
 4. Mọi lần chuyển quyền đều ghi vào nhật ký nhóm và thông báo cho cả nhóm.
 
-Cộng thêm QT-07: không thể rời nhóm khi số dư của mình khác 0 — gọi `assertMemberZero` của G1-6.
+Cộng thêm QT-07: không thể rời nhóm khi số dư của mình khác 0 — gọi `assertMemberZero` của G1-5.
 
-**Không thuộc gói này.** Không làm giao diện (thuộc G1-11, bổ sung sau).
+**Không thuộc gói này.** Không làm giao diện (thuộc G1-10, bổ sung sau).
 
 **Kiểm thử bắt buộc.**
 
@@ -394,7 +394,7 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 | | |
 |---|---|
 | **Làn** | Mobile |
-| **Phụ thuộc** | G1-10, G2-1, G2-2 |
+| **Phụ thuộc** | G1-9, G2-1, G2-2 |
 | **Chặn** | Không |
 | **Ước lượng** | 5 ngày công |
 
@@ -433,7 +433,7 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 | | |
 |---|---|
 | **Làn** | Mobile |
-| **Phụ thuộc** | G1-11, G2-3 |
+| **Phụ thuộc** | G1-10, G2-3 |
 | **Chặn** | Không |
 | **Ước lượng** | 2 ngày công |
 
@@ -459,7 +459,7 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 | | |
 |---|---|
 | **Làn** | Mobile |
-| **Phụ thuộc** | G1-12, G2-4 |
+| **Phụ thuộc** | G1-11, G2-4 |
 | **Chặn** | G4-4 |
 | **Ước lượng** | 4 ngày công |
 
@@ -495,7 +495,7 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 | | |
 |---|---|
 | **Làn** | Mobile |
-| **Phụ thuộc** | G1-11, G2-5 |
+| **Phụ thuộc** | G1-10, G2-5 |
 | **Chặn** | Không |
 | **Ước lượng** | 4 ngày công |
 
@@ -535,7 +535,7 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 | | |
 |---|---|
 | **Làn** | Tài liệu (nghiên cứu) |
-| **Phụ thuộc** | G1-12 (cần hiểu luồng tạo khoản chi thực tế) |
+| **Phụ thuộc** | G1-11 (cần hiểu luồng tạo khoản chi thực tế) |
 | **Chặn** | **G3-6, G3-7, G3-8 — toàn bộ nhánh ngoại tuyến của Đợt 3** |
 | **Ước lượng** | 3 ngày công |
 | **Khởi động** | **Ngày đầu tiên của Đợt 2**, không để muộn hơn |
@@ -584,13 +584,13 @@ Tài liệu cũng phải nêu rõ nguyên tắc bất di bất dịch của Mụ
 
 **Nội dung.**
 
-- Chạy lại toàn bộ bộ kiểm thử của G1-9 sau khi Đợt 2 merge xong, xác nhận không có ca nào đỏ.
+- Chạy lại toàn bộ bộ kiểm thử của G1-8 sau khi Đợt 2 merge xong, xác nhận không có ca nào đỏ.
 - Ca rò rỉ dữ liệu giữa người dùng: A không thấy nhãn của B, A không thấy nhóm của B, A không thấy thống kê của B, `GET /users/:id` không lộ email và số tài khoản.
 - Kiểm hiệu năng: dựng nhóm 20 thành viên và 500 khoản chi bằng seed, đo `GET /groups/:id/balances`, `GET /groups/:id/expenses/search` và `GET /groups/:id/statistics/by-category`, ghi lại phân vị 95.
 
 **Xong khi.**
 
-- [ ] Bộ kiểm thử của G1-9 vẫn xanh nguyên vẹn
+- [ ] Bộ kiểm thử của G1-8 vẫn xanh nguyên vẹn
 - [ ] Bốn ca rò rỉ dữ liệu đều xanh
 - [ ] Kiểm thử hợp đồng xanh
 - [ ] Số đo hiệu năng đã ghi vào `docs/superpowers/specs/performance-baseline.md` — đây là số liệu sẽ dùng lại trong báo cáo ở Đợt 4

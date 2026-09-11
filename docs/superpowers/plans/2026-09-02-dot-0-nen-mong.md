@@ -29,7 +29,7 @@
 |---|---|
 | **Làn** | Backend |
 | **Phụ thuộc** | Không |
-| **Chặn** | G1-1, G1-2, G1-3, G1-4, G1-6, G1-7, G1-8 — tức là gần như toàn bộ Đợt 1 |
+| **Chặn** | G1-1, G1-2, G1-3, G1-4, G1-5, G1-6, G1-7 — tức là gần như toàn bộ Đợt 1 |
 | **Ước lượng** | 4 ngày công |
 
 **Mục tiêu.** Biến mô hình khái niệm ở Mục 5 của đặc tả (13 thực thể, đã có sơ đồ quan hệ) thành bảng, cột, khóa, ràng buộc và index thật. Xuất ra một migration duy nhất chạy được từ cơ sở dữ liệu rỗng.
@@ -88,7 +88,7 @@
 |---|---|
 | **Làn** | Backend và Mobile |
 | **Phụ thuộc** | Không |
-| **Chặn** | G1-4, G1-6, G1-12, G1-13, G1-9 |
+| **Chặn** | G1-4, G1-5, G1-8, G1-11, G1-12 |
 | **Ước lượng** | 5 ngày công (2 TypeScript, 2 Dart, 1 fixture) |
 
 **Mục tiêu.** Cài đặt toàn bộ phép tính tiền của hệ thống thành một thư viện thuần, không phụ thuộc cơ sở dữ liệu, không phụ thuộc NestJS, không phụ thuộc Flutter. Đây là gói có mật độ kiểm thử cao nhất dự án.
@@ -212,11 +212,11 @@ export function suggestSettlements(
 }
 ```
 
-- Bảng mã lỗi: mỗi mã QT-xx trong Mục 10 của đặc tả ánh xạ tới ít nhất một `error.code`. Ví dụ QT-05 tới `EXPENSE_LOCKED`, QT-17 tới `GROUP_HAS_DISPUTES`, QT-19 tới `VERSION_CONFLICT`.
+- Bảng mã lỗi: mỗi mã QT-xx trong Mục 10 của đặc tả ánh xạ tới ít nhất một `error.code`. Ví dụ QT-05 tới `EXPENSE_LOCKED`, QT-17 tới `PAYMENT_REQUEST_LIMIT_EXCEEDED`, QT-19 tới `VERSION_CONFLICT`.
 - Chuẩn phân trang theo con trỏ (Mục 7.11): `?limit=&cursor=`, phản hồi kèm `{ items, nextCursor, totalAmount }`.
 - Header `Idempotency-Key` khai báo sẵn cho các endpoint ghi qua `@ApiHeader`, kể cả khi Đợt 1 chưa dùng tới — vì Đợt 3 sẽ cần (QT-23) và thêm sau sẽ phải sửa lại toàn bộ client.
 
-**Endpoint phải có trong khung phiên bản đầu.** Nhóm theo module: `auth` (4 endpoint), `users` (3), `groups` (7), `expenses` (6), `comments` (3), `balances` (2), `settlements` (5), `ledger` (1), `friendships` (5), `labels` (4), `statistics` (4). Con số là ước lượng để định lượng công việc; số chính xác do người làm gói quyết định.
+**Endpoint phải có trong khung phiên bản đầu.** Nhóm theo module: `auth` (4 endpoint), `users` (3), `groups` (7), `expenses` (6), `balances` (2), `settlements` (7, gồm cả yêu cầu thanh toán), `ledger` (1), `friendships` (5), `labels` (4), `statistics` (4). Con số là ước lượng để định lượng công việc; số chính xác do người làm gói quyết định.
 
 **Giao diện công khai.** Lệnh `npm run mock` khởi động backend, export Swagger JSON từ `/api-json`, rồi khởi động Prism ở cổng 4010 phục vụ đúng file đó. Làn mobile trỏ `API_BASE_URL` vào đó.
 
@@ -364,7 +364,7 @@ class EmptyStateView extends StatelessWidget { ... }
 
 **Quyết định phải chốt trong gói này.** Cách sinh tầng gọi API: viết tay bằng Dio, hay sinh tự động từ Swagger JSON xuất ra ở `/api-json`. Sinh tự động tốn công dựng lần đầu nhưng bảo đảm khớp khung endpoint hiện có. Chốt xong ghi vào `mobile/README.md`.
 
-**Không thuộc gói này.** Không viết màn hình nghiệp vụ nào. Không viết logic đăng nhập (đó là G1-10, gói này chỉ cung cấp `TokenStorage` và `AuthInterceptor`).
+**Không thuộc gói này.** Không viết màn hình nghiệp vụ nào. Không viết logic đăng nhập (đó là G1-9, gói này chỉ cung cấp `TokenStorage` và `AuthInterceptor`).
 
 **Kiểm thử bắt buộc.**
 

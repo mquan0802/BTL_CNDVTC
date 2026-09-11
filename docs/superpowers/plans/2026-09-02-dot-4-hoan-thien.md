@@ -28,7 +28,7 @@ Nhìn tình trạng thực tế cuối Đợt 3 rồi quyết luôn: có làm G4
 | | |
 |---|---|
 | **Làn** | Backend |
-| **Phụ thuộc** | G1-6, G1-7, G2-5 |
+| **Phụ thuộc** | G1-5, G1-6, G2-5 |
 | **Chặn** | G4-4 |
 | **Ước lượng** | 4 ngày công |
 
@@ -73,7 +73,7 @@ GET  /groups/:id/closure             -> bản tổng kết bất biến
 | | |
 |---|---|
 | **Làn** | Backend |
-| **Phụ thuộc** | G2-4, G1-6 |
+| **Phụ thuộc** | G2-4, G1-5 |
 | **Chặn** | G4-4 |
 | **Ước lượng** | 5 ngày công |
 
@@ -252,7 +252,7 @@ GET  /exports/:jobId                -> trạng thái và liên kết tải
 3. Thanh toán qua webhook thành công, và thanh toán chuyển thiếu tiền.
 4. Webhook sai chữ ký và webhook lặp lại — chứng minh phòng vệ hoạt động.
 5. Thử sửa khoản chi đã khóa, dùng bút toán điều chỉnh để sửa sai.
-6. Ghi khoản chi hộ người khác, người đó phản đối, hai bên trao đổi trong phần bình luận rồi giải quyết.
+6. Nhóm 3 người, A trả 90.000 chia đều nên B và C mỗi người nợ 30.000. A tạo yêu cầu thanh toán 30.000 tới B; B quét mã QR trả; webhook về; số dư B về đúng 0. Thử cho A đòi tiếp B khi đã hết nợ — bị từ chối kèm giải thích.
 7. **Bật chế độ máy bay, tạo hai khoản chi, tắt chế độ máy bay và cho cả lớp thấy chúng tự đồng bộ lên máy chủ.**
 
 **Về kịch bản 7.** Đặc tả gọi đây là kịch bản gây ấn tượng nhất và đúng trọng tâm môn Lập trình di động. Nó cũng là kịch bản dễ hỏng nhất vì phụ thuộc mạng thật của phòng học. Cần: chạy thử ít nhất ba lần ở ba điều kiện mạng khác nhau, và chuẩn bị video quay sẵn làm phương án dự phòng.

@@ -28,7 +28,7 @@ Nhánh mobile **không được mở** nếu G2-12 (tài liệu quyết định 
 | | |
 |---|---|
 | **Làn** | Backend |
-| **Phụ thuộc** | G1-2 (cần thông tin tài khoản nhận tiền), G1-7 |
+| **Phụ thuộc** | G1-2 (cần thông tin tài khoản nhận tiền), G1-6 |
 | **Chặn** | G3-2, G3-9 |
 | **Ước lượng** | 6 ngày công |
 
@@ -92,7 +92,7 @@ X-Timestamp: <epoch giây>
 | | |
 |---|---|
 | **Làn** | Backend |
-| **Phụ thuộc** | G1-7, G3-1 |
+| **Phụ thuộc** | G1-6, G3-1 |
 | **Chặn** | G3-9, G3-11 |
 | **Ước lượng** | 6 ngày công |
 
@@ -121,11 +121,11 @@ GET  /settlements/:id/payment-status                -> để mobile hỏi trạn
 
 **Điểm dễ sai về chống trùng.** Khóa chống trùng phải ghi vào cơ sở dữ liệu có **ràng buộc duy nhất**, trong **cùng transaction** với việc cập nhật thanh toán. Kiểm trước rồi ghi sau ở hai bước tách rời sẽ để lọt khi hai webhook về cùng lúc.
 
-**Xử lý chuyển sai số tiền** (Mục 7.5 và QT-13). Hệ thống luôn ghi nhận **đúng số tiền thực nhận** từ webhook, không giả định người dùng chuyển đúng. Chuyển thiếu thì phần còn lại vẫn nằm trong số dư; chuyển thừa thì số dư đảo chiều. Không có trường hợp ngoại lệ nào cần xử lý riêng vì số dư tự phản ánh đúng thực tế. Cụ thể: gọi `completeSettlement(settlementId, actualAmount, manager)` của G1-7 với số tiền từ webhook.
+**Xử lý chuyển sai số tiền** (Mục 7.5 và QT-13). Hệ thống luôn ghi nhận **đúng số tiền thực nhận** từ webhook, không giả định người dùng chuyển đúng. Chuyển thiếu thì phần còn lại vẫn nằm trong số dư; chuyển thừa thì số dư đảo chiều. Không có trường hợp ngoại lệ nào cần xử lý riêng vì số dư tự phản ánh đúng thực tế. Cụ thể: gọi `completeSettlement(settlementId, actualAmount, manager)` của G1-6 với số tiền từ webhook.
 
-**Đường lui.** Nếu webhook không về sau 10 phút, người nhận vẫn xác nhận thủ công được bằng đường của G1-7. Đường lui này luôn tồn tại song song, đặc tả ghi rõ ở Mục 7.5 — kịch bản demo không được phụ thuộc hoàn toàn vào webhook.
+**Đường lui.** Nếu webhook không về sau 10 phút, người nhận vẫn xác nhận thủ công được bằng đường của G1-6. Đường lui này luôn tồn tại song song, đặc tả ghi rõ ở Mục 7.5 — kịch bản demo không được phụ thuộc hoàn toàn vào webhook.
 
-**Không thuộc gói này.** Không sửa logic hoàn tất thanh toán và khóa khoản chi — tái dùng `completeSettlement` của G1-7.
+**Không thuộc gói này.** Không sửa logic hoàn tất thanh toán và khóa khoản chi — tái dùng `completeSettlement` của G1-6.
 
 **Kiểm thử bắt buộc.** Phần lớn do **G3-11 viết, không phải người làm gói này viết**. Người làm gói tự viết ca đường thuận.
 
@@ -320,7 +320,7 @@ POST   /recurring-runs/:id/skip                       -> bỏ qua kỳ này
 | | |
 |---|---|
 | **Làn** | Mobile |
-| **Phụ thuộc** | **G2-12**, G1-11, G1-12, G1-13 |
+| **Phụ thuộc** | **G2-12**, G1-10, G1-11, G1-12 |
 | **Chặn** | G3-7, G3-8 |
 | **Ước lượng** | 5 ngày công |
 
@@ -443,7 +443,7 @@ POST   /recurring-runs/:id/skip                       -> bỏ qua kỳ này
 | | |
 |---|---|
 | **Làn** | Mobile |
-| **Phụ thuộc** | G1-13, G3-1, G3-2 |
+| **Phụ thuộc** | G1-12, G3-1, G3-2 |
 | **Chặn** | Không |
 | **Ước lượng** | 3 ngày công |
 
@@ -456,7 +456,7 @@ POST   /recurring-runs/:id/skip                       -> bỏ qua kỳ này
 - Bấm thanh toán từ danh sách gợi ý → gọi `POST /settlements/intent` → hiện mã QR toàn màn hình kèm số tiền và tên người nhận.
 - Màn hình chờ có đồng hồ đếm ngược, hỏi trạng thái định kỳ.
 - Webhook về → hiện màn hình thành công, kèm **số tiền thực nhận** nếu khác số dự kiến, và số dư mới sau giao dịch.
-- **Sau 10 phút không thấy webhook** → hiện nút "Chuyển sang xác nhận thủ công", dẫn về luồng của G1-13. Đây là đường lui bắt buộc theo Mục 7.5 và Mục 9.2.
+- **Sau 10 phút không thấy webhook** → hiện nút "Chuyển sang xác nhận thủ công", dẫn về luồng của G1-12. Đây là đường lui bắt buộc theo Mục 7.5 và Mục 9.2.
 - Người nhận cấu hình tài khoản nhận tiền trong màn hình hồ sơ, vì mã QR sinh theo tài khoản do họ cấu hình.
 
 **Kiểm thử bắt buộc.**
@@ -546,6 +546,7 @@ POST   /recurring-runs/:id/skip                       -> bỏ qua kỳ này
 - [ ] Ứng dụng chạy được trên **thiết bị Android thật**
 - [ ] **Kịch bản demo số 3 chạy được:** thanh toán qua webhook thành công, và thanh toán chuyển thiếu tiền
 - [ ] **Kịch bản demo số 4 chạy được:** webhook sai chữ ký bị từ chối, webhook lặp lại không ghi trùng, webhook cũ bị coi là phát lại
+- [ ] **Phần quét mã QR của kịch bản demo số 6 chạy được đầu-cuối:** yêu cầu thanh toán tạo ở Đợt 1 (đường thủ công đã xác nhận ở cổng Đợt 1) nay quét được mã VietQR, webhook về, số dư cập nhật đúng — hoàn tất phần còn thiếu của kịch bản 6
 - [ ] **Kịch bản demo số 7 chạy được trên thiết bị thật:** bật chế độ máy bay, tạo hai khoản chi, tắt chế độ máy bay, hai khoản chi tự đồng bộ lên máy chủ
 - [ ] Kịch bản demo số 2 chạy được (nếu G3-5 không bị cắt)
 - [ ] Tắt worker, tạo vài khoản chi, bật worker lại → thông báo vẫn tới, không mất job
