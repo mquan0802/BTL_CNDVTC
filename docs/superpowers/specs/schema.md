@@ -1,0 +1,196 @@
+# Lược đồ cơ sở dữ liệu
+
+**Ngày:** 2026-09-13
+**Nguồn:** [Đặc tả thiết kế](2026-09-01-quan-ly-chi-tieu-nhom-design.md) Mục 5 (mô hình khái niệm) và Mục 6.6 (biểu diễn tiền)
+**Migration:** [`backend/src/database/migrations/`](../../../backend/src/database/migrations/) — 17 file, mỗi bảng một file, timestamp `1757700001000`–`1757700017000` theo đúng thứ tự phụ thuộc khóa ngoại
+
+Tài liệu này là sản phẩm của gói **G0-1** ([kế hoạch Đợt 0](../plans/2026-09-02-dot-0-nen-mong.md)): biến 13 thực thể khái niệm ở Mục 5 của đặc tả thành bảng, cột, ràng buộc và index thật.
+
+---
+
+## 1. Quyết định đã chốt
+
+| Quyết định | Lựa chọn | Lý do |
+|---|---|---|
+| **Khóa chính** | UUID, sinh bằng `gen_random_uuid()` (cần `CREATE EXTENSION pgcrypto`, bật ở migration đầu tiên) | Thiết bị ngoại tuyến phải sinh id **trước khi** gửi lên máy chủ để hiển thị ngay khoản chi "chờ đồng bộ" (Mục 7.14) — bigint tự tăng không làm được việc này vì id chỉ có sau khi máy chủ ghi xong. |
+| **Xóa mềm** | Cột `status` dạng enum, lưu bằng `varchar` + `CHECK` (không dùng kiểu `ENUM` gốc của Postgres) | Vòng đời khoản chi (Mục 7.4) có nhiều trạng thái nên enum hợp hơn cột `deleted_at` đơn thuần. Dùng `varchar` + `CHECK` thay vì `CREATE TYPE ... AS ENUM` để thêm một giá trị mới về sau chỉ cần `ALTER TABLE ... DROP/ADD CONSTRAINT`, không cần `ALTER TYPE` (vốn không chạy được trong transaction ở các bản Postgres cũ). Áp dụng cho `users`, `groups`, `expenses`, `friend_requests`, `settlements`. |
+| **Không có cột `deleted_at`** ở bất kỳ bảng nào | — | Không bảng nào trong hệ thống bị xóa cứng, trừ `friendships` (xóa bạn — Mục 7.2, không đụng dữ liệu tài chính) và các bảng phi tài chính dùng `ON DELETE CASCADE` (xem Mục 3). |
+| **`group_members` có `id` riêng** | Không dùng khóa chính ghép `(group_id, user_id)` | Mọi tính toán tài chính (`expenses`, `expense_shares`, `settlements`) tham chiếu tới bản ghi này chứ không tham chiếu thẳng `users`, nhờ đó người đã rời nhóm vẫn giữ nguyên lịch sử (Mục 5, Mục 7.12). |
+| **Đơn vị thời gian** | `timestamptz` cho mọi cột thời gian | Không dùng `timestamp` trần vì client (Flutter) và server có thể ở múi giờ khác nhau; đồng bộ ngoại tuyến (Mục 7.14) cần thời điểm tuyệt đối. |
+| **Không có "bút toán điều chỉnh"** | — | Mục 7.4 cố ý loại bỏ loại bút toán điều chỉnh riêng có tham chiếu ngược và số âm. Sửa sai một khoản chi đã `LOCKED` luôn là tạo một `EXPENSE` mới — không có cột `delta`, không có số tiền âm ở bất kỳ đâu. |
+| **Tiền: `DECIMAL(20, 0)`** | Xem Mục 6.6 của đặc tả | Đã chốt sẵn trong đặc tả (QĐ-7), nhắc lại ở đây vì nó chi phối mọi cột tiền trong lược đồ. |
+| **Danh mục khoản chi theo nhóm** | Bảng `expense_categories` riêng, khóa ngoại từ `expenses.category_id`, luôn `NULL` được | Đặc tả không đặc tả bảng chi tiết (Mục 5 cố ý bỏ ngỏ), nhưng Mục 7.9 (biểu đồ phân bổ theo danh mục) và Mục 7.11 (lọc theo danh mục) cần có nơi lưu. Theo nhóm chứ không toàn hệ thống vì mỗi nhóm có nhu cầu phân loại khác nhau. |
+
+---
+
+## 2. Sơ đồ quan hệ thực tế
+
+```mermaid
+erDiagram
+    USERS ||--o{ REFRESH_TOKENS : "sở hữu"
+    USERS ||--o{ FRIENDSHIPS : "user_low_id"
+    USERS ||--o{ FRIENDSHIPS : "user_high_id"
+    USERS ||--o{ FRIEND_REQUESTS : "gửi"
+    USERS ||--o{ FRIEND_REQUESTS : "nhận"
+    USERS ||--o{ GROUPS : "tạo"
+    USERS ||--o{ GROUP_MEMBERS : "là"
+    USERS ||--o{ GROUP_LABELS : "sở hữu"
+    USERS ||--o{ EXPENSES : "nhập hộ (created_by)"
+    USERS ||--o{ RECURRING_RULES : "tạo"
+    USERS ||--o{ IDEMPOTENCY_KEYS : "gửi"
+
+    GROUPS ||--o{ GROUP_MEMBERS : "gồm"
+    GROUPS ||--o{ GROUP_LABEL_MAP : "được gắn"
+    GROUP_LABELS ||--o{ GROUP_LABEL_MAP : "gắn vào"
+    GROUPS ||--o{ EXPENSE_CATEGORIES : "tự tạo"
+    GROUPS ||--o{ EXPENSES : "phát sinh"
+    GROUPS ||--o{ SETTLEMENTS : "ghi nhận"
+    GROUPS ||--o{ RECURRING_RULES : "định kỳ"
+
+    EXPENSE_CATEGORIES ||--o{ EXPENSES : "phân loại (tùy chọn)"
+    GROUP_MEMBERS ||--o{ EXPENSES : "đã trả (paid_by_member_id)"
+    EXPENSES ||--|{ EXPENSE_SHARES : "chia thành"
+    GROUP_MEMBERS ||--o{ EXPENSE_SHARES : "chịu phần"
+
+    GROUP_MEMBERS ||--o{ SETTLEMENTS : "trả (payer)"
+    GROUP_MEMBERS ||--o{ SETTLEMENTS : "nhận (payee)"
+    GROUP_MEMBERS ||--o{ SETTLEMENTS : "tạo (created_by)"
+    GROUP_MEMBERS ||--o{ RECURRING_RULES : "phụ trách"
+    SETTLEMENTS ||--o| PAYMENT_INTENTS : "đối soát qua"
+
+    LEDGER_ENTRIES {
+        uuid id PK
+        uuid group_id "không FK — xem Mục 3"
+        uuid actor_user_id "không FK"
+        varchar action
+        varchar target_type
+        uuid target_id "không FK, đa hình"
+        jsonb before_data
+        jsonb after_data
+        timestamptz created_at
+    }
+
+    WEBHOOK_EVENTS {
+        uuid id PK
+        varchar idempotency_key UK
+        varchar ref_code "không FK — xem Mục 3"
+        jsonb raw_payload
+        varchar signature
+        timestamptz received_at
+        timestamptz processed_at
+    }
+```
+
+`ledger_entries` và `webhook_events` cố ý đứng tách biệt trong sơ đồ — lý do ở Mục 3.
+
+---
+
+## 3. Cố ý không có khóa ngoại
+
+Mặc định trong lược đồ này, mọi bảng tài chính dùng khóa ngoại `ON DELETE RESTRICT` (không cho xóa dây chuyền dữ liệu tiền). Ba ngoại lệ dưới đây bỏ khóa ngoại có chủ đích:
+
+| Cột | Vì sao không có FK |
+|---|---|
+| `ledger_entries.group_id`, `.actor_user_id`, `.target_id` | `target_id` vốn đã đa hình (trỏ tới `expenses`, `settlements`, `group_members`... tùy `target_type`) nên không thể mang khóa ngoại. Bỏ luôn FK ở `group_id`/`actor_user_id` để cả bảng nhất quán một kiểu, thay vì hai cột có ràng buộc còn một cột thì không. Rủi ro ghi sai id được giảm thiểu vì mọi lệnh ghi nhật ký nằm cùng transaction với thao tác nghiệp vụ sinh ra nó, lấy giá trị trực tiếp từ bản ghi vừa ghi chứ không từ đầu vào người dùng. |
+| `webhook_events.ref_code` | Bảng này phải ghi được **cả những webhook mang chữ ký sai hoặc `ref_code` không tồn tại** — đúng ba kịch bản demo bắt buộc ở Mục 8.2 của đặc tả (chữ ký sai, lặp lại, phát lại). Nếu là khóa ngoại `NOT NULL`, chính webhook giả mạo cần lưu lại làm bằng chứng lại là cái không ghi xuống được. Đối soát ra đúng `payment_intent`/`settlement` là việc của tầng service khi xử lý, không phải ràng buộc ở tầng lưu trữ. |
+| `idempotency_keys.target_id` | Đa hình, cùng lý do với `ledger_entries.target_id`. Riêng `idempotency_keys.user_id` vẫn giữ khóa ngoại vì cột đó luôn gắn với đúng một tài khoản có thật. |
+
+---
+
+## 4. Chi tiết từng bảng
+
+Quy ước chung áp dụng cho mọi bảng, không nhắc lại ở từng dòng: `id uuid PRIMARY KEY DEFAULT gen_random_uuid()`; mọi cột tiền là `DECIMAL(20, 0) NOT NULL CHECK (>= 0)` trừ khi ghi chú khác; mọi cột thời gian là `timestamptz`.
+
+### 4.1 `users`
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| email | varchar(255) | `UNIQUE`, `NOT NULL` |
+| google_id | varchar(255) | `UNIQUE`, `NULL` |
+| password_hash | varchar(255) | `NULL` — chỉ tài khoản demo (Mục 7.1) |
+| username | varchar(100) | `NOT NULL` |
+| avatar_url | text | |
+| status | varchar(20) | `CHECK IN ('ACTIVE','LOCKED')` |
+| bank_code, bank_account_no, bank_account_name | varchar | `NULL` — tài khoản nhận tiền để sinh VietQR (Mục 9.2) |
+| created_at, updated_at | timestamptz | |
+
+### 4.2 `refresh_tokens`
+`user_id` → `users` (`CASCADE`) · `token_hash` `UNIQUE` · `expires_at` · `revoked_at` (rotation/thu hồi, QT-14) · index `(user_id)`.
+
+### 4.3 `friendships`
+`user_low_id`, `user_high_id` → `users` (`RESTRICT`) · `CHECK (user_low_id < user_high_id)` + `UNIQUE (user_low_id, user_high_id)` — chuẩn hóa cặp để một quan hệ A–B chỉ có đúng một cách lưu · `friend_date`.
+
+### 4.4 `friend_requests`
+`sender_id`, `receiver_id` → `users` (`RESTRICT`) · `CHECK (sender_id <> receiver_id)` · `status CHECK IN ('PENDING','ACCEPTED','REJECTED','CANCELLED')` · index `UNIQUE` một phần trên `(LEAST(sender_id,receiver_id), GREATEST(...))  WHERE status='PENDING'` — chặn trùng lời mời bất kể chiều gửi.
+
+### 4.5 `groups`
+`name`, `avatar_url` · `status CHECK IN ('ACTIVE','ARCHIVED')` (Mục 7.13) · `created_by` → `users` (`RESTRICT`).
+
+### 4.6 `group_members`
+`group_id` → `groups`, `user_id` → `users` (cả hai `RESTRICT`) · `role CHECK IN ('OWNER','MEMBER')` · `joined_at`, `left_at` (`NULL` = đang hoạt động) · index `UNIQUE` một phần `(group_id, user_id) WHERE left_at IS NULL` (một tư cách thành viên đang hoạt động mỗi người mỗi nhóm) · index `UNIQUE` một phần `(group_id) WHERE role='OWNER' AND left_at IS NULL` (đúng một chủ nhóm đang hoạt động, QT-20) · index `(group_id)`, `(user_id)`.
+
+### 4.7 `group_labels`
+`owner_id` → `users` (`CASCADE` — dữ liệu cá nhân, không phải tài chính) · `title`, `icon`, `color` · `UNIQUE (owner_id, title)`.
+
+### 4.8 `group_label_map`
+Khóa chính ghép `(group_label_id, group_id)`, không có cột `id` riêng. `group_label_id` → `group_labels`, `group_id` → `groups` (cả hai `CASCADE`).
+
+### 4.9 `expense_categories`
+`group_id` → `groups` (`RESTRICT`) · `name` · `UNIQUE (group_id, name)`.
+
+### 4.10 `expenses`
+| Cột | Ghi chú |
+|---|---|
+| group_id | → `groups` (`RESTRICT`) |
+| category_id | → `expense_categories` (`SET NULL`), luôn được `NULL` |
+| paid_by_member_id | → `group_members` (`RESTRICT`) — **người đã trả tiền**, dùng trong công thức số dư Mục 6.1 |
+| created_by | → `users` (`RESTRICT`) — người nhập liệu, khác `paid_by_member_id` khi tạo khoản chi hộ người khác (Mục 7.4) |
+| amount | `DECIMAL(20,0) CHECK (>= 0)` |
+| split_type | `CHECK IN ('EQUAL','EXACT','PERCENTAGE','SHARE')` — bốn kiểu chia ở Mục 6.4 |
+| status | `CHECK IN ('ACTIVE','LOCKED','DELETED')` — vòng đời Mục 7.4 |
+| version | `integer NOT NULL DEFAULT 1` — khóa lạc quan (QT-19) |
+| spent_at, created_at, updated_at | |
+
+Index `(group_id, spent_at DESC, id DESC)` — phân trang theo con trỏ (Mục 7.11).
+
+### 4.11 `expense_shares`
+`expense_id` → `expenses`, `group_member_id` → `group_members` (cả hai `RESTRICT`) · `amount CHECK (>= 0)` · `UNIQUE (expense_id, group_member_id)` · index `(expense_id)`, `(group_member_id)`.
+
+### 4.12 `settlements`
+| Cột | Ghi chú |
+|---|---|
+| group_id | → `groups` (`RESTRICT`) |
+| payer_member_id, payee_member_id, created_by_member_id | → `group_members` (`RESTRICT`) — không trỏ thẳng `users` |
+| amount | `CHECK (>= 0)` |
+| payment_method | `CHECK IN ('MANUAL','GATEWAY')` |
+| status | `CHECK IN ('PENDING','AWAITING_CONFIRMATION','COMPLETED','REJECTED','CANCELLED')` — `PENDING` dùng chung cho cả thanh toán qua cổng lẫn yêu cầu thanh toán do chủ nợ tạo (Mục 7.5); `AWAITING_CONFIRMATION` là bước giữa của đường thủ công |
+| confirmed_at | |
+
+`CHECK (payer_member_id <> payee_member_id)` · index `(group_id, status)` · index `UNIQUE` một phần trên `(group_id, LEAST(payer,payee), GREATEST(payer,payee)) WHERE status='PENDING'` — tối đa một yêu cầu `PENDING` mỗi cặp mỗi nhóm, bất kể chiều (QT-18).
+
+### 4.13 `payment_intents`
+`settlement_id` → `settlements` (`RESTRICT`), **`UNIQUE`** — quan hệ 1–1 với `settlements` · `ref_code UNIQUE` · `qr_payload` · `expires_at`.
+
+### 4.14 `webhook_events`
+`idempotency_key UNIQUE` (QT-12) · `ref_code` — **không FK**, xem Mục 3 · `raw_payload jsonb` · `signature` · `received_at`, `processed_at` · index `(ref_code)`.
+
+### 4.15 `idempotency_keys`
+`key UNIQUE` (QT-23) · `user_id` → `users` (`RESTRICT`) · `target_type` · `target_id` — **không FK**, đa hình.
+
+### 4.16 `ledger_entries`
+`group_id`, `actor_user_id`, `target_id` — **không FK nào trong cả bảng**, xem Mục 3 · `action` · `target_type` · `before_data`/`after_data jsonb` · index `(group_id, created_at DESC)`, `(target_type, target_id)`.
+
+### 4.17 `recurring_rules`
+`group_id` → `groups`, `payer_member_id` → `group_members`, `created_by` → `users` (đều `RESTRICT`) · `frequency CHECK IN ('DAILY','WEEKLY','MONTHLY','YEARLY')` · `amount` — **`NULL` được** khi `requires_confirmation = true` (dịch vụ biến động, Mục 7.6), `CHECK (amount IS NULL OR amount >= 0)` · `default_split_type CHECK IN ('EQUAL','EXACT','PERCENTAGE','SHARE')` · `requires_confirmation`, `is_active boolean` · `next_run_at`, `last_run_at` · index `(group_id)`, index một phần `(next_run_at) WHERE is_active = true`.
+
+---
+
+## 5. Trạng thái hiện tại
+
+- [x] 17 file migration đã viết, `tsc --noEmit` và `eslint` sạch.
+- [x] Đã chạy thật trên Postgres 17 (container throwaway, cổng 5433 — xem ghi chú cổng bên dưới): `migration:run` tạo đủ 17 bảng từ cơ sở dữ liệu rỗng; `migration:revert` gọi 17 lần liên tiếp đưa về đúng trạng thái rỗng ban đầu (chỉ còn bảng `migrations` nội bộ của TypeORM).
+- [x] Ca `CHECK (amount >= 0)` — `INSERT` một `expense_share` với `amount = -50000` bị từ chối đúng như thiết kế.
+- [x] Ca `DECIMAL(20, 0)` làm tròn âm thầm — `UPDATE expenses SET amount = 100000.5` không báo lỗi, giá trị lưu xuống thành `100001`. Đây là bằng chứng lớp chặn ở DTO (QT-24, gói G0-2) là bắt buộc chứ không thừa.
+- [ ] Chưa viết entity TypeORM (`backend/src/database/entities/**`) — G0-1 yêu cầu nhưng nằm ngoài phạm vi "chỉ viết migration" của lượt làm ra tài liệu này.
+- [ ] Chưa họp trình bày lược đồ cho cả nhóm.
+
+**Ghi chú cổng 5432.** Máy dùng để kiểm thử có một Postgres cài trực tiếp trên Windows (không phải Docker) cũng lắng nghe cổng `5432`, khiến kết nối tới `localhost:5432` đôi khi rơi vào service đó thay vì container của `docker-compose.yml` (dẫn tới lỗi `password authentication failed` dù mật khẩu trong `.env` đúng với container). Việc kiểm thử ở trên vì vậy chạy trên một container Postgres 17 tạm mở ở cổng `5433`, không đụng tới `docker-compose.yml` hay service Windows kia. Nếu gặp lỗi tương tự khi chạy `npm run migration:run` bình thường (cổng 5432), cần dừng service Postgres native trên máy đó hoặc đổi cổng container — đây là vấn đề môi trường máy cá nhân, không phải lỗi của migration hay `docker-compose.yml`.

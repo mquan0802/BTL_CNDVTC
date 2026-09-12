@@ -32,7 +32,7 @@
 | **Chặn** | G1-1, G1-2, G1-3, G1-4, G1-5, G1-6, G1-7 — tức là gần như toàn bộ Đợt 1 |
 | **Ước lượng** | 4 ngày công |
 
-**Mục tiêu.** Biến mô hình khái niệm ở Mục 5 của đặc tả (13 thực thể, đã có sơ đồ quan hệ) thành bảng, cột, khóa, ràng buộc và index thật. Xuất ra một migration duy nhất chạy được từ cơ sở dữ liệu rỗng.
+**Mục tiêu.** Biến mô hình khái niệm ở Mục 5 của đặc tả (13 thực thể, đã có sơ đồ quan hệ) thành bảng, cột, khóa, ràng buộc và index thật. Xuất ra **mỗi bảng một file migration**, timestamp tăng dần theo đúng thứ tự phụ thuộc khóa ngoại (17 file — xem danh sách bảng bên dưới), chạy được tuần tự từ cơ sở dữ liệu rỗng.
 
 **Phạm vi file (sở hữu độc quyền).**
 
@@ -40,20 +40,20 @@
 - `backend/src/database/entities/**` — entity TypeORM dùng chung
 - `docs/superpowers/specs/schema.md` — tài liệu lược đồ kèm sơ đồ quan hệ thực tế
 
-**Quyết định phải chốt trong gói này** (mỗi quyết định ghi một đoạn lý do vào `schema.md`):
+**Quyết định đã chốt** (lý do đầy đủ nằm ở `schema.md`, tạo cùng lúc với migration):
 
-- Kiểu khóa chính: UUID hay bigint tự tăng. UUID cho phép thiết bị ngoại tuyến sinh id trước khi gửi lên (liên quan G3-8); bigint gọn và nhanh hơn. Chọn cái nào cũng được, nhưng phải chọn **trước** Đợt 3.
-- Xóa mềm: cột `deleted_at` hay cột `status` dạng enum. Vòng đời khoản chi ở Mục 7.4 có bốn trạng thái nên enum có vẻ hợp hơn, nhưng cần thống nhất một kiểu cho toàn hệ thống.
+- **Khóa chính: UUID** (`gen_random_uuid()`, cần `CREATE EXTENSION pgcrypto`). Lý do: thiết bị ngoại tuyến sinh id trước khi gửi lên (Mục 7.14, liên quan G3-8).
+- **Xóa mềm: cột `status` dạng enum** (lưu bằng `varchar` + `CHECK`, không dùng kiểu `ENUM` của Postgres để thêm giá trị sau này chỉ cần sửa `CHECK` bằng migration, không cần `ALTER TYPE`). Áp dụng cho `users`, `groups`, `expenses`, `friend_requests`, `settlements`. Không có cột `deleted_at` ở đâu — không bảng nào trong hệ thống bị xóa cứng, trừ `friendships` (xóa bạn, Mục 7.2, không ảnh hưởng dữ liệu tài chính).
 - `GROUP_MEMBER` là bảng nối có id riêng (không phải khóa chính ghép), vì mọi tính toán tài chính tham chiếu tới nó và người rời nhóm vẫn phải giữ lịch sử (Mục 5).
 - Đơn vị thời gian: `timestamptz` cho mọi cột thời gian, không dùng `timestamp` trần.
+- **Không có cột `delta`/bút toán điều chỉnh nào.** Mục 7.4 của đặc tả cố ý loại bỏ loại bút toán điều chỉnh riêng có tham chiếu ngược và số âm — sửa sai bằng một `EXPENSE` mới. Dòng yêu cầu cột `delta` cho "khoản chi điều chỉnh" từng có ở bản kế hoạch trước đã lỗi thời so với quyết định đó và được bỏ ở đây.
 
 **Ràng buộc bắt buộc ở tầng cơ sở dữ liệu** (theo Mục 6.6 và QT-03):
 
-- Mọi cột tiền: `DECIMAL(20, 0) NOT NULL CHECK (amount >= 0)`
-- Riêng cột `delta` của khoản chi điều chỉnh: `DECIMAL(20, 0) NOT NULL` — cho phép âm
+- Mọi cột tiền: `DECIMAL(20, 0) NOT NULL CHECK (amount >= 0)` — riêng `recurring_rules.amount` được phép NULL (dịch vụ cần xác nhận số tiền, Mục 7.6), CHECK điều chỉnh thành `amount IS NULL OR amount >= 0`
 - Cột số phiên bản của khoản chi (khóa lạc quan, QT-19): `INTEGER NOT NULL DEFAULT 1`
-- Khóa duy nhất trên `idempotency_key` của webhook (QT-12) và của thao tác ngoại tuyến (QT-23)
-- Khóa ngoại có `ON DELETE RESTRICT` với mọi bảng tài chính — không cho xóa dây chuyền dữ liệu tiền
+- Khóa duy nhất trên `idempotency_key` của webhook (QT-12, bảng `webhook_events`) và của thao tác ngoại tuyến (QT-23, bảng `idempotency_keys` — tách riêng vì hai nguồn phát sinh khác nhau)
+- Khóa ngoại `ON DELETE RESTRICT` với mọi bảng tài chính — không cho xóa dây chuyền dữ liệu tiền. Ba ngoại lệ có chủ đích, không mang khóa ngoại: `ledger_entries` (mọi cột, vì `target_id` đa hình và để cả bảng nhất quán một kiểu), `webhook_events.ref_code` (phải ghi được cả webhook giả mạo/sai `ref_code` để làm bằng chứng demo), `idempotency_keys.target_id` (đa hình, giống `ledger_entries.target_id`)
 
 **Index tối thiểu** (yêu cầu phi chức năng: nhóm 20 người và 500 khoản chi, đọc dưới 500ms ở phân vị 95):
 
@@ -62,23 +62,25 @@
 - `settlements(group_id, status)`
 - `ledger_entries(group_id, created_at DESC)`
 
-**Giao diện công khai.** Các entity TypeORM trong `backend/src/database/entities/`, export qua một `index.ts` duy nhất. Mọi module ở Đợt 1 import từ đó.
+**Giao diện công khai.** Các entity TypeORM trong `backend/src/database/entities/`, export qua một `index.ts` duy nhất. Mọi module ở Đợt 1 import từ đó. **Chưa làm** — migration đã xong nhưng entity còn để lại cho phần còn lại của gói này, vì được yêu cầu riêng là "chỉ viết migration".
 
-**Không thuộc gói này.** Không viết repository, không viết service, không viết controller. Chỉ entity, migration và tài liệu.
+**Không thuộc gói này.** Không viết repository, không viết service, không viết controller.
 
 **Kiểm thử bắt buộc.**
 
-- Chạy `migration:run` trên cơ sở dữ liệu rỗng rồi `migration:revert` — cả hai chiều đều sạch, không lỗi.
+- Chạy `migration:run` trên cơ sở dữ liệu rỗng rồi `migration:revert` **17 lần liên tiếp** (mỗi lần lùi đúng một bảng, theo thứ tự ngược) — cả hai chiều đều sạch, không lỗi.
 - Một ca chứng minh `CHECK (amount >= 0)` từ chối giá trị âm (ghi thẳng bằng SQL, không qua service).
 - Một ca chứng minh cột `DECIMAL(20, 0)` **làm tròn âm thầm** khi ghi `1.5` — đây là bằng chứng cho thấy lớp chặn ở DTO (QT-24, gói G0-2) là bắt buộc chứ không thừa. Đặc tả yêu cầu ca này ở Tầng 2 Mục 13.
 
 **Xong khi.**
 
-- [ ] Migration chạy được cả hai chiều trên máy sạch
-- [ ] `schema.md` có sơ đồ quan hệ thực tế và đoạn lý do cho từng quyết định ở trên
-- [ ] Đủ 13 thực thể của Mục 5, cộng bảng lưu refresh token và bảng lưu khóa chống trùng
-- [ ] Ba ca kiểm thử trên đều xanh
-- [ ] Đã trình bày lược đồ cho cả nhóm trong một buổi họp, cả nhóm xác nhận
+- [x] Migration chạy được cả hai chiều trên máy sạch — 17 file, `tsc --noEmit` và `eslint` sạch; đã chạy thật trên Postgres 17 (`migration:run` một lần tạo đủ 17 bảng, `migration:revert` gọi 17 lần liên tiếp đưa về đúng trạng thái rỗng ban đầu)
+- [x] `schema.md` có sơ đồ quan hệ thực tế và đoạn lý do cho từng quyết định ở trên — xem [schema.md](../specs/schema.md)
+- [x] Đủ 17 bảng: 13 thực thể gốc của Mục 5 (`users`, `friendships`, `friend_requests`, `groups`, `group_members`, `group_labels`, `group_label_map`, `expenses`, `expense_shares`, `settlements`, `payment_intents`, `ledger_entries`, `recurring_rules`) cộng 4 bảng phát sinh khi thiết kế chi tiết: `refresh_tokens`, `webhook_events`, `idempotency_keys`, `expense_categories` (danh mục khoản chi theo nhóm, phục vụ Mục 7.9/7.11 — không có trong 13 thực thể gốc vì Mục 5 không đặc tả bảng chi tiết)
+- [x] Ba ca kiểm thử trên đều xanh — `CHECK (amount >= 0)` từ chối `-50000`; `UPDATE amount = 100000.5` làm tròn âm thầm thành `100001` đúng như dự đoán; hai chiều `run`/`revert` sạch (xem chi tiết ở `schema.md` Mục 5)
+- [ ] Đã trình bày lược đồ cho cả nhóm trong một buổi họp, cả nhóm xác nhận — **chưa làm**, cần cả nhóm
+
+**Còn thiếu ngoài checklist trên:** entity TypeORM (`backend/src/database/entities/**`) chưa viết — nằm ngoài phạm vi "chỉ viết migration" của lượt làm ra các file này.
 
 ---
 

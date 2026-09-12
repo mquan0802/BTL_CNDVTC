@@ -12,7 +12,7 @@ Kho mã này hiện chỉ chứa **bộ khung (base)**. Toàn bộ module nghi�
 |---|---|---|
 | [backend/](backend/) | API máy chủ | NestJS 11 · TypeORM · PostgreSQL |
 | [mobile/](mobile/) | Ứng dụng di động | Flutter 3.47 · Riverpod · go_router · Dio |
-| [docker-compose.yml](docker-compose.yml) | PostgreSQL 17 và Redis 7 cho môi trường phát triển | Docker |
+| [backend/docker-compose.yml](backend/docker-compose.yml) | PostgreSQL 17 và Redis 7 cho môi trường phát triển | Docker |
 
 Bản đặc tả thiết kế đầy đủ nằm ở thư mục `Tài Liệu/docs/superpowers/specs/`.
 
@@ -20,21 +20,28 @@ Bản đặc tả thiết kế đầy đủ nằm ở thư mục `Tài Liệu/do
 
 ## Chạy dự án lần đầu
 
-### 1. Khởi động cơ sở dữ liệu
+### 1. Chuẩn bị biến môi trường
+
+```bash
+cd backend
+cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
+```
+
+Sửa giá trị trong `.env` nếu cần. Docker Compose và NestJS đọc chung file này — cặp biến `POSTGRES_*` dùng để dựng container, cặp `DB_*` dùng để NestJS kết nối, đổi thì phải sửa cả hai cho khớp.
+
+### 2. Khởi động cơ sở dữ liệu
 
 ```bash
 docker compose up -d
 ```
 
-Lệnh này dựng PostgreSQL ở cổng 5432 và Redis ở cổng 6379. Kiểm tra bằng `docker compose ps`.
+Lệnh này dựng PostgreSQL và Redis theo cổng đã khai trong `.env` (mặc định 5432 và 6379). Kiểm tra bằng `docker compose ps`.
 
-> Nếu máy đã cài sẵn PostgreSQL và cổng 5432 bị chiếm, hãy sửa cổng trong `docker-compose.yml` và trong `backend/.env` cho khớp.
+> Nếu máy đã cài sẵn PostgreSQL và cổng 5432 bị chiếm, chỉ cần sửa `POSTGRES_PORT` và `DB_PORT` trong `.env` cho khớp — không cần đụng tới `docker-compose.yml`.
 
-### 2. Chạy backend
+### 3. Chạy backend
 
 ```bash
-cd backend
-cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
 npm install
 npm run start:dev
 ```
@@ -45,7 +52,7 @@ npm run start:dev
 
 Nếu thiếu biến môi trường, ứng dụng sẽ **không khởi động** và in ra đúng biến nào đang thiếu. Đây là cố ý, để lỗi cấu hình lộ ra ngay chứ không ẩn nấp tới lúc chạy thật.
 
-### 3. Chạy ứng dụng di động
+### 4. Chạy ứng dụng di động
 
 ```bash
 cd mobile

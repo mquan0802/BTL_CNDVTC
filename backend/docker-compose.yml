@@ -4,17 +4,21 @@ services:
     container_name: btl_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: group_expense
+      # Tên biến bên trái (POSTGRES_USER...) là cố định, do chính image
+      # postgres quy định — không đổi được. Giá trị bên phải trỏ thẳng về
+      # DB_USERNAME/DB_PASSWORD/DB_NAME mà NestJS đã dùng, để .env chỉ cần
+      # khai một bộ biến duy nhất, không phải khai lại giá trị hai lần.
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-group_expense}
       # Cần thiết để so sánh chuỗi tiếng Việt cho đúng thứ tự.
       LANG: en_US.utf8
     ports:
-      - '5432:5432'
+      - '${DB_PORT:-5432}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres -d group_expense']
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-group_expense}']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -24,7 +28,7 @@ services:
     container_name: btl_redis
     restart: unless-stopped
     ports:
-      - '6379:6379'
+      - '${REDIS_PORT:-6379}:6379'
     volumes:
       - redis_data:/data
     healthcheck:
