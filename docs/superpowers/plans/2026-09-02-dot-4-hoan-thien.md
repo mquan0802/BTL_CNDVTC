@@ -1,8 +1,10 @@
 # Đợt 4 — Hoàn thiện
 
-**Thời lượng:** Tuần 13 đến tuần 15 · **Khối lượng:** ~28 ngày công · **Số gói:** 7
+**Thời lượng:** Tuần 13 đến tuần 15 · **Khối lượng:** ~24 ngày công · **Số gói:** 6
 **Tổng quan và quy ước:** [phan-cong-tong-quan.md](2026-09-02-phan-cong-tong-quan.md)
 **Đặc tả nguồn:** [design spec](../specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md) — Mục 7.13, 11, 13, 15
+
+> Lưu trữ nhóm (và bỏ lưu trữ) đã cài đặt xong ở G1-3 (Đợt 1). Đợt này chỉ còn phần xuất bảng kê và giao diện.
 
 ---
 
@@ -10,63 +12,18 @@
 
 Ba tuần cuối chia làm hai phần không cân nhau:
 
-- **Hai tính năng còn lại** — chốt sổ và xuất bảng kê. Cả hai đều **cắt được** theo Mục 14 của đặc tả và đứng đầu danh sách cắt nếu tiến độ căng.
+- **Tính năng còn lại** — xuất bảng kê. **Cắt được** theo Mục 14 của đặc tả và đứng đầu danh sách cắt nếu tiến độ căng.
 - **Phần còn lại là chuẩn bị bảo vệ** — đo hiệu năng, rà soát bảo mật, chạy đủ bảy kịch bản demo, và viết báo cáo. Phần này **không cắt được** vì nó chính là thứ được chấm.
 
 **Phân bổ thời gian đề nghị.** Tuần 13 làm tính năng, tuần 14 làm kiểm thử và đo đạc, **tuần 15 chỉ dành cho demo và báo cáo, không viết mã mới**. Mã viết ở tuần cuối là mã chưa ai kiểm thử và là nguồn rủi ro lớn nhất cho buổi bảo vệ.
 
 ### Quyết định cần đưa ra ngay đầu đợt
 
-Nhìn tình trạng thực tế cuối Đợt 3 rồi quyết luôn: có làm G4-1 và G4-2 không. Quyết sớm thì hai người rảnh ra để lo phần demo và báo cáo. Quyết muộn ở tuần 14 thì vừa không xong tính năng vừa không kịp chuẩn bị.
+Nhìn tình trạng thực tế cuối Đợt 3 rồi quyết luôn: có làm G4-2 không. Quyết sớm thì người phụ trách rảnh ra để lo phần demo và báo cáo. Quyết muộn ở tuần 14 thì vừa không xong tính năng vừa không kịp chuẩn bị.
 
 ---
 
 ## Làn Backend
-
-### G4-1 · Chốt sổ nhóm — **cắt được, ưu tiên cắt số 4**
-
-| | |
-|---|---|
-| **Làn** | Backend |
-| **Phụ thuộc** | G1-5, G1-6, G2-5 |
-| **Chặn** | G4-4 |
-| **Ước lượng** | 4 ngày công |
-
-**Mục tiêu.** Nhóm ngắn hạn như một chuyến du lịch khác nhóm dài hạn như ở trọ chung: tới lúc nào đó nó *kết thúc*. Gói này cho phép chủ nhóm chốt sổ và sinh một bản tổng kết bất biến.
-
-**Phạm vi file (sở hữu độc quyền).** `backend/src/modules/closures/**`
-
-**Giao diện công khai.**
-
-```
-POST /groups/:id/close     [OWNER]   -> sinh GROUP_CLOSURE, nhóm chuyển sang chỉ-đọc
-POST /groups/:id/reopen    [OWNER]   -> mở lại khi phát sinh chi phí muộn
-GET  /groups/:id/closure             -> bản tổng kết bất biến
-```
-
-**Quy tắc phải thực thi.** QT-21 — chỉ chốt sổ được khi **mọi số dư trong nhóm bằng 0**; nhóm đã chốt sổ là **chỉ-đọc**.
-
-**Nội dung bản tổng kết** (Mục 7.13): tổng chi tiêu, chi tiêu theo danh mục, mức đóng góp của từng người, và danh sách các lần thanh toán. Bản tổng kết **bất biến tại thời điểm chốt** — nghĩa là lưu giá trị đã tính chứ không tính lại mỗi lần đọc. Đây là ngoại lệ duy nhất so với nguyên tắc "không lưu số dư" ở Mục 6.1, và lý do là chủ ý: bản chốt sổ ghi lại *trạng thái tại một thời điểm*, không phải trạng thái hiện tại.
-
-**Phạm vi của "chỉ-đọc".** Nhóm đã chốt sổ: không thêm được khoản chi mới, không tạo được thanh toán, không sửa được gì — **nhưng vẫn xem được toàn bộ lịch sử**. Cách cài đặt gọn nhất là bổ sung vào `assertGroupWritable` của G1-3 (đã có sẵn từ Đợt 1) thay vì rải kiểm tra khắp nơi.
-
-**Mở lại nhóm.** Chủ nhóm mở lại được nếu phát sinh chi phí muộn. Bản tổng kết cũ **giữ nguyên, không xóa** — nó là bản ghi lịch sử. Chốt sổ lần sau sinh bản tổng kết mới.
-
-**Kiểm thử bắt buộc.**
-
-- Chốt sổ khi còn số dư khác 0 → bị từ chối
-- Nhóm đã chốt sổ: tạo khoản chi → bị từ chối; đọc lịch sử → vẫn được
-- Mở lại rồi chốt lại → có hai bản tổng kết, bản cũ không bị sửa
-- Bản tổng kết không đổi khi dữ liệu nhóm thay đổi sau lúc chốt
-- `MEMBER` thường chốt sổ → 403
-
-**Xong khi.**
-
-- [ ] Năm ca kiểm thử trên xanh
-- [ ] Chốt sổ và mở lại đều sinh `LEDGER_ENTRY`
-- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
-
----
 
 ### G4-2 · Xuất bảng kê CSV và PDF — **cắt được, ưu tiên cắt số 3**
 
@@ -158,26 +115,25 @@ GET  /exports/:jobId                -> trạng thái và liên kết tải
 
 ## Làn Mobile
 
-### G4-4 · Chốt sổ và xuất bảng kê (giao diện)
+### G4-4 · Lưu trữ nhóm và xuất bảng kê (giao diện)
 
 | | |
 |---|---|
 | **Làn** | Mobile |
-| **Phụ thuộc** | G4-1, G4-2, G2-10 |
+| **Phụ thuộc** | G4-2, G2-10 |
 | **Chặn** | Không |
 | **Ước lượng** | 5 ngày công |
-| **Ghi chú** | Cắt cùng lúc với G4-1 và G4-2 |
+| **Ghi chú** | Cắt cùng lúc với G4-2 |
 
-**Mục tiêu.** Giao diện cho hai tính năng cuối, cộng một lượt rà soát trải nghiệm toàn ứng dụng.
+**Mục tiêu.** Giao diện cho lưu trữ/bỏ lưu trữ nhóm và xuất bảng kê, cộng một lượt rà soát trải nghiệm toàn ứng dụng.
 
-**Phạm vi file (sở hữu độc quyền).** `mobile/lib/features/closure/**`, `mobile/lib/features/export/**`
+**Phạm vi file (sở hữu độc quyền).** `mobile/lib/features/group_archive/**`, `mobile/lib/features/export/**`
 
 **Nội dung.**
 
-- Nút chốt sổ trong màn hình cài đặt nhóm, chỉ hiện với chủ nhóm và chỉ bật khi mọi số dư bằng 0. Chưa cân bằng thì hiện rõ còn ai lệch bao nhiêu, thay vì chỉ vô hiệu nút.
-- Màn hình bản tổng kết: tổng chi tiêu, biểu đồ theo danh mục, đóng góp từng người, danh sách thanh toán. Có nút chia sẻ.
-- Nhóm đã chốt sổ hiển thị huy hiệu rõ ràng, ẩn mọi nút tạo và sửa.
-- Xuất bảng kê từ màn hình tìm kiếm: giữ nguyên bộ lọc đang áp, chọn định dạng, tải xuống rồi mở bằng ứng dụng hệ thống hoặc chia sẻ.
+- Nút lưu trữ trong màn hình cài đặt nhóm, chỉ hiện với chủ nhóm và chỉ bật khi mọi số dư bằng 0. Chưa cân bằng thì hiện rõ còn ai lệch bao nhiêu, thay vì chỉ vô hiệu nút. Gọi endpoint `/groups/:id/archive` đã có từ G1-3.
+- Nhóm đã lưu trữ hiển thị huy hiệu rõ ràng, ẩn mọi nút tạo và sửa, và có nút **bỏ lưu trữ** (gọi `/groups/:id/unarchive`, luôn bật) để đưa nhóm về hoạt động khi phát sinh chi phí muộn.
+- Xuất bảng kê từ màn hình tìm kiếm: giữ nguyên bộ lọc đang áp, chọn định dạng, tải xuống rồi mở bằng ứng dụng hệ thống hoặc chia sẻ. Dùng được cho cả nhóm đang hoạt động lẫn đã lưu trữ.
 
 **Lượt rà soát trải nghiệm cuối** (phần còn lại của gói, khoảng 2 ngày công):
 
@@ -187,7 +143,7 @@ GET  /exports/:jobId                -> trạng thái và liên kết tải
 
 **Xong khi.**
 
-- [ ] Chốt sổ và xuất bảng kê chạy được đầu-cuối trên thiết bị thật
+- [ ] Lưu trữ, bỏ lưu trữ và xuất bảng kê chạy được đầu-cuối trên thiết bị thật
 - [ ] Tệp CSV xuất từ điện thoại mở được bằng ứng dụng bảng tính trên chính điện thoại đó
 - [ ] Đã đi hết một vòng ứng dụng và ghi lại danh sách vướng mắc kèm trạng thái xử lý
 - [ ] `flutter analyze` sạch trên toàn dự án

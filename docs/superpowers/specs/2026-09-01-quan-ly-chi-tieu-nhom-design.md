@@ -28,7 +28,7 @@ Mục tiêu thứ tư là ràng buộc quan trọng nhất. Một ứng dụng c
 
 ### Trong phạm vi
 
-Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; yêu cầu thanh toán giữa các thành viên; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; chốt sổ và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
+Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; yêu cầu thanh toán giữa các thành viên; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; lưu trữ/bỏ lưu trữ nhóm và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
 
 ### Ngoài phạm vi
 
@@ -83,7 +83,6 @@ erDiagram
     GROUP ||--o{ SETTLEMENT : "ghi nhận thanh toán"
     GROUP ||--o{ LEDGER_ENTRY : "nhật ký bất biến"
     GROUP ||--o{ RECURRING_RULE : "chi tiêu định kỳ"
-    GROUP ||--o| GROUP_CLOSURE : "chốt sổ"
     EXPENSE ||--|{ EXPENSE_SHARE : "phân chia thành"
     GROUP_MEMBER ||--o{ EXPENSE_SHARE : "chịu phần"
     SETTLEMENT ||--o| PAYMENT_INTENT : "đối soát qua"
@@ -101,7 +100,6 @@ erDiagram
 - **SETTLEMENT** — một lần chuyển tiền giữa hai thành viên: người trả, người nhận, số tiền, phương thức, trạng thái, **người tạo**, thời điểm xác nhận. Một bản ghi `PENDING` do **chủ nợ** tạo ra chính là một *yêu cầu thanh toán* (Mục 7.5) — không có thực thể riêng cho việc đó.
 - **PAYMENT_INTENT** — yêu cầu thanh toán do hệ thống sinh ra kèm mã tham chiếu duy nhất và mã QR, dùng để đối soát webhook với đúng khoản thanh toán.
 - **LEDGER_ENTRY** — bản ghi nhật ký **chỉ thêm, không sửa, không xóa**: ai làm gì, lúc nào, dữ liệu trước và sau. Toàn nhóm nhìn thấy.
-- **GROUP_CLOSURE** — bản chốt sổ của một nhóm: thời điểm chốt, người chốt, và bản tổng kết bất biến tại thời điểm đó (xem Mục 7.13).
 - **RECURRING_RULE** — quy tắc chi tiêu định kỳ: chu kỳ, người phụ trách, cách chia mặc định, và cờ cho biết có cần xác nhận số tiền trước khi sinh khoản chi hay không.
 
 **Mọi thuộc tính mang ý nghĩa số tiền** — số tiền khoản chi, phần chia của từng thành viên, số tiền thanh toán, số tiền của quy tắc định kỳ — đều dùng kiểu `decimal` với phần thập phân bằng 0 theo QĐ-7, và đi qua tầng ứng dụng dưới dạng chuỗi. Quy ước biểu diễn, ràng buộc phía cơ sở dữ liệu và điểm chuyển đổi được quy định ở Mục 6.6.
@@ -377,11 +375,11 @@ Do đó:
 - Nhóm chỉ có một thành viên duy nhất (chính là chủ nhóm) thì được rời và nhóm tự chuyển sang trạng thái lưu trữ.
 - Mọi lần chuyển quyền đều ghi vào nhật ký nhóm và thông báo cho cả nhóm.
 
-### 7.13 Chốt sổ và xuất bảng kê
+### 7.13 Lưu trữ nhóm và xuất bảng kê
 
-**Chốt sổ.** Nhóm ngắn hạn (một chuyến du lịch) khác nhóm dài hạn (ở trọ chung): tới lúc nào đó nó *kết thúc*. Chủ nhóm có thể **chốt sổ** khi mọi số dư đã bằng 0. Hệ thống sinh một bản tổng kết bất biến gồm: tổng chi tiêu, chi tiêu theo danh mục, mức đóng góp của từng người, và danh sách các lần thanh toán. Nhóm đã chốt sổ chuyển sang chỉ-đọc: không thêm được khoản chi mới, nhưng vẫn xem được toàn bộ lịch sử. Chủ nhóm có thể mở lại nhóm nếu phát sinh chi phí muộn.
+**Lưu trữ.** Nhóm ngắn hạn (một chuyến du lịch) khác nhóm dài hạn (ở trọ chung): tới lúc nào đó nó *kết thúc*. Chủ nhóm có thể **lưu trữ** nhóm khi mọi số dư đã bằng 0. Nhóm đã lưu trữ chuyển sang chỉ-đọc: không thêm được khoản chi mới, nhưng vẫn xem được toàn bộ lịch sử. Chủ nhóm có thể **bỏ lưu trữ** bất kỳ lúc nào để đưa nhóm về hoạt động, ví dụ khi phát sinh chi phí muộn.
 
-**Xuất bảng kê.** Xuất danh sách khoản chi và bảng số dư ra tệp **CSV** (để mở bằng Excel) và **PDF** (để chia sẻ trong nhóm chat). Phạm vi xuất theo đúng bộ lọc đang áp dụng ở Mục 7.11, nhờ vậy xuất được cả bảng kê một chuyến đi lẫn bảng kê cả năm.
+**Xuất bảng kê.** Xuất danh sách khoản chi và bảng số dư ra tệp **CSV** (để mở bằng Excel) và **PDF** (để chia sẻ trong nhóm chat). Bảng kê được **truy vấn trực tiếp** từ khoản chi và thanh toán tại thời điểm xuất, theo đúng bộ lọc đang áp dụng ở Mục 7.11 — không cần một bản tổng kết lưu sẵn, vì nhóm đã lưu trữ vốn chỉ-đọc nên truy vấn lại lúc nào cũng cho cùng kết quả. Nhờ vậy xuất được cả bảng kê một chuyến đi lẫn bảng kê cả năm, cho cả nhóm đang hoạt động lẫn đã lưu trữ.
 
 ### 7.14 Hoạt động khi mất kết nối
 
@@ -397,7 +395,7 @@ Do đó:
 
 **Yêu cầu bắt buộc về tính đúng đắn:** số dư hiển thị lúc ngoại tuyến là **giá trị tạm tính tại thiết bị**, và giao diện phải nói rõ điều đó. Máy chủ vẫn là nguồn sự thật duy nhất. Tuyệt đối không cho phép **tạo thanh toán** khi đang ngoại tuyến — thanh toán phụ thuộc vào số dư của cả nhóm tại thời điểm thực, mà thiết bị ngoại tuyến không thể biết người khác vừa làm gì.
 
-Cùng lý do đó, **mọi thao tác quản lý nhóm cũng bị cấm khi ngoại tuyến**, không được đưa vào hàng đợi chờ đồng bộ: **mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, chuyển quyền chủ nhóm, và chốt sổ**. Tất cả đều bị khóa bởi điều kiện phụ thuộc trạng thái *toàn nhóm* tại thời điểm thực (số dư của một hoặc nhiều thành viên khác, hoặc việc nhóm có đang có chủ hay không) — điều mà một thiết bị ngoại tuyến không có cách nào biết chắc. Ví dụ: A thấy số dư mình bằng 0 nên bấm rời nhóm lúc mất mạng; cùng lúc đó B (đang có mạng) tạo một khoản chi mới chia cho A, khiến số dư thật của A đã khác 0 trước khi thao tác rời của A kịp gửi lên — nếu cho phép rời ngoại tuyến, A sẽ trốn được nghĩa vụ vừa phát sinh. Nút/hành động tương ứng bị vô hiệu hoặc báo cần có mạng khi thiết bị đang ngoại tuyến, thay vì xếp vào hàng đợi.
+Cùng lý do đó, **mọi thao tác quản lý nhóm cũng bị cấm khi ngoại tuyến**, không được đưa vào hàng đợi chờ đồng bộ: **mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, bỏ lưu trữ nhóm, và chuyển quyền chủ nhóm**. Tất cả đều bị khóa bởi điều kiện phụ thuộc trạng thái *toàn nhóm* tại thời điểm thực (số dư của một hoặc nhiều thành viên khác, hoặc việc nhóm có đang có chủ hay không) — điều mà một thiết bị ngoại tuyến không có cách nào biết chắc. Ví dụ: A thấy số dư mình bằng 0 nên bấm rời nhóm lúc mất mạng; cùng lúc đó B (đang có mạng) tạo một khoản chi mới chia cho A, khiến số dư thật của A đã khác 0 trước khi thao tác rời của A kịp gửi lên — nếu cho phép rời ngoại tuyến, A sẽ trốn được nghĩa vụ vừa phát sinh. Nút/hành động tương ứng bị vô hiệu hoặc báo cần có mạng khi thiết bị đang ngoại tuyến, thay vì xếp vào hàng đợi.
 
 **Lưu trữ cục bộ (đã chốt).** SQLite trên thiết bị (qua `drift`/`sqflite`), lưu bản sao dữ liệu đã tải và hàng đợi thao tác chờ đồng bộ.
 
@@ -605,7 +603,7 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-06 | Chỉ **người tạo** khoản chi được sửa hoặc xóa khoản chi đó, và chỉ khi nó còn `ACTIVE`. Chủ nhóm không có quyền này |
 | QT-07 | Không thể rời nhóm khi số dư của mình khác 0 |
 | QT-08 | Không thể xóa thành viên khỏi nhóm khi số dư của họ khác 0 |
-| QT-09 | Không thể xóa nhóm; chỉ lưu trữ, và chỉ khi mọi số dư đều bằng 0 |
+| QT-09 | Không thể xóa nhóm; chỉ lưu trữ, và chỉ khi mọi số dư đều bằng 0. Nhóm đã lưu trữ là chỉ-đọc; chủ nhóm bỏ lưu trữ được bất kỳ lúc nào |
 | QT-10 | Nhật ký nhóm không có API sửa hoặc xóa, với mọi vai trò |
 | QT-11 | Webhook thiếu chữ ký hợp lệ luôn bị từ chối |
 | QT-12 | Webhook trùng khóa chống trùng chỉ được xử lý một lần |
@@ -617,11 +615,10 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-18 | Mỗi cặp thành viên trong một nhóm chỉ có tối đa một yêu cầu thanh toán ở trạng thái `PENDING` |
 | QT-19 | Cập nhật khoản chi phải kèm số phiên bản đúng, sai phiên bản thì từ chối |
 | QT-20 | Chủ nhóm không thể rời nhóm khi chưa chuyển quyền cho thành viên khác |
-| QT-21 | Chỉ chốt sổ được khi mọi số dư trong nhóm bằng 0; nhóm đã chốt sổ là chỉ-đọc |
 | QT-22 | Không thể tạo thanh toán khi thiết bị đang ngoại tuyến |
 | QT-23 | Thao tác ngoại tuyến gửi lên phải kèm khóa chống trùng để không ghi hai lần |
 | QT-24 | Mọi phép tính trên số tiền chỉ được thực hiện ở tầng service bằng `BigInt`; DTO phải từ chối số tiền có phần thập phân trước khi ghi, vì cột `decimal(20, 0)` sẽ làm tròn âm thầm |
-| QT-25 | Mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, chuyển quyền chủ nhóm và chốt sổ đều yêu cầu thiết bị đang có mạng; không thao tác nào trong nhóm này được đưa vào hàng đợi ngoại tuyến |
+| QT-25 | Mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, bỏ lưu trữ nhóm và chuyển quyền chủ nhóm đều yêu cầu thiết bị đang có mạng; không thao tác nào trong nhóm này được đưa vào hàng đợi ngoại tuyến |
 
 ---
 
@@ -666,7 +663,7 @@ gantt
     Chi tiêu định kỳ                :m3c, after m3b, 7d
 
     section Mốc 4 — Hoàn thiện
-    Chốt sổ, xuất CSV/PDF           :m4a, after m3c, 7d
+    Lưu trữ nhóm, xuất CSV/PDF      :m4a, after m3c, 7d
     Tài liệu, test, demo            :m4, after m3c, 14d
 ```
 
@@ -676,7 +673,7 @@ gantt
 - **Yêu cầu thanh toán** làm cùng module thanh toán chứ không tách thành hạng mục riêng: nó chỉ là một `SETTLEMENT` `PENDING` do chủ nợ tạo, cộng một phép kiểm giới hạn ở tầng service.
 - **Tìm kiếm, lọc và chuyển quyền chủ nhóm** thuộc Mốc 2 — đây là phần hoàn thiện trải nghiệm, không đụng tới lõi tài chính.
 - **Hoạt động ngoại tuyến** thuộc Mốc 3 và chạy **song song** với công việc webhook của backend, do người mobile phụ trách. Nhờ tách đôi như vậy, hai điểm nhấn kỹ thuật của đồ án — một phía backend, một phía mobile — không tranh nhau thời gian.
-- **Chốt sổ và xuất bảng kê** thuộc Mốc 4, là hạng mục cắt được nếu thiếu thời gian mà không ảnh hưởng phần còn lại.
+- **Lưu trữ nhóm và xuất bảng kê** thuộc Mốc 4, là hạng mục cắt được nếu thiếu thời gian mà không ảnh hưởng phần còn lại.
 
 **Phân công 5 người:**
 

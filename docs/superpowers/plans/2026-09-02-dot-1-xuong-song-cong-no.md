@@ -157,6 +157,7 @@ PATCH  /groups/:id                { name?, type?, avatarUrl? }   [OWNER]
 POST   /groups/:id/members        { userId }                     [OWNER]
 DELETE /groups/:id/members/:memberId                             [OWNER]
 POST   /groups/:id/archive                                       [OWNER]
+POST   /groups/:id/unarchive                                     [OWNER]
 POST   /uploads/image             multipart                      -> { url }
 ```
 
@@ -165,7 +166,7 @@ export class GroupsService {
   // Module khác dùng để kiểm quyền và nạp danh sách thành viên
   getActiveMembers(groupId: string): Promise<GroupMember[]>;
   getMembership(groupId: string, userId: string): Promise<GroupMember | null>;
-  assertGroupWritable(groupId: string): Promise<void>; // ném lỗi nếu nhóm đã lưu trữ hoặc đã chốt sổ
+  assertGroupWritable(groupId: string): Promise<void>; // ném lỗi nếu nhóm đã lưu trữ
 }
 ```
 
@@ -181,12 +182,13 @@ export class GroupsService {
 - `MEMBER` thường gọi `PATCH /groups/:id` → 403
 - Xóa thành viên còn số dư khác 0 → bị từ chối (ca Tầng 2 của đặc tả)
 - Lưu trữ nhóm khi còn số dư khác 0 → bị từ chối
+- Bỏ lưu trữ nhóm → nhóm về hoạt động, thêm khoản chi lại được
 - Không tồn tại endpoint `DELETE /groups/:id` — kiểm bằng cách gọi thử và mong đợi 404 hoặc 405
 - Người đã rời nhóm vẫn còn trong lịch sử: `getActiveMembers` không trả về họ, nhưng bản ghi `GROUP_MEMBER` vẫn còn
 
 **Xong khi.**
 
-- [ ] Sáu ca kiểm thử trên xanh
+- [ ] Bảy ca kiểm thử trên xanh
 - [ ] `BalanceChecker` đã khai interface và có ghi chú `TODO(G1-5)` chỉ rõ chỗ phải thay
 - [ ] Tải ảnh lên hoạt động, ảnh nhóm hiển thị được từ mobile
 - [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
@@ -265,7 +267,7 @@ export class ExpensesService {
 |---|---|
 | **Làn** | Backend |
 | **Phụ thuộc** | G0-2, G1-3, G1-4 |
-| **Chặn** | G1-6, G1-12, G2-6, G4-1 |
+| **Chặn** | G1-6, G1-12, G2-6 |
 | **Ước lượng** | 5 ngày công |
 
 **Mục tiêu.** Tính số dư từng thành viên và sinh gợi ý thanh toán tối ưu. Gói này chủ yếu là lắp ráp — thuật toán đã có ở G0-2, việc ở đây là lấy đúng dữ liệu và làm nó đủ nhanh.
@@ -326,7 +328,7 @@ export class BalancesService implements BalanceChecker {
 |---|---|
 | **Làn** | Backend |
 | **Phụ thuộc** | G1-4, G1-5 |
-| **Chặn** | G1-12, G3-2, G4-1 |
+| **Chặn** | G1-12, G3-2 |
 | **Ước lượng** | 7 ngày công |
 
 **Mục tiêu.** Ghi nhận thanh toán bằng đường thủ công hai bước, kích hoạt cơ chế khóa khoản chi khi thanh toán hoàn tất, và cài đặt **yêu cầu thanh toán** (Mục 7.5): một thành viên đang được nhóm nợ tự tạo yêu cầu trỏ tới thành viên đang nợ nhóm. Đường thủ công là **đường lui bắt buộc** — kịch bản demo không được phụ thuộc hoàn toàn vào webhook ở Đợt 3.
@@ -428,7 +430,7 @@ export class LedgerService {
 
 **Quy tắc phải thực thi.** QT-10 — nhật ký không có API sửa hoặc xóa, với **mọi** vai trò, kể cả chủ nhóm và quản trị viên.
 
-**Các sự kiện phải ghi** (Mục 7.8): tạo, sửa, xóa khoản chi; ghi nhận, xác nhận, tạo và hủy yêu cầu thanh toán; thêm và xóa thành viên; chuyển quyền chủ nhóm; thay đổi quy tắc định kỳ; chốt sổ và mở lại.
+**Các sự kiện phải ghi** (Mục 7.8): tạo, sửa, xóa khoản chi; ghi nhận, xác nhận, tạo và hủy yêu cầu thanh toán; thêm và xóa thành viên; chuyển quyền chủ nhóm; thay đổi quy tắc định kỳ; lưu trữ và bỏ lưu trữ nhóm.
 
 **Cách bảo đảm không ai quên gọi.** Đây là rủi ro chính của gói này: nhật ký thiếu bản ghi thì không ai phát hiện cho tới lúc bảo vệ. Hai biện pháp:
 

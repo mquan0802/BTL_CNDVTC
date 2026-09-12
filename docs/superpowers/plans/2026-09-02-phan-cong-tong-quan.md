@@ -19,9 +19,9 @@ Công việc được chia thành **5 đợt**, mỗi đợt một file riêng. 
 | **Đợt 1** — Xương sống công nợ | [dot-1-xuong-song-cong-no.md](2026-09-02-dot-1-xuong-song-cong-no.md) | Tuần 2–5 | ~67 ngày công | Ứng dụng đã **dùng được thật**: đăng nhập, tạo nhóm, ghi chi, xem số dư, trả tiền thủ công |
 | **Đợt 2** — Xã hội và tổ chức | [dot-2-xa-hoi-to-chuc.md](2026-09-02-dot-2-xa-hoi-to-chuc.md) | Tuần 6–8 | ~46 ngày công | Kết bạn, QR, deep link, nhãn nhóm, tìm kiếm, thống kê, và **chốt kiến trúc ngoại tuyến** |
 | **Đợt 3** — Điểm nhấn kỹ thuật | [dot-3-diem-nhan-ky-thuat.md](2026-09-02-dot-3-diem-nhan-ky-thuat.md) | Tuần 9–12 | ~52 ngày công | Webhook thanh toán có 3 lớp phòng vệ, worker hàng đợi, chi tiêu định kỳ, **hoạt động ngoại tuyến** |
-| **Đợt 4** — Hoàn thiện | [dot-4-hoan-thien.md](2026-09-02-dot-4-hoan-thien.md) | Tuần 13–15 | ~28 ngày công | Chốt sổ, xuất CSV/PDF, đo hiệu năng, 7 kịch bản demo, báo cáo |
+| **Đợt 4** — Hoàn thiện | [dot-4-hoan-thien.md](2026-09-02-dot-4-hoan-thien.md) | Tuần 13–15 | ~24 ngày công | Lưu trữ nhóm, xuất CSV/PDF, đo hiệu năng, 7 kịch bản demo, báo cáo |
 
-**Tổng:** ~215 ngày công chia thành **49 gói việc**. Với 5 người × 15 tuần × 3 ngày công thực mỗi tuần = 225 ngày công khả dụng. Biên an toàn chỉ khoảng 4% — nên các gói **cắt được** ở Mục 6 cần được cắt sớm chứ không phải cắt vào tuần 14.
+**Tổng:** ~211 ngày công chia thành **48 gói việc**. Với 5 người × 15 tuần × 3 ngày công thực mỗi tuần = 225 ngày công khả dụng. Biên an toàn chỉ khoảng 6% — nên các gói **cắt được** ở Mục 6 cần được cắt sớm chứ không phải cắt vào tuần 14.
 
 ### Quy ước mã gói
 
@@ -71,7 +71,7 @@ flowchart LR
     end
 
     subgraph D4["Đợt 4 — Hoàn thiện"]
-        F["Chốt sổ · xuất CSV/PDF<br/>hiệu năng · demo · báo cáo"]
+        F["Lưu trữ nhóm · xuất CSV/PDF<br/>hiệu năng · demo · báo cáo"]
     end
 
     G01 --> BE1
@@ -120,7 +120,6 @@ flowchart LR
 | `backend/src/modules/payments/**` | G3-2 | |
 | `backend/src/modules/notifications/**` | G3-3 và G3-4 | Chia đôi: G3-3 giữ `worker/`, G3-4 giữ `preferences/` |
 | `backend/src/modules/recurring/**` | G3-5 | |
-| `backend/src/modules/closures/**` | G4-1 | |
 | `backend/src/modules/exports/**` | G4-2 | |
 | `backend/test/**` | Gói kiểm thử tương ứng | Test đơn vị nằm cạnh mã nguồn; test tích hợp nằm ở đây |
 
@@ -142,7 +141,7 @@ flowchart LR
 | `mobile/lib/core/offline/**` | G3-6, G3-7, G3-8 |
 | `mobile/lib/features/payments/**` | G3-9 |
 | `mobile/lib/core/push/**` | G3-10 |
-| `mobile/lib/features/closure/**` và `mobile/lib/features/export/**` | G4-4 |
+| `mobile/lib/features/group_archive/**` và `mobile/lib/features/export/**` | G4-4 |
 
 **File dùng chung, sửa phải báo trước trong nhóm chat:** `mobile/lib/core/router/app_router.dart`, `mobile/pubspec.yaml`, `backend/src/app.module.ts`, `backend/package.json`, `docker-compose.yml`.
 
@@ -192,13 +191,13 @@ Nhóm tự gán người, nhưng bốn ràng buộc sau là bắt buộc, lấy 
 
 | Làn | Đợt 0 | Đợt 1 | Đợt 2 | Đợt 3 | Đợt 4 | Tổng |
 |---|---|---|---|---|---|---|
-| Backend | 13 | 36 | 26 | 30 | 13 | **118** |
+| Backend | 13 | 36 | 26 | 30 | 9 | **114** |
 | Mobile | 6 | 23 | 15 | 20 | 5 | **69** |
 | Kiểm thử | 2 | 8 | 2 | 2 | 6 | **20** |
 | Tài liệu | 1 | 0 | 3 | 0 | 4 | **8** |
-| **Tổng đợt** | **22** | **67** | **46** | **52** | **28** | **215** |
+| **Tổng đợt** | **22** | **67** | **46** | **52** | **24** | **211** |
 
-Tỷ lệ backend trên mobile là 118 so với 69. Với phân bổ 3 người backend và 2 người mobile thì mỗi người backend gánh khoảng 39 ngày công, mỗi người mobile khoảng 35, và 28 ngày công của làn kiểm thử cùng tài liệu chia đều cho cả năm — khá cân. Nếu nhóm muốn 2 backend và 3 mobile thì phải chuyển các gói giao diện thuần (G2-9, G2-11) sang người backend hoặc chấp nhận lệch tải.
+Tỷ lệ backend trên mobile là 114 so với 69. Với phân bổ 3 người backend và 2 người mobile thì mỗi người backend gánh khoảng 38 ngày công, mỗi người mobile khoảng 35, và 28 ngày công của làn kiểm thử cùng tài liệu chia đều cho cả năm — khá cân. Nếu nhóm muốn 2 backend và 3 mobile thì phải chuyển các gói giao diện thuần (G2-9, G2-11) sang người backend hoặc chấp nhận lệch tải.
 
 ---
 
@@ -211,10 +210,9 @@ Khi trễ tiến độ, cắt theo đúng thứ tự sau. Thứ tự này đư�
 | 1 | G2-7 — Trang quản trị | 5 | Mất một mục trong báo cáo, không ảnh hưởng người dùng cuối |
 | 2 | G3-10 — Thông báo đẩy FCM | 2 | Đặc tả đã ghi rõ đây là hạng mục tùy chọn. Email vẫn hoạt động |
 | 3 | G4-2 và phần xuất bảng kê của G4-4 — Xuất CSV/PDF | 8 | Đặc tả ghi rõ cắt được mà không ảnh hưởng phần còn lại |
-| 4 | G4-1 và phần chốt sổ của G4-4 — Chốt sổ | 6 | Nhóm dài hạn vẫn dùng bình thường, chỉ mất khái niệm "kết thúc nhóm" |
-| 5 | G3-5 — Chi tiêu định kỳ | 6 | Mất kịch bản demo số 2. Cân nhắc kỹ trước khi cắt |
+| 4 | G3-5 — Chi tiêu định kỳ | 6 | Mất kịch bản demo số 2. Cân nhắc kỹ trước khi cắt |
 
-Cắt hết năm mục trên tiết kiệm 27 ngày công, đưa tổng xuống còn 188 — đủ biên an toàn cho một nhóm chạy chậm hơn dự kiến.
+Cắt hết bốn mục trên tiết kiệm 21 ngày công, đưa tổng xuống còn 190 — đủ biên an toàn cho một nhóm chạy chậm hơn dự kiến.
 
 **Tuyệt đối không cắt:** G0-2 (nhân tính tiền), G1-5 (số dư và netting), G1-8 (kiểm thử lõi tài chính), G3-1 và G3-2 (cổng giả và webhook), G2-12 cùng G3-6 đến G3-8 (ngoại tuyến), G4-6 (bảy kịch bản demo). Đây là toàn bộ giá trị kỹ thuật của đồ án và là thứ được chấm.
 
@@ -323,14 +321,13 @@ Bảng tra cứu nhanh để gán người. Cột **Chặn** cho biết gói đ�
 | G3-10 | Thông báo đẩy trên thiết bị — *cắt được* | MB | 2 | — |
 | G3-11 | **Kiểm thử tích hợp webhook** (người khác viết) | QA | 2 | cổng nghiệm thu |
 
-### Đợt 4 — Hoàn thiện (28 ngày công)
+### Đợt 4 — Hoàn thiện (24 ngày công)
 
 | Mã | Tên gói | Làn | Ngày công | Chặn |
 |---|---|---|---|---|
-| G4-1 | Chốt sổ nhóm — *cắt được* | BE | 4 | 1 gói |
 | G4-2 | Xuất bảng kê CSV và PDF — *cắt được* | BE | 5 | 1 gói |
 | G4-3 | Hiệu năng, giám sát và ghi log | BE | 4 | 1 gói |
-| G4-4 | Chốt sổ và xuất bảng kê (giao diện) | MB | 5 | — |
+| G4-4 | Lưu trữ nhóm và xuất bảng kê (giao diện) | MB | 5 | — |
 | G4-5 | Rà soát bảo mật | QA | 2 | cổng nghiệm thu |
 | G4-6 | **Bảy kịch bản demo và dữ liệu trình diễn** | QA | 4 | buổi bảo vệ |
 | G4-7 | Báo cáo và tài liệu | DOC | 4 | buổi bảo vệ |

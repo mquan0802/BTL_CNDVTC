@@ -413,7 +413,7 @@ CI đỏ thì không merge. Đây là quy tắc, không phải khuyến nghị.
 - 6 tài khoản demo có mật khẩu, phục vụ đường đăng nhập demo ở Mục 7.1 (giảng viên tự thử được, không phụ thuộc mạng có vào được Google hay không)
 - Một nhóm du lịch 4 người với 6 khoản chi đủ 4 kiểu chia — chính là kịch bản demo số 1 ở Mục 13
 - Một nhóm ở trọ 3 người có quy tắc chi tiêu định kỳ — kịch bản demo số 2
-- Một nhóm đã cân bằng công nợ, sẵn sàng để demo chốt sổ ở Đợt 4
+- Một nhóm đã cân bằng công nợ, sẵn sàng để demo lưu trữ ở Đợt 4
 
 Seed phải **chạy lại được nhiều lần** (xóa sạch rồi dựng lại), vì cả nhóm sẽ chạy nó hàng chục lần.
 
