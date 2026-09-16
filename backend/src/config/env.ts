@@ -1,0 +1,55 @@
+import * as dotenv from 'dotenv';
+
+// Load .env trước khi đọc process.env — an toàn khi gọi nhiều lần (idempotent).
+// ConfigModule của NestJS cũng gọi dotenv.config(), hai lần không xung đột.
+dotenv.config();
+
+/**
+ * Nguồn sự thật duy nhất cho toàn bộ cấu hình từ biến môi trường.
+ *
+ * Dùng ở mọi nơi:
+ *   import { env } from 'src/config/env';
+ *   env.auth.jwt.accessSecret
+ *
+ * Không cần ConfigService, không cần process.env rải rác.
+ */
+export const env = {
+  app: {
+    nodeEnv: process.env.NODE_ENV ?? 'development',
+    port: parseInt(process.env.PORT ?? '3000', 10),
+    apiPrefix: process.env.API_PREFIX ?? 'api/v1',
+    corsOrigin: process.env.CORS_ORIGIN ?? '*'
+  },
+
+  database: {
+    host: process.env.DB_HOST ?? 'localhost',
+    port: parseInt(process.env.DB_PORT ?? '5432', 10),
+    username: process.env.DB_USERNAME ?? 'postgres',
+    password: process.env.DB_PASSWORD ?? 'postgres',
+    database: process.env.DB_NAME ?? 'group_expense',
+    synchronize: process.env.DB_SYNCHRONIZE === 'true',
+    logging: process.env.DB_LOGGING === 'true',
+    ssl: process.env.DB_SSL === 'true'
+  },
+
+  auth: {
+    jwt: {
+      accessSecret: process.env.JWT_ACCESS_SECRET ?? 'change-me-access',
+      refreshSecret: process.env.JWT_REFRESH_SECRET ?? 'change-me-refresh',
+      /** Thời hạn access token — không đổi, không cần ra env */
+      accessExpiresIn: '15m' as const,
+      /** Thời hạn refresh token — không đổi, không cần ra env */
+      refreshExpiresIn: '7d' as const
+    },
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID ?? ''
+    }
+  },
+
+  log: {
+    level: process.env.LOG_LEVEL ?? 'log'
+  }
+} as const;
+
+/** Kiểu suy ra từ env — dùng khi cần type annotation */
+export type AppEnv = typeof env;

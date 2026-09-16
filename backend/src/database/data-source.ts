@@ -23,11 +23,12 @@ export default new DataSource({
   username: process.env.DB_USERNAME ?? 'postgres',
   password: process.env.DB_PASSWORD ?? 'postgres',
   database: process.env.DB_NAME ?? 'group_expense',
+  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
 
   // Entity do từng module tự khai báo, đặt cạnh module của mình.
   entities: ['src/**/*.entity.ts'],
   migrations: ['src/database/migrations/*.ts'],
 
   // Schema luôn được thay đổi bằng migration, không bao giờ bằng synchronize.
-  synchronize: false,
+  synchronize: false
 });
