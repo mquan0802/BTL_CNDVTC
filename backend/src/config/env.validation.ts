@@ -22,5 +22,9 @@ export const envValidationSchema = Joi.object({
 
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'log', 'debug', 'verbose').default('log'),
 
-  CORS_ORIGIN: Joi.string().default('*')
+  CORS_ORIGIN: Joi.string().default('*'),
+
+  GOOGLE_CLIENT_ID: Joi.string().required(),
+  JWT_ACCESS_SECRET: Joi.string().min(32).required(),
+  JWT_REFRESH_SECRET: Joi.string().min(32).required()
 });

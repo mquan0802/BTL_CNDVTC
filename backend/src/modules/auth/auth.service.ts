@@ -1,0 +1,203 @@
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
+import * as bcrypt from 'bcrypt';
+import { createHash, randomBytes } from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
+import { IsNull, LessThan, Repository } from 'typeorm';
+import { env } from 'src/config/env';
+import { RefreshTokenEntity } from './entities/refresh-token.entity';
+import { UserEntity } from './entities/user.entity';
+import { JwtPayload } from './strategies/jwt.strategy';
+import { RefreshJwtPayload } from './strategies/jwt-refresh.strategy';
+
+@Injectable()
+export class AuthService {
+  private readonly googleClient: OAuth2Client;
+
+  constructor(
+    private readonly jwtService: JwtService,
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>,
+    @InjectRepository(RefreshTokenEntity)
+    private readonly refreshTokenRepo: Repository<RefreshTokenEntity>
+  ) {
+    this.googleClient = new OAuth2Client(env.auth.google.clientId);
+  }
+
+  // ─── Google Sign-In ────────────────────────────────────────────────────────
+
+  async googleSignIn(idToken: string) {
+    const googleUser = await this.verifyGoogleToken(idToken);
+
+    let user = await this.userRepo.findOne({ where: { googleId: googleUser.sub } });
+
+    if (!user) {
+      // Kiểm tra email đã tồn tại chưa (người dùng cũ đổi sang Google)
+      user = await this.userRepo.findOne({ where: { email: googleUser.email } });
+      if (user) {
+        user.googleId = googleUser.sub;
+        user.avatarUrl = googleUser.picture ?? user.avatarUrl;
+        user = await this.userRepo.save(user);
+      } else {
+        user = await this.userRepo.save(
+          this.userRepo.create({
+            email: googleUser.email,
+            googleId: googleUser.sub,
+            username: googleUser.name ?? googleUser.email.split('@')[0],
+            avatarUrl: googleUser.picture ?? null
+          })
+        );
+      }
+    } else {
+      // Cập nhật avatar nếu đổi
+      if (googleUser.picture && googleUser.picture !== user.avatarUrl) {
+        user.avatarUrl = googleUser.picture;
+        user = await this.userRepo.save(user);
+      }
+    }
+
+    this.assertActive(user);
+    return this.issueTokens(user);
+  }
+
+  // ─── Demo Sign-In ──────────────────────────────────────────────────────────
+
+  async demoSignIn(email: string, password: string) {
+    const user = await this.userRepo.findOne({ where: { email } });
+
+    if (!user || !user.passwordHash) {
+      throw new UnauthorizedException('Email hoặc mật khẩu không đúng');
+    }
+
+    this.assertActive(user);
+
+    const valid = await bcrypt.compare(password, user.passwordHash);
+    if (!valid) {
+      throw new UnauthorizedException('Email hoặc mật khẩu không đúng');
+    }
+
+    return this.issueTokens(user);
+  }
+
+  // ─── Refresh Token ─────────────────────────────────────────────────────────
+
+  /**
+   * Kiểm tra revocation trong DB rồi xoay vòng token.
+   * Chữ ký và expiry đã được JwtRefreshStrategy verify trước — không decode lại.
+   *
+   * @param rawRefreshToken  token thô từ body — dùng để hash và tìm bản ghi trong DB
+   * @param payload          đã validate bởi JwtRefreshStrategy, gắn vào req.user
+   */
+  async refresh(rawRefreshToken: string, payload: RefreshJwtPayload) {
+    const hash = this.hashToken(rawRefreshToken);
+    const stored = await this.refreshTokenRepo.findOne({
+      where: { tokenHash: hash },
+      relations: ['user']
+    });
+
+    if (!stored || stored.revokedAt !== null || stored.expiresAt < new Date()) {
+      throw new UnauthorizedException('Refresh token đã hết hạn hoặc bị thu hồi');
+    }
+
+    // Extra guard: đảm bảo token trong DB thuộc đúng user trong payload
+    if (stored.userId !== payload.sub) {
+      throw new UnauthorizedException('Refresh token không hợp lệ');
+    }
+
+    this.assertActive(stored.user);
+
+    // Rotation: thu hồi token cũ
+    stored.revokedAt = new Date();
+    await this.refreshTokenRepo.save(stored);
+
+    return this.issueTokens(stored.user);
+  }
+
+  // ─── Sign-Out ──────────────────────────────────────────────────────────────
+
+  /** Thu hồi một refresh token cụ thể (QT-14). */
+  async signOut(rawRefreshToken: string): Promise<void> {
+    const hash = this.hashToken(rawRefreshToken);
+    await this.refreshTokenRepo.update({ tokenHash: hash, revokedAt: IsNull() }, { revokedAt: new Date() });
+  }
+
+  /** Thu hồi toàn bộ refresh token của user — đăng xuất mọi thiết bị (Mục 7.1). */
+  async signOutAll(userId: string): Promise<void> {
+    await this.refreshTokenRepo.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+  }
+
+  // ─── Helpers ───────────────────────────────────────────────────────────────
+
+  private async verifyGoogleToken(idToken: string) {
+    try {
+      const ticket = await this.googleClient.verifyIdToken({
+        idToken,
+        audience: env.auth.google.clientId
+      });
+      const payload = ticket.getPayload();
+      if (!payload?.sub || !payload.email) {
+        throw new Error('Payload thiếu thông tin');
+      }
+      return { sub: payload.sub, email: payload.email, name: payload.name, picture: payload.picture };
+    } catch {
+      throw new UnauthorizedException('Google ID Token không hợp lệ hoặc đã hết hạn');
+    }
+  }
+
+  private assertActive(user: UserEntity): void {
+    if (user.status === 'LOCKED') {
+      throw new UnauthorizedException('Tài khoản đã bị khóa');
+    }
+  }
+
+  private async issueTokens(user: UserEntity) {
+    const accessPayload: JwtPayload = { sub: user.id, email: user.email };
+    // env.auth.jwt.accessExpiresIn có kiểu literal '15m' (as const)
+    // nên khớp thẳng với StringValue của @nestjs/jwt — không cần cast
+    const accessToken = this.jwtService.sign(accessPayload, {
+      secret: env.auth.jwt.accessSecret,
+      expiresIn: env.auth.jwt.accessExpiresIn
+    });
+
+    // Tạo refresh token: random bytes → sign JWT chứa tokenId → lưu hash
+    const tokenId = randomBytes(32).toString('hex');
+    const refreshPayload: RefreshJwtPayload = { sub: user.id, tokenId };
+    const refreshToken = this.jwtService.sign(refreshPayload, {
+      secret: env.auth.jwt.refreshSecret,
+      expiresIn: env.auth.jwt.refreshExpiresIn
+    });
+
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    await this.refreshTokenRepo.save(
+      this.refreshTokenRepo.create({
+        userId: user.id,
+        tokenHash: this.hashToken(refreshToken),
+        expiresAt
+      })
+    );
+
+    return {
+      accessToken,
+      refreshToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        avatarUrl: user.avatarUrl
+      }
+    };
+  }
+
+  /** SHA-256 của token — không lưu token thô xuống DB. */
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  /** Dọn dẹp các token hết hạn — có thể gọi từ scheduled job sau này. */
+  async purgeExpiredTokens(): Promise<void> {
+    await this.refreshTokenRepo.delete({ expiresAt: LessThan(new Date()) });
+  }
+}

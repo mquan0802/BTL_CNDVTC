@@ -4,8 +4,9 @@ import { ConfigModule } from '@nestjs/config';
 import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
-import { SharedModule } from './shared/shared.module';
 import { HealthModule } from './health/health.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { SharedModule } from './shared/shared.module';
 
 /**
  * Module gốc của ứng dụng.
@@ -26,7 +27,8 @@ import { HealthModule } from './health/health.module';
     }),
     SharedModule,
     DatabaseModule,
-    HealthModule
+    HealthModule,
+    AuthModule
 
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ]
