@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
+import { SwaggerDoc } from 'src/shared/utils';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -16,14 +17,14 @@ export class AuthController {
 
   @Post('google')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Đăng nhập bằng Google ID Token' })
+  @SwaggerDoc({ summary: 'Đăng nhập bằng Google ID Token' })
   googleSignIn(@Body() dto: GoogleSignInDto) {
     return this.authService.googleSignIn(dto.idToken);
   }
 
   @Post('demo')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Đăng nhập demo bằng email/mật khẩu (chỉ cho tài khoản seed)' })
+  @SwaggerDoc({ summary: 'Đăng nhập demo bằng email/mật khẩu (chỉ cho tài khoản seed)' })
   demoSignIn(@Body() dto: DemoSignInDto) {
     return this.authService.demoSignIn(dto.email, dto.password);
   }
@@ -36,7 +37,7 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtRefreshGuard)
-  @ApiOperation({ summary: 'Xoay vòng refresh token — cấp access + refresh token mới' })
+  @SwaggerDoc({ summary: 'Xoay vòng refresh token — cấp access + refresh token mới' })
   refresh(@Req() req: Request & { user: RefreshJwtPayload }, @Body('refreshToken') rawToken: string) {
     // req.user đã được strategy validate — truyền luôn xuống service, không decode lại
     return this.authService.refresh(rawToken, req.user);
@@ -44,7 +45,7 @@ export class AuthController {
 
   @Post('sign-out')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Đăng xuất — thu hồi refresh token hiện tại (QT-14)' })
+  @SwaggerDoc({ summary: 'Đăng xuất — thu hồi refresh token hiện tại (QT-14)' })
   signOut(@Body('refreshToken') refreshToken: string) {
     return this.authService.signOut(refreshToken);
   }
@@ -52,7 +53,7 @@ export class AuthController {
   @Post('sign-out-all')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard)
-  @ApiOperation({ summary: 'Đăng xuất mọi thiết bị — thu hồi toàn bộ refresh token' })
+  @SwaggerDoc({ summary: 'Đăng xuất mọi thiết bị — thu hồi toàn bộ refresh token' })
   signOutAll(@CurrentUser() user: UserEntity) {
     return this.authService.signOutAll(user.id);
   }

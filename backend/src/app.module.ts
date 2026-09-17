@@ -6,6 +6,7 @@ import { envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { UploadModule } from './modules/upload/upload.module';
 import { SharedModule } from './shared/shared.module';
 
 /**
@@ -28,7 +29,8 @@ import { SharedModule } from './shared/shared.module';
     SharedModule,
     DatabaseModule,
     HealthModule,
-    AuthModule
+    AuthModule,
+    UploadModule
 
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ]

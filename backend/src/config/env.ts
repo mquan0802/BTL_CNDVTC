@@ -46,6 +46,13 @@ export const env = {
     }
   },
 
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME ?? '',
+    apiKey: process.env.CLOUDINARY_API_KEY ?? '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET ?? '',
+    mainFolder: process.env.MAIN_FOLDER_UPLOAD_CLOUDINARY ?? 'group-expense'
+  },
+
   log: {
     level: process.env.LOG_LEVEL ?? 'log'
   }

@@ -3,6 +3,7 @@ import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from '../common/interceptors/logging.interceptor';
 import { TransformInterceptor } from '../common/interceptors/transform.interceptor';
+import { CloudinaryModule } from './cloudinary/cloudinary.module';
 
 /**
  * Đăng ký hạ tầng dùng chung (filter, interceptor...) một lần duy nhất,
@@ -10,6 +11,7 @@ import { TransformInterceptor } from '../common/interceptors/transform.intercept
  */
 @Global()
 @Module({
+  imports: [CloudinaryModule],
   providers: [
     {
       provide: APP_FILTER,
@@ -23,6 +25,7 @@ import { TransformInterceptor } from '../common/interceptors/transform.intercept
       provide: APP_INTERCEPTOR,
       useClass: TransformInterceptor
     }
-  ]
+  ],
+  exports: [CloudinaryModule]
 })
 export class SharedModule {}
