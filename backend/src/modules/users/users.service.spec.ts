@@ -1,0 +1,126 @@
+/* eslint-disable @typescript-eslint/unbound-method */
+import { ArgumentMetadata, ExecutionContext, Logger, ValidationPipe } from '@nestjs/common';
+import { from, lastValueFrom } from 'rxjs';
+import { Repository } from 'typeorm';
+import { LoggingInterceptor } from 'src/common/interceptors/logging.interceptor';
+import { UserEntity } from '../auth/entities/user.entity';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import type { PayoutAccount } from './interfaces';
+import { UsersService } from './users.service';
+
+function makeUser(overrides: Partial<UserEntity> = {}): UserEntity {
+  return Object.assign(new UserEntity(), {
+    id: 'user-1',
+    email: 'private@example.com',
+    googleId: 'google-1',
+    passwordHash: null,
+    username: 'Private User',
+    avatarUrl: 'https://example.com/avatar.png',
+    status: 'ACTIVE' as const,
+    bankCode: 'VCB',
+    bankAccountNo: '0123456789',
+    bankAccountName: 'PRIVATE USER',
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    ...overrides
+  });
+}
+
+describe('UsersService', () => {
+  let service: UsersService;
+  let userRepo: jest.Mocked<Repository<UserEntity>>;
+
+  beforeEach(() => {
+    userRepo = {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      save: jest.fn()
+    } as unknown as jest.Mocked<Repository<UserEntity>>;
+    service = new UsersService(userRepo);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('returns only name and avatar in another user public profile', async () => {
+    userRepo.findOne.mockResolvedValue(makeUser());
+
+    const result = await service.getPublicProfile('user-1');
+
+    expect(result).toEqual({
+      id: 'user-1',
+      displayName: 'Private User',
+      avatarUrl: 'https://example.com/avatar.png'
+    });
+    expect(result).not.toHaveProperty('email');
+    expect(result).not.toHaveProperty('accountNumber');
+    expect(result).not.toHaveProperty('bankAccountNo');
+  });
+
+  it('does not allow PATCH profile data to change id or email', async () => {
+    const user = makeUser();
+    userRepo.findOne.mockResolvedValue(user);
+    userRepo.save.mockResolvedValue(user);
+
+    await service.updateOwnProfile('user-1', {
+      displayName: 'New Name',
+      id: 'attacker-id',
+      email: 'attacker@example.com'
+    } as UpdateProfileDto);
+
+    expect(userRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'user-1', email: 'private@example.com', username: 'New Name' })
+    );
+
+    const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
+    const metadata: ArgumentMetadata = { type: 'body', metatype: UpdateProfileDto };
+    await expect(
+      pipe.transform({ displayName: 'New Name', email: 'attacker@example.com' }, metadata)
+    ).rejects.toThrow();
+  });
+
+  it('does not write the account number to logs while saving and reading payout data', async () => {
+    const accountNumber = '0123456789';
+    const user = makeUser({ bankCode: null, bankAccountNo: null, bankAccountName: null });
+    userRepo.findOne.mockResolvedValue(user);
+    userRepo.save.mockResolvedValue(user);
+
+    const loggerSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    const interceptor = new LoggingInterceptor();
+
+    const runLoggedRequest = async (method: string, url: string, operation: Promise<unknown>) => {
+      const context = {
+        getType: () => 'http',
+        switchToHttp: () => ({
+          getRequest: () => ({
+            method,
+            originalUrl: url,
+            headers: { 'x-request-id': 'request-1' },
+            body: { accountNumber }
+          }),
+          getResponse: () => ({ statusCode: 200 })
+        })
+      } as unknown as ExecutionContext;
+
+      await lastValueFrom(interceptor.intercept(context, { handle: () => from(operation) }));
+    };
+
+    await runLoggedRequest(
+      'PUT',
+      '/users/me/payout-account',
+      service.upsertPayoutAccount('user-1', {
+        bankCode: 'VCB',
+        accountNumber,
+        accountName: 'PRIVATE USER'
+      })
+    );
+    await runLoggedRequest('GET', '/users/me/payout-account', service.getPayoutAccount('user-1'));
+
+    const expectedPayoutAccount: PayoutAccount = {
+      bankCode: 'VCB',
+      accountNumber,
+      accountName: 'PRIVATE USER'
+    };
+    expect(await service.getPayoutAccount('user-1')).toEqual(expectedPayoutAccount);
+    expect(loggerSpy.mock.calls.flat().join(' ')).not.toContain(accountNumber);
+  });
+});

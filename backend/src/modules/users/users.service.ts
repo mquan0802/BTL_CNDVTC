@@ -1,0 +1,108 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { UserEntity } from '../auth/entities/user.entity';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UpsertPayoutAccountDto } from './dto/upsert-payout-account.dto';
+import type { OwnProfile, PayoutAccount, UserSummary } from './interfaces';
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @InjectRepository(UserEntity)
+    private readonly userRepo: Repository<UserEntity>
+  ) {}
+
+  async getOwnProfile(userId: string): Promise<OwnProfile> {
+    const user = await this.findUserOrThrow(userId);
+    return this.toOwnProfile(user);
+  }
+
+  async updateOwnProfile(userId: string, dto: UpdateProfileDto): Promise<OwnProfile> {
+    const user = await this.findUserOrThrow(userId);
+
+    if (dto.displayName !== undefined) {
+      user.username = dto.displayName;
+    }
+    if (dto.avatarUrl !== undefined) {
+      user.avatarUrl = dto.avatarUrl;
+    }
+
+    return this.toOwnProfile(await this.userRepo.save(user));
+  }
+
+  async getPublicProfile(userId: string): Promise<UserSummary> {
+    const user = await this.findUserOrThrow(userId);
+    return this.toSummary(user);
+  }
+
+  async upsertPayoutAccount(userId: string, dto: UpsertPayoutAccountDto): Promise<PayoutAccount> {
+    const user = await this.findUserOrThrow(userId);
+    user.bankCode = dto.bankCode;
+    user.bankAccountNo = dto.accountNumber;
+    user.bankAccountName = dto.accountName;
+
+    await this.userRepo.save(user);
+    return {
+      bankCode: dto.bankCode,
+      accountNumber: dto.accountNumber,
+      accountName: dto.accountName
+    };
+  }
+
+  async getPayoutAccount(userId: string): Promise<PayoutAccount | null> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    return user ? this.toPayoutAccount(user) : null;
+  }
+
+  async findByIds(ids: string[]): Promise<UserSummary[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const users = await this.userRepo.find({ where: { id: In([...new Set(ids)]) } });
+    const byId = new Map(users.map((user) => [user.id, this.toSummary(user)]));
+    return ids.flatMap((id) => {
+      const user = byId.get(id);
+      return user ? [user] : [];
+    });
+  }
+
+  private async findUserOrThrow(userId: string): Promise<UserEntity> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    return user;
+  }
+
+  private toSummary(user: UserEntity): UserSummary {
+    return {
+      id: user.id,
+      displayName: user.username,
+      avatarUrl: user.avatarUrl
+    };
+  }
+
+  private toOwnProfile(user: UserEntity): OwnProfile {
+    return {
+      ...this.toSummary(user),
+      email: user.email,
+      status: user.status,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt
+    };
+  }
+
+  private toPayoutAccount(user: UserEntity): PayoutAccount | null {
+    if (!user.bankCode || !user.bankAccountNo || !user.bankAccountName) {
+      return null;
+    }
+
+    return {
+      bankCode: user.bankCode,
+      accountNumber: user.bankAccountNo,
+      accountName: user.bankAccountName
+    };
+  }
+}
