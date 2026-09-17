@@ -7,6 +7,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UploadModule } from './modules/upload/upload.module';
+import { UsersModule } from './modules/users/users.module';
 import { SharedModule } from './shared/shared.module';
 
 /**
@@ -30,7 +31,8 @@ import { SharedModule } from './shared/shared.module';
     DatabaseModule,
     HealthModule,
     AuthModule,
-    UploadModule
+    UploadModule,
+    UsersModule
 
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ]
