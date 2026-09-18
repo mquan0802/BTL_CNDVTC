@@ -1,0 +1,97 @@
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { SwaggerDoc } from 'src/shared/utils';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UserEntity } from '../auth/entities/user.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CurrentMembership } from './decorators/current-membership.decorator';
+import { RequireRole } from './decorators/require-role.decorator';
+import { AddMemberDto } from './dto/add-member.dto';
+import { CreateGroupDto } from './dto/create-group.dto';
+import { GroupDetailResponseDto, GroupMemberResponseDto, GroupSummaryResponseDto } from './dto/group-response.dto';
+import { UpdateGroupDto } from './dto/update-group.dto';
+import { GroupMemberEntity } from './entities/group-member.entity';
+import { GroupMembershipGuard } from './guards/group-membership.guard';
+import { GroupsService } from './groups.service';
+
+@ApiTags('groups')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller('groups')
+export class GroupsController {
+  constructor(private readonly groupsService: GroupsService) {}
+
+  @Post()
+  @SwaggerDoc({
+    summary: 'Tạo nhóm mới',
+    bodyType: CreateGroupDto,
+    responseType: GroupDetailResponseDto,
+    status: 201
+  })
+  createGroup(@CurrentUser() user: UserEntity, @Body() dto: CreateGroupDto) {
+    return this.groupsService.createGroup(user.id, dto);
+  }
+
+  @Get()
+  @SwaggerDoc({
+    summary: 'Danh sách nhóm mình đang tham gia',
+    responseType: GroupSummaryResponseDto,
+    isArray: true
+  })
+  listMyGroups(@CurrentUser() user: UserEntity) {
+    return this.groupsService.listMyGroups(user.id);
+  }
+
+  @Get(':id')
+  @UseGuards(GroupMembershipGuard)
+  @SwaggerDoc({ summary: 'Chi tiết nhóm', responseType: GroupDetailResponseDto })
+  getGroupDetail(@CurrentMembership() membership: GroupMemberEntity) {
+    return this.groupsService.getGroupDetail(membership.groupId, membership.role);
+  }
+
+  @Patch(':id')
+  @UseGuards(GroupMembershipGuard)
+  @RequireRole('OWNER')
+  @SwaggerDoc({ summary: 'Sửa thông tin nhóm', bodyType: UpdateGroupDto, responseType: GroupDetailResponseDto })
+  updateGroup(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: UpdateGroupDto) {
+    return this.groupsService.updateGroup(membership.groupId, dto);
+  }
+
+  @Post(':id/members')
+  @UseGuards(GroupMembershipGuard)
+  @RequireRole('OWNER')
+  @SwaggerDoc({
+    summary: 'Thêm thành viên vào nhóm',
+    bodyType: AddMemberDto,
+    responseType: GroupMemberResponseDto,
+    status: 201
+  })
+  addMember(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: AddMemberDto) {
+    return this.groupsService.addMember(membership.groupId, dto.userId);
+  }
+
+  @Delete(':id/members/:memberId')
+  @UseGuards(GroupMembershipGuard)
+  @RequireRole('OWNER')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @SwaggerDoc({ summary: 'Xóa thành viên khỏi nhóm', status: 204 })
+  removeMember(@CurrentMembership() membership: GroupMemberEntity, @Param('memberId') memberId: string) {
+    return this.groupsService.removeMember(membership.groupId, memberId, membership.id);
+  }
+
+  @Post(':id/archive')
+  @UseGuards(GroupMembershipGuard)
+  @RequireRole('OWNER')
+  @SwaggerDoc({ summary: 'Lưu trữ nhóm', responseType: GroupDetailResponseDto })
+  archiveGroup(@CurrentMembership() membership: GroupMemberEntity) {
+    return this.groupsService.archiveGroup(membership.groupId);
+  }
+
+  @Post(':id/unarchive')
+  @UseGuards(GroupMembershipGuard)
+  @RequireRole('OWNER')
+  @SwaggerDoc({ summary: 'Bỏ lưu trữ nhóm', responseType: GroupDetailResponseDto })
+  unarchiveGroup(@CurrentMembership() membership: GroupMemberEntity) {
+    return this.groupsService.unarchiveGroup(membership.groupId);
+  }
+}
