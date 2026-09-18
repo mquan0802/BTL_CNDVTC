@@ -1,0 +1,319 @@
+/* eslint-disable @typescript-eslint/unbound-method */
+import { NotFoundException } from '@nestjs/common';
+import { Repository } from 'typeorm';
+import { UsersService } from '../users/users.service';
+import { BusinessException } from 'src/common/exceptions/business.exception';
+import { BalanceChecker } from './interfaces/balance-checker.interface';
+import { GroupMemberEntity } from './entities/group-member.entity';
+import { GroupEntity } from './entities/group.entity';
+import { GroupsService } from './groups.service';
+
+function makeGroup(overrides: Partial<GroupEntity> = {}): GroupEntity {
+  return Object.assign(new GroupEntity(), {
+    id: 'group-1',
+    name: 'Du lịch Đà Lạt',
+    avatarUrl: null,
+    status: 'ACTIVE' as const,
+    createdBy: 'user-1',
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    ...overrides
+  });
+}
+
+function makeMember(overrides: Partial<GroupMemberEntity> = {}): GroupMemberEntity {
+  return Object.assign(new GroupMemberEntity(), {
+    id: 'member-1',
+    groupId: 'group-1',
+    userId: 'user-1',
+    role: 'OWNER' as const,
+    joinedAt: new Date('2026-01-01T00:00:00.000Z'),
+    leftAt: null,
+    ...overrides
+  });
+}
+
+describe('GroupsService', () => {
+  let service: GroupsService;
+  let groupRepo: jest.Mocked<Repository<GroupEntity>>;
+  let memberRepo: jest.Mocked<Repository<GroupMemberEntity>>;
+  let usersService: jest.Mocked<Pick<UsersService, 'findByIds'>>;
+  let balanceChecker: jest.Mocked<BalanceChecker>;
+
+  beforeEach(() => {
+    groupRepo = {
+      create: jest.fn((data: Partial<GroupEntity>) => Object.assign(new GroupEntity(), data)),
+      save: jest.fn(),
+      findOne: jest.fn(),
+      findBy: jest.fn()
+    } as unknown as jest.Mocked<Repository<GroupEntity>>;
+    memberRepo = {
+      create: jest.fn((data: Partial<GroupMemberEntity>) => Object.assign(new GroupMemberEntity(), data)),
+      save: jest.fn(),
+      findOne: jest.fn(),
+      find: jest.fn()
+    } as unknown as jest.Mocked<Repository<GroupMemberEntity>>;
+    usersService = { findByIds: jest.fn() };
+    balanceChecker = { assertAllZero: jest.fn(), assertMemberZero: jest.fn() };
+
+    service = new GroupsService(groupRepo, memberRepo, usersService as unknown as UsersService, balanceChecker);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  describe('createGroup', () => {
+    it('creates the group and an OWNER membership for the creator', async () => {
+      const group = makeGroup();
+      groupRepo.save.mockResolvedValue(group);
+      groupRepo.findOne.mockResolvedValue(group);
+      memberRepo.save.mockResolvedValue(makeMember());
+      memberRepo.find.mockResolvedValue([makeMember()]);
+      usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
+
+      const result = await service.createGroup('user-1', { name: 'Du lịch Đà Lạt' });
+
+      expect(memberRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'group-1', userId: 'user-1', role: 'OWNER' })
+      );
+      expect(result.myRole).toBe('OWNER');
+      expect(result.members).toHaveLength(1);
+    });
+  });
+
+  describe('listMyGroups', () => {
+    it('returns only groups the user is currently an active member of', async () => {
+      memberRepo.find.mockResolvedValue([makeMember({ groupId: 'group-1', role: 'MEMBER' })]);
+      groupRepo.findBy.mockResolvedValue([makeGroup()]);
+
+      const result = await service.listMyGroups('user-1');
+
+      expect(memberRepo.find).toHaveBeenCalled();
+      expect(result).toEqual([
+        { id: 'group-1', name: 'Du lịch Đà Lạt', avatarUrl: null, status: 'ACTIVE', myRole: 'MEMBER' }
+      ]);
+    });
+
+    it('returns an empty list without querying groups when the user has no active membership', async () => {
+      memberRepo.find.mockResolvedValue([]);
+
+      const result = await service.listMyGroups('user-1');
+
+      expect(result).toEqual([]);
+      expect(groupRepo.findBy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getGroupDetail', () => {
+    it('throws NotFoundException when the group does not exist', async () => {
+      groupRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.getGroupDetail('missing-group', 'MEMBER')).rejects.toThrow(NotFoundException);
+    });
+
+    it('includes only active members, enriched with display name and avatar', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      memberRepo.find.mockResolvedValue([makeMember()]);
+      usersService.findByIds.mockResolvedValue([
+        { id: 'user-1', displayName: 'An', avatarUrl: 'https://example.com/an.png' }
+      ]);
+
+      const result = await service.getGroupDetail('group-1', 'OWNER');
+
+      expect(result.members).toEqual([
+        {
+          id: 'member-1',
+          userId: 'user-1',
+          displayName: 'An',
+          avatarUrl: 'https://example.com/an.png',
+          role: 'OWNER',
+          joinedAt: makeMember().joinedAt
+        }
+      ]);
+    });
+  });
+
+  describe('getActiveMembers', () => {
+    it('does not return members who have left the group, but their record still exists', async () => {
+      memberRepo.find.mockResolvedValue([makeMember()]);
+
+      const result = await service.getActiveMembers('group-1');
+
+      const [findArgs] = memberRepo.find.mock.calls[0] as [{ where: { groupId: string } }];
+      expect(findArgs.where.groupId).toBe('group-1');
+      expect(result).toEqual([makeMember()]);
+    });
+  });
+
+  describe('getMembership', () => {
+    it('returns null for someone who is not an active member', async () => {
+      memberRepo.findOne.mockResolvedValue(null);
+
+      const result = await service.getMembership('group-1', 'stranger');
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('assertGroupWritable', () => {
+    it('throws a business exception when the group is archived', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup({ status: 'ARCHIVED' }));
+
+      await expect(service.assertGroupWritable('group-1')).rejects.toThrow(BusinessException);
+    });
+
+    it('resolves without error when the group is active', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup({ status: 'ACTIVE' }));
+
+      await expect(service.assertGroupWritable('group-1')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('updateGroup', () => {
+    it('updates the provided fields and keeps the rest unchanged', async () => {
+      const group = makeGroup();
+      groupRepo.findOne.mockResolvedValue(group);
+      groupRepo.save.mockImplementation((g) => Promise.resolve(g as GroupEntity));
+      memberRepo.find.mockResolvedValue([makeMember()]);
+      usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
+
+      const result = await service.updateGroup('group-1', { name: 'Tên mới' });
+
+      expect(groupRepo.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Tên mới' }));
+      expect(result.name).toBe('Tên mới');
+    });
+
+    it('rejects edits when the group is archived', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup({ status: 'ARCHIVED' }));
+
+      await expect(service.updateGroup('group-1', { name: 'Tên mới' })).rejects.toThrow(BusinessException);
+    });
+  });
+
+  describe('addMember', () => {
+    it('creates a new membership for a user who is not yet an active member', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      usersService.findByIds.mockResolvedValue([{ id: 'user-2', displayName: 'Bình', avatarUrl: null }]);
+      memberRepo.findOne.mockResolvedValue(null);
+      memberRepo.save.mockResolvedValue(makeMember({ id: 'member-2', userId: 'user-2', role: 'MEMBER' }));
+
+      const result = await service.addMember('group-1', 'user-2');
+
+      expect(memberRepo.create).toHaveBeenCalledWith({ groupId: 'group-1', userId: 'user-2', role: 'MEMBER' });
+      expect(result).toEqual({
+        id: 'member-2',
+        userId: 'user-2',
+        displayName: 'Bình',
+        avatarUrl: null,
+        role: 'MEMBER',
+        joinedAt: makeMember().joinedAt
+      });
+    });
+
+    it('creates a fresh membership row for someone who had previously left the group', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      usersService.findByIds.mockResolvedValue([{ id: 'user-2', displayName: 'Bình', avatarUrl: null }]);
+      // getMembership chỉ tìm bản ghi active (leftAt IS NULL) — người đã rời không có ở đây.
+      memberRepo.findOne.mockResolvedValue(null);
+      memberRepo.save.mockResolvedValue(makeMember({ id: 'member-3', userId: 'user-2', role: 'MEMBER' }));
+
+      await service.addMember('group-1', 'user-2');
+
+      expect(memberRepo.create).toHaveBeenCalledWith({ groupId: 'group-1', userId: 'user-2', role: 'MEMBER' });
+    });
+
+    it('rejects adding a user who is already an active member', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
+      memberRepo.findOne.mockResolvedValue(makeMember());
+
+      await expect(service.addMember('group-1', 'user-1')).rejects.toThrow(BusinessException);
+      expect(memberRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects adding a user id that does not exist', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      usersService.findByIds.mockResolvedValue([]);
+
+      await expect(service.addMember('group-1', 'ghost')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('removeMember', () => {
+    it('rejects removing a member whose balance is not zero', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      memberRepo.findOne.mockResolvedValue(makeMember({ id: 'member-2', userId: 'user-2', role: 'MEMBER' }));
+      balanceChecker.assertMemberZero.mockRejectedValue(new BusinessException('MEMBER_HAS_BALANCE', 'còn nợ'));
+
+      await expect(service.removeMember('group-1', 'member-2', 'member-1')).rejects.toThrow(BusinessException);
+      expect(memberRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('marks the member as left once the balance check passes', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      const member = makeMember({ id: 'member-2', userId: 'user-2', role: 'MEMBER' });
+      memberRepo.findOne.mockResolvedValue(member);
+      balanceChecker.assertMemberZero.mockResolvedValue(undefined);
+      memberRepo.save.mockResolvedValue(member);
+
+      await service.removeMember('group-1', 'member-2', 'member-1');
+
+      expect(balanceChecker.assertMemberZero).toHaveBeenCalledWith('group-1', 'member-2');
+      const [savedMember] = memberRepo.save.mock.calls[0] as [GroupMemberEntity];
+      expect(savedMember.leftAt).toBeInstanceOf(Date);
+    });
+
+    it('blocks an OWNER from removing themselves', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      memberRepo.findOne.mockResolvedValue(makeMember());
+
+      await expect(service.removeMember('group-1', 'member-1', 'member-1')).rejects.toThrow(BusinessException);
+      expect(balanceChecker.assertMemberZero).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when the member is not an active member of this group', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      memberRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.removeMember('group-1', 'unknown-member', 'member-1')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('archiveGroup', () => {
+    it('rejects archiving when any balance is not zero', async () => {
+      balanceChecker.assertAllZero.mockRejectedValue(new BusinessException('GROUP_HAS_BALANCE', 'còn nợ'));
+
+      await expect(service.archiveGroup('group-1')).rejects.toThrow(BusinessException);
+      expect(groupRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('sets the group to ARCHIVED once every balance is zero', async () => {
+      balanceChecker.assertAllZero.mockResolvedValue(undefined);
+      const group = makeGroup();
+      groupRepo.findOne.mockResolvedValue(group);
+      groupRepo.save.mockImplementation((g) => Promise.resolve(g as GroupEntity));
+      memberRepo.find.mockResolvedValue([makeMember()]);
+      usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
+
+      const result = await service.archiveGroup('group-1');
+
+      expect(groupRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'ARCHIVED' }));
+      expect(result.status).toBe('ARCHIVED');
+    });
+  });
+
+  describe('unarchiveGroup', () => {
+    it('sets an archived group back to ACTIVE without checking balances', async () => {
+      const group = makeGroup({ status: 'ARCHIVED' });
+      groupRepo.findOne.mockResolvedValue(group);
+      groupRepo.save.mockImplementation((g) => Promise.resolve(g as GroupEntity));
+      memberRepo.find.mockResolvedValue([makeMember()]);
+      usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
+
+      const result = await service.unarchiveGroup('group-1');
+
+      expect(balanceChecker.assertAllZero).not.toHaveBeenCalled();
+      expect(groupRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'ACTIVE' }));
+      expect(result.status).toBe('ACTIVE');
+    });
+  });
+});

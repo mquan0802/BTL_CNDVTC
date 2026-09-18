@@ -1,0 +1,175 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, IsNull, Repository } from 'typeorm';
+import { BusinessException } from 'src/common/exceptions/business.exception';
+import { UsersService } from '../users/users.service';
+import { GroupErrorCode } from './constants/group-error-code.constant';
+import { CreateGroupDto } from './dto/create-group.dto';
+import { UpdateGroupDto } from './dto/update-group.dto';
+import { GroupMemberEntity } from './entities/group-member.entity';
+import { GroupEntity } from './entities/group.entity';
+import { BALANCE_CHECKER, BalanceChecker } from './interfaces/balance-checker.interface';
+import type { GroupDetail, GroupMemberSummary, GroupSummary } from './interfaces';
+
+@Injectable()
+export class GroupsService {
+  constructor(
+    @InjectRepository(GroupEntity) private readonly groupRepo: Repository<GroupEntity>,
+    @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
+    private readonly usersService: UsersService,
+    @Inject(BALANCE_CHECKER) private readonly balanceChecker: BalanceChecker
+  ) {}
+
+  async createGroup(ownerId: string, dto: CreateGroupDto): Promise<GroupDetail> {
+    const group = await this.groupRepo.save(
+      this.groupRepo.create({ name: dto.name, avatarUrl: dto.avatarUrl ?? null, createdBy: ownerId })
+    );
+    await this.memberRepo.save(this.memberRepo.create({ groupId: group.id, userId: ownerId, role: 'OWNER' }));
+
+    return this.getGroupDetail(group.id, 'OWNER');
+  }
+
+  async listMyGroups(userId: string): Promise<GroupSummary[]> {
+    const memberships = await this.memberRepo.find({ where: { userId, leftAt: IsNull() } });
+    if (memberships.length === 0) {
+      return [];
+    }
+
+    const groups = await this.groupRepo.findBy({ id: In(memberships.map((m) => m.groupId)) });
+    const groupsById = new Map(groups.map((g) => [g.id, g]));
+
+    return memberships.flatMap((membership) => {
+      const group = groupsById.get(membership.groupId);
+      return group ? [this.toSummary(group, membership.role)] : [];
+    });
+  }
+
+  async getGroupDetail(groupId: string, myRole: 'OWNER' | 'MEMBER'): Promise<GroupDetail> {
+    const group = await this.findGroupOrThrow(groupId);
+    const activeMembers = await this.getActiveMembers(groupId);
+    const users = await this.usersService.findByIds(activeMembers.map((m) => m.userId));
+    const usersById = new Map(users.map((u) => [u.id, u]));
+
+    const members: GroupMemberSummary[] = activeMembers.map((member) => {
+      const user = usersById.get(member.userId);
+      return {
+        id: member.id,
+        userId: member.userId,
+        displayName: user?.displayName ?? '',
+        avatarUrl: user?.avatarUrl ?? null,
+        role: member.role,
+        joinedAt: member.joinedAt
+      };
+    });
+
+    return { ...this.toSummary(group, myRole), members };
+  }
+
+  /** Dùng bởi module khác để nạp danh sách thành viên đang hoạt động. */
+  async getActiveMembers(groupId: string): Promise<GroupMemberEntity[]> {
+    return this.memberRepo.find({ where: { groupId, leftAt: IsNull() }, order: { joinedAt: 'ASC' } });
+  }
+
+  /** Dùng bởi module khác để kiểm quyền: null nếu không phải thành viên đang hoạt động. */
+  async getMembership(groupId: string, userId: string): Promise<GroupMemberEntity | null> {
+    return this.memberRepo.findOne({ where: { groupId, userId, leftAt: IsNull() } });
+  }
+
+  /** Dùng bởi module khác: ném lỗi nếu nhóm đã lưu trữ (chỉ-đọc). */
+  async assertGroupWritable(groupId: string): Promise<void> {
+    const group = await this.findGroupOrThrow(groupId);
+    if (group.status === 'ARCHIVED') {
+      throw new BusinessException(GroupErrorCode.GROUP_ARCHIVED, 'Nhóm đã lưu trữ, không thể chỉnh sửa');
+    }
+  }
+
+  async updateGroup(groupId: string, dto: UpdateGroupDto): Promise<GroupDetail> {
+    await this.assertGroupWritable(groupId);
+    const group = await this.findGroupOrThrow(groupId);
+
+    if (dto.name !== undefined) {
+      group.name = dto.name;
+    }
+    if (dto.avatarUrl !== undefined) {
+      group.avatarUrl = dto.avatarUrl;
+    }
+    await this.groupRepo.save(group);
+
+    return this.getGroupDetail(groupId, 'OWNER');
+  }
+
+  async addMember(groupId: string, userId: string): Promise<GroupMemberSummary> {
+    await this.assertGroupWritable(groupId);
+
+    const [user] = await this.usersService.findByIds([userId]);
+    if (!user) {
+      throw new NotFoundException('Không tìm thấy người dùng');
+    }
+
+    const existing = await this.getMembership(groupId, userId);
+    if (existing) {
+      throw new BusinessException(GroupErrorCode.ALREADY_MEMBER, 'Người này đã là thành viên của nhóm');
+    }
+
+    const member = await this.memberRepo.save(this.memberRepo.create({ groupId, userId, role: 'MEMBER' }));
+
+    return {
+      id: member.id,
+      userId: member.userId,
+      displayName: user.displayName,
+      avatarUrl: user.avatarUrl,
+      role: member.role,
+      joinedAt: member.joinedAt
+    };
+  }
+
+  async removeMember(groupId: string, memberId: string, requesterMembershipId: string): Promise<void> {
+    await this.assertGroupWritable(groupId);
+
+    const member = await this.memberRepo.findOne({ where: { id: memberId, groupId, leftAt: IsNull() } });
+    if (!member) {
+      throw new NotFoundException('Không tìm thấy thành viên đang hoạt động này trong nhóm');
+    }
+    if (member.id === requesterMembershipId) {
+      throw new BusinessException(
+        GroupErrorCode.OWNER_CANNOT_REMOVE_SELF,
+        'Chủ nhóm không thể tự xóa mình khỏi nhóm — hãy chuyển quyền chủ nhóm trước'
+      );
+    }
+
+    await this.balanceChecker.assertMemberZero(groupId, memberId);
+
+    member.leftAt = new Date();
+    await this.memberRepo.save(member);
+  }
+
+  async archiveGroup(groupId: string): Promise<GroupDetail> {
+    await this.balanceChecker.assertAllZero(groupId);
+
+    const group = await this.findGroupOrThrow(groupId);
+    group.status = 'ARCHIVED';
+    await this.groupRepo.save(group);
+
+    return this.getGroupDetail(groupId, 'OWNER');
+  }
+
+  async unarchiveGroup(groupId: string): Promise<GroupDetail> {
+    const group = await this.findGroupOrThrow(groupId);
+    group.status = 'ACTIVE';
+    await this.groupRepo.save(group);
+
+    return this.getGroupDetail(groupId, 'OWNER');
+  }
+
+  private async findGroupOrThrow(groupId: string): Promise<GroupEntity> {
+    const group = await this.groupRepo.findOne({ where: { id: groupId } });
+    if (!group) {
+      throw new NotFoundException('Không tìm thấy nhóm');
+    }
+    return group;
+  }
+
+  private toSummary(group: GroupEntity, myRole: 'OWNER' | 'MEMBER'): GroupSummary {
+    return { id: group.id, name: group.name, avatarUrl: group.avatarUrl, status: group.status, myRole };
+  }
+}
