@@ -1,9 +1,12 @@
-import { LogLevel, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { RequestHandler } from 'express';
+import helmet from 'helmet';
 
 import { AppModule } from './app.module';
+import { APP_ENV, type AppEnvironment } from './common/constants';
 import { AppLogger } from './common/logger/app-logger.service';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware';
 
@@ -14,13 +17,25 @@ async function bootstrap(): Promise<void> {
   });
 
   const config = app.get(ConfigService);
-  const env = config.get<string>('app.env') ?? 'development';
+  const env = config.get<AppEnvironment>('app.nodeEnv') ?? APP_ENV.DEVELOPMENT;
   const port = config.get<number>('app.port') ?? 3000;
   const apiPrefix = config.get<string>('app.apiPrefix') ?? 'api/v1';
   const corsOrigin = config.get<string>('app.corsOrigin') ?? '*';
-  const logLevel = (config.get<string>('log.level') ?? 'log') as LogLevel;
 
-  app.useLogger(new AppLogger(logLevel, env));
+  const isProduction = env === APP_ENV.PRODUCTION;
+
+  // Fail-fast: không cho phép production chạy với CORS mở toang + credentials.
+  if (isProduction && corsOrigin === '*') {
+    throw new Error('CORS_ORIGIN không được để "*" ở môi trường production khi credentials được bật.');
+  }
+
+  // AppLogger được đăng ký trong LoggerModule (qua SharedModule) — lấy đúng
+  // instance đã tạo qua DI thay vì tự new, để nơi khác cũng inject được nó.
+  const appLogger = app.get(AppLogger);
+  app.useLogger(appLogger);
+
+  const createHelmetMiddleware = helmet as unknown as () => RequestHandler;
+  app.use(createHelmetMiddleware());
 
   // Mã truy vết phải được gắn trước mọi thứ khác để log nào cũng có nó.
   app.use(requestIdMiddleware);
@@ -45,7 +60,7 @@ async function bootstrap(): Promise<void> {
   );
 
   // Tài liệu API chỉ mở ở môi trường không phải production.
-  if (env !== 'production') {
+  if (!isProduction) {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('Group Expense API')
       .setDescription('API quản lý chi tiêu, chia tiền và theo dõi công nợ nhóm')
@@ -59,13 +74,19 @@ async function bootstrap(): Promise<void> {
 
   app.enableShutdownHooks();
 
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
 
-  const logger = new AppLogger(logLevel, env);
-  logger.log(`Backend đang chạy tại http://localhost:${port}/${apiPrefix}`, 'Bootstrap');
-  if (env !== 'production') {
-    logger.log(`Tài liệu API: http://localhost:${port}/${apiPrefix}/docs`, 'Bootstrap');
+  appLogger.log(`Backend đang chạy tại http://localhost:${port}/${apiPrefix}`, 'Bootstrap');
+
+  if (!isProduction) {
+    appLogger.log(`Tài liệu API: http://localhost:${port}/${apiPrefix}/docs`, 'Bootstrap');
   }
 }
 
-void bootstrap();
+bootstrap().catch((err: unknown) => {
+  // Logger có thể chưa khởi tạo được (VD: lỗi đọc config, lỗi kết nối DB khi tạo module),
+  // nên fallback về console.error để không bao giờ mất lỗi khởi động.
+
+  console.error('Bootstrap thất bại:', err);
+  process.exit(1);
+});
