@@ -1,4 +1,5 @@
 import * as dotenv from 'dotenv';
+import { APP_ENV } from '../common/constants';
 
 // Load .env trước khi đọc process.env — an toàn khi gọi nhiều lần (idempotent).
 // ConfigModule của NestJS cũng gọi dotenv.config(), hai lần không xung đột.
@@ -15,7 +16,7 @@ dotenv.config();
  */
 export const env = {
   app: {
-    nodeEnv: process.env.NODE_ENV ?? 'development',
+    nodeEnv: process.env.NODE_ENV ?? APP_ENV.DEVELOPMENT,
     port: parseInt(process.env.PORT ?? '3000', 10),
     apiPrefix: process.env.API_PREFIX ?? 'api/v1',
     corsOrigin: process.env.CORS_ORIGIN ?? '*'

@@ -4,6 +4,7 @@ import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from '../common/interceptors/logging.interceptor';
 import { TransformInterceptor } from '../common/interceptors/transform.interceptor';
 import { CloudinaryModule } from './cloudinary/cloudinary.module';
+import { LoggerModule } from './logger/logger.module';
 
 /**
  * Đăng ký hạ tầng dùng chung (filter, interceptor...) một lần duy nhất,
@@ -11,7 +12,7 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
  */
 @Global()
 @Module({
-  imports: [CloudinaryModule],
+  imports: [CloudinaryModule, LoggerModule],
   providers: [
     {
       provide: APP_FILTER,
@@ -26,6 +27,6 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
       useClass: TransformInterceptor
     }
   ],
-  exports: [CloudinaryModule]
+  exports: [CloudinaryModule, LoggerModule]
 })
 export class SharedModule {}

@@ -1,4 +1,5 @@
 import * as Joi from 'joi';
+import { APP_ENV } from '../common/constants';
 
 /**
  * Schema kiểm tra biến môi trường.
@@ -8,7 +9,7 @@ import * as Joi from 'joi';
  * thay vì để lỗi xuất hiện giữa chừng khi đã có người dùng thật.
  */
 export const envValidationSchema = Joi.object({
-  NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
+  NODE_ENV: Joi.string().valid(APP_ENV.DEVELOPMENT, APP_ENV.TEST, APP_ENV.PRODUCTION).default(APP_ENV.DEVELOPMENT),
   PORT: Joi.number().port().default(3000),
   API_PREFIX: Joi.string().default('api/v1'),
 
