@@ -9,6 +9,9 @@ import { AppModule } from './app.module';
 import { APP_ENV, type AppEnvironment } from './common/constants';
 import { AppLogger } from './common/logger/app-logger.service';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware';
+import { configureTransactionalContext } from './database/transactional.config';
+
+configureTransactionalContext();
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, {

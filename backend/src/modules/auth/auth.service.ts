@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { IsNull, LessThan, Repository } from 'typeorm';
+import { Transactional } from 'typeorm-transactional';
 import { env } from 'src/config/env';
 import { RefreshTokenEntity } from './entities/refresh-token.entity';
 import { UserEntity } from './entities/user.entity';
@@ -27,6 +28,7 @@ export class AuthService {
 
   // ─── Google Sign-In ────────────────────────────────────────────────────────
 
+  @Transactional()
   async googleSignIn(idToken: string) {
     const googleUser = await this.verifyGoogleToken(idToken);
 
@@ -89,6 +91,7 @@ export class AuthService {
    * @param rawRefreshToken  token thô từ body — dùng để hash và tìm bản ghi trong DB
    * @param payload          đã validate bởi JwtRefreshStrategy, gắn vào req.user
    */
+  @Transactional()
   async refresh(rawRefreshToken: string, payload: RefreshJwtPayload) {
     const hash = this.hashToken(rawRefreshToken);
     const stored = await this.refreshTokenRepo.findOne({

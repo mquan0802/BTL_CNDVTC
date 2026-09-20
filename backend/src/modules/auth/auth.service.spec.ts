@@ -18,6 +18,10 @@ jest.mock('google-auth-library', () => ({
   }))
 }));
 
+jest.mock('typeorm-transactional', () => ({
+  Transactional: () => jest.fn()
+}));
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function makeUser(overrides: Partial<UserEntity> = {}): UserEntity {
