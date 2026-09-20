@@ -19,6 +19,12 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 const MAX_FILES = 10;
+const PUBLIC_ID_PARAM = {
+  name: 'publicId',
+  description: 'Public ID của ảnh trên Cloudinary',
+  type: 'string',
+  example: 'group-expense-image-123'
+};
 
 const imageFileFilter = (
   _req: unknown,
@@ -66,7 +72,11 @@ export class UploadController {
 
   @Delete('image/:publicId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @SwaggerDoc({ summary: 'Xoá ảnh trên Cloudinary theo publicId', status: 204 })
+  @SwaggerDoc({
+    summary: 'Xoá ảnh trên Cloudinary theo publicId',
+    status: 204,
+    params: [PUBLIC_ID_PARAM]
+  })
   deleteOne(@Param('publicId') publicId: string) {
     return this.cloudinaryService.deleteImage(publicId);
   }

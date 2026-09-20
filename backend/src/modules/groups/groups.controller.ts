@@ -14,6 +14,22 @@ import { GroupMemberEntity } from './entities/group-member.entity';
 import { GroupMembershipGuard } from './guards/group-membership.guard';
 import { GroupsService } from './groups.service';
 
+const GROUP_ID_PARAM = {
+  name: 'id',
+  description: 'UUID của nhóm',
+  type: 'string',
+  format: 'uuid',
+  example: '11111111-1111-4111-8111-111111111111'
+};
+
+const MEMBER_ID_PARAM = {
+  name: 'memberId',
+  description: 'UUID của thành viên trong nhóm',
+  type: 'string',
+  format: 'uuid',
+  example: '22222222-2222-4222-8222-222222222222'
+};
+
 @ApiTags('groups')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -44,7 +60,11 @@ export class GroupsController {
 
   @Get(':id')
   @UseGuards(GroupMembershipGuard)
-  @SwaggerDoc({ summary: 'Chi tiết nhóm', responseType: GroupDetailResponseDto })
+  @SwaggerDoc({
+    summary: 'Chi tiết nhóm',
+    responseType: GroupDetailResponseDto,
+    params: [GROUP_ID_PARAM]
+  })
   getGroupDetail(@CurrentMembership() membership: GroupMemberEntity) {
     return this.groupsService.getGroupDetail(membership.groupId, membership.role);
   }
@@ -52,7 +72,12 @@ export class GroupsController {
   @Patch(':id')
   @UseGuards(GroupMembershipGuard)
   @RequireRole('OWNER')
-  @SwaggerDoc({ summary: 'Sửa thông tin nhóm', bodyType: UpdateGroupDto, responseType: GroupDetailResponseDto })
+  @SwaggerDoc({
+    summary: 'Sửa thông tin nhóm',
+    bodyType: UpdateGroupDto,
+    responseType: GroupDetailResponseDto,
+    params: [GROUP_ID_PARAM]
+  })
   updateGroup(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: UpdateGroupDto) {
     return this.groupsService.updateGroup(membership.groupId, dto);
   }
@@ -64,7 +89,8 @@ export class GroupsController {
     summary: 'Thêm thành viên vào nhóm',
     bodyType: AddMemberDto,
     responseType: GroupMemberResponseDto,
-    status: 201
+    status: 201,
+    params: [GROUP_ID_PARAM]
   })
   addMember(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: AddMemberDto) {
     return this.groupsService.addMember(membership.groupId, dto.userId);
@@ -74,7 +100,11 @@ export class GroupsController {
   @UseGuards(GroupMembershipGuard)
   @RequireRole('OWNER')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @SwaggerDoc({ summary: 'Xóa thành viên khỏi nhóm', status: 204 })
+  @SwaggerDoc({
+    summary: 'Xóa thành viên khỏi nhóm',
+    status: 204,
+    params: [GROUP_ID_PARAM, MEMBER_ID_PARAM]
+  })
   removeMember(@CurrentMembership() membership: GroupMemberEntity, @Param('memberId') memberId: string) {
     return this.groupsService.removeMember(membership.groupId, memberId, membership.id);
   }
@@ -82,7 +112,11 @@ export class GroupsController {
   @Post(':id/archive')
   @UseGuards(GroupMembershipGuard)
   @RequireRole('OWNER')
-  @SwaggerDoc({ summary: 'Lưu trữ nhóm', responseType: GroupDetailResponseDto })
+  @SwaggerDoc({
+    summary: 'Lưu trữ nhóm',
+    responseType: GroupDetailResponseDto,
+    params: [GROUP_ID_PARAM]
+  })
   archiveGroup(@CurrentMembership() membership: GroupMemberEntity) {
     return this.groupsService.archiveGroup(membership.groupId);
   }
@@ -90,7 +124,11 @@ export class GroupsController {
   @Post(':id/unarchive')
   @UseGuards(GroupMembershipGuard)
   @RequireRole('OWNER')
-  @SwaggerDoc({ summary: 'Bỏ lưu trữ nhóm', responseType: GroupDetailResponseDto })
+  @SwaggerDoc({
+    summary: 'Bỏ lưu trữ nhóm',
+    responseType: GroupDetailResponseDto,
+    params: [GROUP_ID_PARAM]
+  })
   unarchiveGroup(@CurrentMembership() membership: GroupMemberEntity) {
     return this.groupsService.unarchiveGroup(membership.groupId);
   }

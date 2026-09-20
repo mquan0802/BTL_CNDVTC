@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { createTransactionalDataSource } from './transactional.config';
 
 /**
  * Kết nối cơ sở dữ liệu dùng chung cho toàn ứng dụng.
@@ -29,7 +30,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
         // Xem giải thích trong data-source.ts: schema chỉ đổi bằng migration.
         synchronize: config.get<boolean>('database.synchronize'),
         logging: config.get<boolean>('database.logging')
-      })
+      }),
+      dataSourceFactory: createTransactionalDataSource
     })
   ]
 })

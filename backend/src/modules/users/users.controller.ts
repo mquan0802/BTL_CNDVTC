@@ -9,6 +9,14 @@ import { UpsertPayoutAccountDto } from './dto/upsert-payout-account.dto';
 import { OwnProfileResponseDto, PayoutAccountResponseDto, PublicUserResponseDto } from './dto/user-response.dto';
 import { UsersService } from './users.service';
 
+const USER_ID_PARAM = {
+  name: 'id',
+  description: 'UUID của người dùng',
+  type: 'string',
+  format: 'uuid',
+  example: '33333333-3333-4333-8333-333333333333'
+};
+
 @ApiTags('users')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -49,7 +57,11 @@ export class UsersController {
   }
 
   @Get(':id')
-  @SwaggerDoc({ summary: 'Get a public user profile', responseType: PublicUserResponseDto })
+  @SwaggerDoc({
+    summary: 'Get a public user profile',
+    responseType: PublicUserResponseDto,
+    params: [USER_ID_PARAM]
+  })
   getPublicProfile(@Param('id') id: string) {
     return this.usersService.getPublicProfile(id);
   }
