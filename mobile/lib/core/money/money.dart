@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 class SplitValidationError implements Exception {
   final String message;
   SplitValidationError(this.message);
