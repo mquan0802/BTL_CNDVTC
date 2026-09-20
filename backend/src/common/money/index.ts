@@ -55,11 +55,7 @@ export type SplitInput =
  * Tính phần chia cho từng thành viên.
  * QT-04: Phần dư chia dư khi chia nguyên được cộng vào payerId.
  */
-export function computeShares(
-  totalStr: MoneyString,
-  payerId: string,
-  input: SplitInput
-): Record<string, MoneyString> {
+export function computeShares(totalStr: MoneyString, payerId: string, input: SplitInput): Record<string, MoneyString> {
   const total = parseMoney(totalStr);
   if (total < 0n) {
     throw new SplitValidationError('Tổng số tiền không được âm');
@@ -75,7 +71,7 @@ export function computeShares(
       }
       const count = BigInt(participants.length);
       const baseShare = total / count;
-      let remainder = total % count;
+      const remainder = total % count;
 
       for (const p of participants) {
         result[p] = baseShare;
@@ -194,7 +190,7 @@ export function computeBalances(inputs: BalanceInputs): Record<string, MoneyStri
     ...Object.keys(inputs.paid),
     ...Object.keys(inputs.owed),
     ...Object.keys(inputs.received),
-    ...Object.keys(inputs.sent),
+    ...Object.keys(inputs.sent)
   ]);
 
   const balances: Record<string, MoneyString> = {};
@@ -205,7 +201,7 @@ export function computeBalances(inputs: BalanceInputs): Record<string, MoneyStri
     const received = parseMoney(inputs.received[m] || '0');
     const sent = parseMoney(inputs.sent[m] || '0');
 
-    const bal = (paid + sent) - (owed + received);
+    const bal = paid + sent - (owed + received);
     balances[m] = formatMoney(bal);
   }
 
@@ -222,9 +218,7 @@ export interface SettlementSuggestion {
  * Thuật toán tham lam đề xuất thanh toán (Mục 6.5).
  * Tối ưu netting sinh tối đa n-1 giao dịch.
  */
-export function suggestSettlements(
-  balances: Record<string, MoneyString>
-): SettlementSuggestion[] {
+export function suggestSettlements(balances: Record<string, MoneyString>): SettlementSuggestion[] {
   const debtors: { id: string; amount: bigint }[] = [];
   const creditors: { id: string; amount: bigint }[] = [];
 
@@ -255,7 +249,7 @@ export function suggestSettlements(
       suggestions.push({
         fromMemberId: debtor.id,
         toMemberId: creditor.id,
-        amount: formatMoney(settleAmount),
+        amount: formatMoney(settleAmount)
       });
     }
 
