@@ -1,8 +1,7 @@
-import 'dart:convert';
-import 'dart:io';
-import 'dart:math';
-import 'package:test/test.dart';
-import 'package:mobile/core/money/money.dart';
+- import 'package:test/test.dart';
+- import 'package:mobile/core/money/money.dart';
++ import 'package:flutter_test/flutter_test.dart';
++ import 'package:group_expense/core/money/money.dart';
 
 void main() {
   late Map<String, dynamic> fixtures;
