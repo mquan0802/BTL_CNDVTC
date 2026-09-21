@@ -15,6 +15,9 @@ export class GroupEntity {
   @Column({ type: 'varchar', length: 20, default: 'ACTIVE' })
   status: 'ACTIVE' | 'ARCHIVED';
 
+  @Column({ name: 'currency_code', type: 'varchar', length: 3, default: 'VND' })
+  currencyCode: string;
+
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy: string;
 

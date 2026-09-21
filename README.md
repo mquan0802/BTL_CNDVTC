@@ -2,7 +2,7 @@
 
 Đồ án môn Lập trình di động — Học viện Ngân hàng.
 
-Kho mã này hiện chỉ chứa **bộ khung (base)**. Toàn bộ module nghiệp vụ do các thành viên trong nhóm tự triển khai theo phân công.
+Kho mã chứa bộ khung ứng dụng cùng các module backend và database migrations đã được thiết lập. Các module nghiệp vụ tiếp theo đang được hoàn thiện theo phân công.
 
 ---
 
@@ -14,7 +14,7 @@ Kho mã này hiện chỉ chứa **bộ khung (base)**. Toàn bộ module nghi�
 | [mobile/](mobile/) | Ứng dụng di động | Flutter 3.47 · Riverpod · go_router · Dio |
 | [backend/docker-compose.yml](backend/docker-compose.yml) | PostgreSQL 17 và Redis 7 cho môi trường phát triển | Docker |
 
-Bản đặc tả thiết kế đầy đủ nằm ở thư mục `Tài Liệu/docs/superpowers/specs/`.
+Bản đặc tả thiết kế đầy đủ nằm ở [docs/superpowers/specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md](docs/superpowers/specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md).
 
 ---
 
@@ -123,15 +123,23 @@ mobile/lib/
 
 ---
 
-## Bộ khung **không** có gì
+## Trạng thái triển khai các module
 
-Đây là phần việc của nhóm, cố ý để trống:
+### Backend (`backend/src/modules/`)
+- [x] Cơ sở dữ liệu & Migrations (17 bảng: Users, Groups, Expenses, Settlements, PaymentIntents, WebhookEvents, Ledger...)
+- [x] Module `auth` (Đăng nhập, Đăng ký, Refresh Token)
+- [x] Module `users` (Quản lý người dùng & bạn bè)
+- [x] Module `groups` (Quản lý nhóm chi tiêu & thành viên)
+- [x] Module `upload` (Tải lên hình ảnh/hóa đơn)
+- [ ] Module `expenses` (Khoản chi & 4 kiểu chia tiền)
+- [ ] Module `settlements` & `payments` (Thanh toán công nợ VietQR Gateway & Ngoài hệ thống)
+- [ ] Module `notifications` & Worker nền
 
-- Module `auth`, `users`, `friendships`, `groups`, `labels`
-- Module `expenses`, `settlements`, `ledger`, `statistics`
-- Module `payments`, `notifications`, worker nền, Mock Payment Gateway
-- Toàn bộ entity và migration — **thiết kế cơ sở dữ liệu do nhóm tự làm**
-- Mọi màn hình thật của ứng dụng di động
+### Mobile (`mobile/lib/features/`)
+- [ ] Màn hình Đăng nhập / Đăng ký
+- [ ] Màn hình Quản lý Nhóm
+- [ ] Màn hình Quản lý Khoản chi
+- [ ] Màn hình Thanh toán Công nợ (VietQR Mock Gateway & Xác nhận thủ công)
 
 ---
 
