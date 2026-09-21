@@ -17,7 +17,7 @@ describe('seedDemoUser', () => {
     expect(user.username).toBe('dtu0707');
     expect(user.status).toBe('ACTIVE');
     expect(user.passwordHash).not.toBe('nguyenthiduyen');
-    await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash as string)).resolves.toBe(true);
+    await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash)).resolves.toBe(true);
   });
 
   it('updates the existing account instead of creating a duplicate', async () => {
@@ -47,6 +47,6 @@ describe('seedDemoUser', () => {
     expect(user.googleId).toBe('existing-google-id');
     expect(user.username).toBe('dtu0707');
     expect(user.status).toBe('ACTIVE');
-    await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash as string)).resolves.toBe(true);
+    await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash)).resolves.toBe(true);
   });
 });

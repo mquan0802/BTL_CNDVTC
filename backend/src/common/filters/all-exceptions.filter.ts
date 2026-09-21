@@ -2,11 +2,24 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logge
 import { Request, Response } from 'express';
 import { BusinessException } from '../exceptions/business.exception';
 
+function stringifyUnknown(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (value instanceof Error) {
+    return value.stack ?? value.message;
+  }
+
+  try {
+    return JSON.stringify(value) ?? '<unknown>';
+  } catch {
+    return '<unserializable>';
+  }
+}
+
 /**
  * Cấu trúc phản hồi lỗi thống nhất cho toàn bộ API.
- *
- * Ứng dụng di động luôn nhận đúng một dạng thân phản hồi khi có lỗi,
- * bất kể lỗi đến từ đâu — nhờ vậy phía Flutter chỉ cần một hàm xử lý lỗi.
  */
 export interface ErrorResponseBody {
   statusCode: number;
@@ -19,11 +32,7 @@ export interface ErrorResponseBody {
 }
 
 /**
- * Bắt MỌI ngoại lệ chưa được xử lý trong ứng dụng.
- *
- * Nguyên tắc: không bao giờ để lộ stack trace hay thông tin nội bộ ra ngoài.
- * Lỗi 5xx được ghi log đầy đủ ở phía máy chủ, nhưng chỉ trả về thông báo chung
- * cho phía gọi.
+ * Bắt mọi ngoại lệ chưa được xử lý trong ứng dụng.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -48,13 +57,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     };
 
     if (status >= Number(HttpStatus.INTERNAL_SERVER_ERROR)) {
-      // Lỗi phía máy chủ: ghi log đầy đủ kèm stack để còn truy vết.
       this.logger.error(
         `${request.method} ${request.url} -> ${status} [${requestId ?? '-'}]`,
-        exception instanceof Error ? exception.stack : String(exception)
+        exception instanceof Error ? exception.stack : stringifyUnknown(exception)
       );
     } else {
-      // Lỗi phía người gọi: ghi mức warn, không cần stack.
       this.logger.warn(`${request.method} ${request.url} -> ${status} ${errorCode} [${requestId ?? '-'}]`);
     }
 
@@ -73,6 +80,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message: string;
         details?: unknown;
       };
+
       return {
         status: exception.getStatus(),
         errorCode: payload.errorCode,
@@ -89,6 +97,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (typeof payload === 'object' && payload !== null) {
         const record = payload as Record<string, unknown>;
         const rawMessage = record.message;
+
         return {
           status,
           errorCode: this.defaultErrorCode(status),
@@ -104,7 +113,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return {
         status,
         errorCode: this.defaultErrorCode(status),
-        message: String(payload)
+        message: stringifyUnknown(payload)
       };
     }
 
@@ -125,6 +134,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       [HttpStatus.UNPROCESSABLE_ENTITY]: 'UNPROCESSABLE_ENTITY',
       [HttpStatus.TOO_MANY_REQUESTS]: 'TOO_MANY_REQUESTS'
     };
+
     return map[status] ?? 'INTERNAL_SERVER_ERROR';
   }
 }

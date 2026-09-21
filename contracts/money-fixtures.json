@@ -1,0 +1,142 @@
+{
+  "parseMoney": [
+    { "description": "Chuỗi chuẩn 0", "input": "0", "expected": "0", "isValid": true },
+    { "description": "Chuỗi hợp lệ lớn", "input": "100000", "expected": "100000", "isValid": true },
+    { "description": "Chuỗi âm hợp lệ khi allowNegative=true", "input": "-50000", "expected": "-50000", "isValid": true, "allowNegative": true },
+    { "description": "Chuỗi số lớn hơn 2^53", "input": "9007199254740993", "expected": "9007199254740993", "isValid": true },
+    { "description": "Từ chối 007 (không số 0 thừa đầu)", "input": "007", "isValid": false },
+    { "description": "Từ chối khoảng trắng '1 000'", "input": "1 000", "isValid": false },
+    { "description": "Từ chối dạng mũ '1e5'", "input": "1e5", "isValid": false },
+    { "description": "Từ chối số thập phân '12.5'", "input": "12.5", "isValid": false },
+    { "description": "Từ chối rỗng ''", "input": "", "isValid": false },
+    { "description": "Từ chối '-0'", "input": "-0", "isValid": false },
+    { "description": "Từ chối âm khi allowNegative=false", "input": "-50000", "isValid": false, "allowNegative": false }
+  ],
+  "computeShares": [
+    {
+      "description": "Chia đều 100.000 cho 3 người (QT-04: payerId 'u1' nhận phần dư)",
+      "total": "100000",
+      "payerId": "u1",
+      "input": {
+        "kind": "EQUAL",
+        "participants": ["u1", "u2", "u3"]
+      },
+      "expected": {
+        "u1": "33334",
+        "u2": "33333",
+        "u3": "33333"
+      }
+    },
+    {
+      "description": "Chia đều cho 1 người",
+      "total": "50000",
+      "payerId": "u1",
+      "input": {
+        "kind": "EQUAL",
+        "participants": ["u1"]
+      },
+      "expected": {
+        "u1": "50000"
+      }
+    },
+    {
+      "description": "Chia theo phần trăm chính xác 100%",
+      "total": "200000",
+      "payerId": "u1",
+      "input": {
+        "kind": "PERCENTAGE",
+        "percents": { "u1": 50, "u2": 50 }
+      },
+      "expected": {
+        "u1": "100000",
+        "u2": "100000"
+      }
+    },
+    {
+      "description": "Chia theo suất trọng số không đều (1:2:3), phần dư về u1",
+      "total": "100000",
+      "payerId": "u1",
+      "input": {
+        "kind": "SHARES",
+        "shares": { "u1": 1, "u2": 2, "u3": 3 }
+      },
+      "expected": {
+        "u1": "16667",
+        "u2": "33333",
+        "u3": "50000"
+      }
+    },
+    {
+      "description": "Chia exact số tiền khớp tổng",
+      "total": "150000",
+      "payerId": "u1",
+      "input": {
+        "kind": "EXACT",
+        "amounts": { "u1": "50000", "u2": "100000" }
+      },
+      "expected": {
+        "u1": "50000",
+        "u2": "100000"
+      }
+    }
+  ],
+  "computeSharesValidationErrors": [
+    {
+      "description": "Chia theo phần trăm tổng 99% -> ném lỗi",
+      "total": "100000",
+      "payerId": "u1",
+      "input": {
+        "kind": "PERCENTAGE",
+        "percents": { "u1": 50, "u2": 49 }
+      }
+    },
+    {
+      "description": "Chia theo số tiền cụ thể lệch tổng -> ném lỗi",
+      "total": "100000",
+      "payerId": "u1",
+      "input": {
+        "kind": "EXACT",
+        "amounts": { "u1": "50000", "u2": "40000" }
+      }
+    }
+  ],
+  "suggestSettlements": [
+    {
+      "description": "Netting A nợ B, B nợ C -> 1 giao dịch A đến C (A: -100, B: 0, C: 100)",
+      "balances": {
+        "A": "-100000",
+        "B": "0",
+        "C": "100000"
+      },
+      "expected": [
+        { "fromMemberId": "A", "toMemberId": "C", "amount": "100000" }
+      ]
+    },
+    {
+      "description": "Netting khi mọi số dư bằng 0 -> không sinh giao dịch",
+      "balances": {
+        "A": "0",
+        "B": "0",
+        "C": "0"
+      },
+      "expected": []
+    },
+    {
+      "description": "Netting nhóm 6 người số dư lẫn lộn -> <= n-1 giao dịch",
+      "balances": {
+        "u1": "150000",
+        "u2": "50000",
+        "u3": "-80000",
+        "u4": "-70000",
+        "u5": "-30000",
+        "u6": "-20000"
+      },
+      "expected": [
+        { "fromMemberId": "u3", "toMemberId": "u1", "amount": "80000" },
+        { "fromMemberId": "u4", "toMemberId": "u1", "amount": "70000" },
+        { "fromMemberId": "u5", "toMemberId": "u2", "amount": "30000" },
+        { "fromMemberId": "u6", "toMemberId": "u2", "amount": "20000" }
+      ]
+    }
+  ]
+}
