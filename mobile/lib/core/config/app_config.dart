@@ -16,7 +16,7 @@ class AppConfig {
   /// địa chỉ IP của máy tính trong mạng LAN.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:3000/api/v1',
+    defaultValue: 'http://localhost:4010',
   );
 
   /// Thời gian chờ kết nối và chờ phản hồi, tính bằng mili giây.
