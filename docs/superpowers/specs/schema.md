@@ -120,7 +120,7 @@ Quy ước chung áp dụng cho mọi bảng, không nhắc lại ở từng dò
 `sender_id`, `receiver_id` → `users` (`RESTRICT`) · `CHECK (sender_id <> receiver_id)` · `status CHECK IN ('PENDING','ACCEPTED','REJECTED','CANCELLED')` · index `UNIQUE` một phần trên `(LEAST(sender_id,receiver_id), GREATEST(...))  WHERE status='PENDING'` — chặn trùng lời mời bất kể chiều gửi.
 
 ### 4.5 `groups`
-`name`, `avatar_url` · `status CHECK IN ('ACTIVE','ARCHIVED')` (Mục 7.13) · `created_by` → `users` (`RESTRICT`).
+`name`, `avatar_url` · `currency_code varchar(3) DEFAULT 'VND'` (mã tiền tệ mặc định ISO 4217) · `status CHECK IN ('ACTIVE','ARCHIVED')` (Mục 7.13) · `created_by` → `users` (`RESTRICT`).
 
 ### 4.6 `group_members`
 `group_id` → `groups`, `user_id` → `users` (cả hai `RESTRICT`) · `role CHECK IN ('OWNER','MEMBER')` · `joined_at`, `left_at` (`NULL` = đang hoạt động) · index `UNIQUE` một phần `(group_id, user_id) WHERE left_at IS NULL` (một tư cách thành viên đang hoạt động mỗi người mỗi nhóm) · index `UNIQUE` một phần `(group_id) WHERE role='OWNER' AND left_at IS NULL` (đúng một chủ nhóm đang hoạt động, QT-20) · index `(group_id)`, `(user_id)`.
@@ -142,6 +142,7 @@ Khóa chính ghép `(group_label_id, group_id)`, không có cột `id` riêng. `
 | paid_by_member_id | → `group_members` (`RESTRICT`) — **người đã trả tiền**, dùng trong công thức số dư Mục 6.1 |
 | created_by | → `users` (`RESTRICT`) — người nhập liệu, khác `paid_by_member_id` khi tạo khoản chi hộ người khác (Mục 7.4) |
 | amount | `DECIMAL(20,0) CHECK (>= 0)` |
+| currency_code | `varchar(3) NOT NULL DEFAULT 'VND'` — mã tiền tệ ISO 4217 |
 | split_type | `CHECK IN ('EQUAL','EXACT','PERCENTAGE','SHARE')` — bốn kiểu chia ở Mục 6.4 |
 | status | `CHECK IN ('ACTIVE','LOCKED','DELETED')` — vòng đời Mục 7.4 |
 | version | `integer NOT NULL DEFAULT 1` — khóa lạc quan (QT-19) |
@@ -158,6 +159,7 @@ Index `(group_id, spent_at DESC, id DESC)` — phân trang theo con trỏ (Mục
 | group_id | → `groups` (`RESTRICT`) |
 | payer_member_id, payee_member_id, created_by_member_id | → `group_members` (`RESTRICT`) — không trỏ thẳng `users` |
 | amount | `CHECK (>= 0)` |
+| currency_code | `varchar(3) NOT NULL DEFAULT 'VND'` — mã tiền tệ ISO 4217 |
 | payment_method | `CHECK IN ('MANUAL','GATEWAY')` |
 | status | `CHECK IN ('PENDING','AWAITING_CONFIRMATION','COMPLETED','REJECTED','CANCELLED')` — `PENDING` dùng chung cho cả thanh toán qua cổng lẫn yêu cầu thanh toán do chủ nợ tạo (Mục 7.5); `AWAITING_CONFIRMATION` là bước giữa của đường thủ công |
 | confirmed_at | |
@@ -177,7 +179,7 @@ Index `(group_id, spent_at DESC, id DESC)` — phân trang theo con trỏ (Mục
 `group_id`, `actor_user_id`, `target_id` — **không FK nào trong cả bảng**, xem Mục 3 · `action` · `target_type` · `before_data`/`after_data jsonb` · index `(group_id, created_at DESC)`, `(target_type, target_id)`.
 
 ### 4.17 `recurring_rules`
-`group_id` → `groups`, `payer_member_id` → `group_members`, `created_by` → `users` (đều `RESTRICT`) · `frequency CHECK IN ('DAILY','WEEKLY','MONTHLY','YEARLY')` · `amount` — **`NULL` được** khi `requires_confirmation = true` (dịch vụ biến động, Mục 7.6), `CHECK (amount IS NULL OR amount >= 0)` · `default_split_type CHECK IN ('EQUAL','EXACT','PERCENTAGE','SHARE')` · `requires_confirmation`, `is_active boolean` · `next_run_at`, `last_run_at` · index `(group_id)`, index một phần `(next_run_at) WHERE is_active = true`.
+`group_id` → `groups`, `payer_member_id` → `group_members`, `created_by` → `users` (đều `RESTRICT`) · `frequency CHECK IN ('DAILY','WEEKLY','MONTHLY','YEARLY')` · `amount` — **`NULL` được** khi `requires_confirmation = true` (dịch vụ biến động, Mục 7.6), `CHECK (amount IS NULL OR amount >= 0)` · `currency_code varchar(3) NOT NULL DEFAULT 'VND'` · `default_split_type CHECK IN ('EQUAL','EXACT','PERCENTAGE','SHARE')` · `requires_confirmation`, `is_active boolean` · `next_run_at`, `last_run_at` · index `(group_id)`, index một phần `(next_run_at) WHERE is_active = true`.
 
 ---
 

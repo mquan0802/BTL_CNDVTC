@@ -296,9 +296,11 @@ Không có cơ chế này, bản cũ sẽ đè lên bản mới mà không ai bi
 
 Hai đường ghi nhận, luôn tồn tại song song:
 
-**Đường tự động (qua Mock Payment Gateway):** người nợ bấm thanh toán, hệ thống hiển thị mã QR theo chuẩn VietQR chứa mã tham chiếu duy nhất; người nợ chuyển tiền; cổng thanh toán gửi webhook về; hệ thống đối soát và tự động cập nhật.
+**Đường tự động — Thanh toán trong hệ thống (qua Mock Payment Gateway VietQR):** người nợ chọn khoản nợ và bấm **"Thanh toán trong hệ thống"**. Hệ thống khởi tạo `PAYMENT_INTENT` và hiển thị mã QR theo chuẩn VietQR chứa mã tham chiếu duy nhất. Người nợ có thể quét mã qua app ngân hàng hoặc bấm nút **"⚡ Giả lập thanh toán ngay"** được tích hợp sẵn ngay trên màn hình mobile để trigger webhook test về máy chủ. Máy chủ tiếp nhận webhook, kiểm tra chữ ký HMAC-SHA256 & khóa chống trùng (`idempotency_key`), sau đó tự động chuyển trạng thái `SETTLEMENT` sang `COMPLETED` và khóa tất cả các khoản chi `ACTIVE` của nhóm tại thời điểm đó (theo QĐ-3).
 
-**Đường thủ công:** người trả bấm "Tôi đã chuyển", người nhận bấm "Xác nhận đã nhận". Chỉ khi cả hai bước hoàn tất thì thanh toán mới được ghi nhận. Đây là **đường lui bắt buộc** — kịch bản demo không được phụ thuộc hoàn toàn vào webhook.
+**Đường thủ công — Đã thanh toán ngoài hệ thống (Xác nhận 2 bước):** dành cho trường hợp người nợ đã chuyển khoản riêng hoặc trả tiền mặt bên ngoài. 
+1. Người nợ bấm **"Tôi đã thanh toán ngoài hệ thống"**. Bản ghi `SETTLEMENT` được ghi nhận với phương thức `MANUAL` và chuyển sang trạng thái `AWAITING_CONFIRMATION`. Hệ thống lập tức gửi thông báo đẩy/email cho người nhận (chủ nợ).
+2. Người nhận mở ứng dụng và nhìn thấy thẻ thông báo yêu cầu xác nhận. Người nhận bấm **"Xác nhận đã nhận"** -> bản ghi chuyển sang `COMPLETED` và tự động khóa các khoản chi `ACTIVE` trong nhóm; nếu bấm **"Từ chối"** -> bản ghi chuyển sang `REJECTED` và số dư không thay đổi. Đây là **đường lui bắt buộc** vừa giúp linh hoạt vừa đảm bảo tính an toàn, chống việc báo sai/báo láo ngoài hệ thống.
 
 **Yêu cầu thanh toán.** Ngoài các gợi ý do Mục 6.5 sinh ra, một thành viên **đang được nhóm nợ** có thể tự tạo một yêu cầu trỏ tới một thành viên **đang nợ nhóm**. Về mặt dữ liệu, yêu cầu chính là một `SETTLEMENT` ở trạng thái `PENDING` do chủ nợ tạo — không thực thể mới, không trạng thái mới, vì Mục 9 đã dùng sẵn `SETTLEMENT (PENDING)` cho luồng cổng thanh toán.
 
@@ -545,7 +547,7 @@ sequenceDiagram
 
 Toàn bộ việc ghi dữ liệu nằm trong **một transaction**. Việc gửi thông báo nằm **ngoài** transaction và bất đồng bộ — thông báo lỗi không được phép làm hỏng việc ghi khoản chi.
 
-### 9.2 Thanh toán qua webhook
+### 9.2 Thanh toán trong hệ thống (VietQR & Webhook)
 
 ```mermaid
 sequenceDiagram
@@ -555,16 +557,23 @@ sequenceDiagram
     participant GW as Mock Gateway
     participant DB as PostgreSQL
 
-    A->>APP: Bấm thanh toán 100.000 cho B
-    APP->>API: POST /settlements/intent
+    A->>APP: Chọn "Thanh toán trong hệ thống" (100.000đ cho B)
+    APP->>API: POST /groups/:groupId/settlements/gateway-intent
     API->>DB: Tạo SETTLEMENT (PENDING) và PAYMENT_INTENT<br/>kèm mã tham chiếu duy nhất
-    API->>GW: Tạo giao dịch với mã tham chiếu
-    GW-->>API: Trả chuỗi VietQR
-    API-->>APP: Trả mã QR và mã tham chiếu
-    APP->>A: Hiển thị QR (tài khoản do B cấu hình)
+    API->>GW: Sinh giao dịch VietQR với mã tham chiếu
+    GW-->>API: Trả payload & chuỗi mã VietQR
+    API-->>APP: Trả thông tin PaymentIntent & mã VietQR
+    APP->>A: Hiển thị mã QR VietQR + Nút "⚡ Giả lập thanh toán ngay"
 
-    A->>GW: Chuyển tiền (ngoài hệ thống)
-    GW->>API: POST /webhooks/payment<br/>ref, số tiền thực, chữ ký, idempotency_key, timestamp
+    alt Cách 1: Quét mã chuyển khoản thực tế qua Ngân hàng
+        A->>GW: Chuyển tiền ngân hàng
+        GW->>API: POST /webhooks/payment<br/>ref, số tiền thực, chữ ký HMAC, idempotency_key, timestamp
+    else Cách 2: Bấm nút "⚡ Giả lập thanh toán ngay" trên App
+        A->>APP: Bấm nút "⚡ Giả lập thanh toán ngay"
+        APP->>API: POST /payments/mock-trigger (gửi payload test)
+        API->>GW: Trigger phát sinh Webhook đối soát
+        GW->>API: POST /webhooks/payment (ký HMAC)
+    end
 
     API->>API: 1. Kiểm tra chữ ký HMAC-SHA256
     API->>API: 2. Kiểm tra timestamp (chống phát lại)
@@ -579,13 +588,49 @@ sequenceDiagram
         API->>DB: Khóa các EXPENSE liên quan (ACTIVE sang LOCKED)
         API->>DB: Ghi LEDGER_ENTRY
         API-->>GW: 200 OK
-        API->>APP: Thông báo cho cả hai bên
+        API->>APP: Báo kết quả "Thanh toán thành công 🎉"
     end
-
-    Note over A,DB: Nếu webhook không về sau 10 phút,<br/>người nhận có thể xác nhận thủ công
 ```
 
 Ba lớp phòng vệ của webhook — chữ ký, dấu thời gian, khóa chống trùng — là **hạng mục có giá trị kỹ thuật cao nhất** của đồ án. Cần chuẩn bị sẵn kịch bản demo cho cả ba trường hợp: chữ ký sai bị từ chối, webhook lặp lại không ghi trùng, và webhook cũ bị coi là phát lại.
+
+### 9.3 Thanh toán ngoài hệ thống (Xác nhận 2 bước)
+
+```mermaid
+sequenceDiagram
+    participant A as Người nợ (A)
+    participant B as Người nhận / Chủ nợ (B)
+    participant APP_A as Flutter App (A)
+    participant APP_B as Flutter App (B)
+    participant API as NestJS API
+    participant DB as PostgreSQL
+
+    A->>APP_A: Bấm "Tôi đã thanh toán ngoài hệ thống"
+    APP_A->>API: POST /groups/:groupId/settlements/manual
+    API->>DB: Ghi SETTLEMENT (MANUAL, status = AWAITING_CONFIRMATION)
+    API->>DB: Ghi LEDGER_ENTRY (Tạo yêu cầu xác nhận)
+    API-->>APP_A: 201 Created (Trạng thái: Chờ người nhận xác nhận)
+    API->>APP_B: Thông báo đẩy/Email: "A báo đã trả 100.000đ cho bạn"
+
+    B->>APP_B: Mở app, xem danh sách "Yêu cầu xác nhận"
+    
+    alt B bấm "Xác nhận đã nhận"
+        B->>APP_B: Bấm "Xác nhận đã nhận"
+        APP_B->>API: PATCH /groups/:groupId/settlements/:id/confirm (action = CONFIRM)
+        API->>DB: Cập nhật SETTLEMENT sang COMPLETED (confirmed_at = now())
+        API->>DB: Khóa các EXPENSE liên quan (ACTIVE sang LOCKED)
+        API->>DB: Ghi LEDGER_ENTRY
+        API-->>APP_B: 200 OK (Thanh toán hoàn tất)
+        API->>APP_A: Thông báo: "B đã xác nhận khoản thanh toán"
+    else B bấm "Từ chối"
+        B->>APP_B: Bấm "Từ chối"
+        APP_B->>API: PATCH /groups/:groupId/settlements/:id/confirm (action = REJECT)
+        API->>DB: Cập nhật SETTLEMENT sang REJECTED
+        API->>DB: Ghi LEDGER_ENTRY
+        API-->>APP_B: 200 OK (Đã từ chối)
+        API->>APP_A: Thông báo: "B từ chối xác nhận khoản thanh toán"
+    end
+```
 
 ---
 
