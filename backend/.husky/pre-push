@@ -1,2 +1,22 @@
-cd backend
-npm run test
+# Lấy danh sách file thay đổi
+CHANGED=$(git diff --name-only HEAD@{1} HEAD 2>/dev/null || git diff --name-only --cached HEAD)
+
+# ── Backend ──
+if echo "$CHANGED" | grep -q "^backend/"; then
+  echo "📦 Backend files changed → running backend tests..."
+  cd backend
+  npm run test
+  cd ..
+else
+  echo "⏭️  No backend changes → skipping backend tests"
+fi
+
+# ── Mobile ──
+if echo "$CHANGED" | grep -q "^mobile/"; then
+  echo "📱 Mobile files changed → running flutter tests..."
+  cd mobile
+  flutter test
+  cd ..
+else
+  echo "⏭️  No mobile changes → skipping mobile tests"
+fi

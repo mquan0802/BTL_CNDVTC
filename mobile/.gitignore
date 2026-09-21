@@ -46,5 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
-# Node.js dependencies
-node_modules/
+# Bỏ qua node_modules trong thư mục mobile
+mobile/node_modules/
+
+# Hoặc bỏ qua tất cả node_modules trong dự án
+**/node_modules/

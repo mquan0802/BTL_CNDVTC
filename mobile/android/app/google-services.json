@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "805779049689",
+    "project_id": "planning-with-ai-5540e",
+    "storage_bucket": "planning-with-ai-5540e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:805779049689:android:f39688b1583710f333c2c8",
+        "android_client_info": {
+          "package_name": "vn.edu.hvnh.group_expense"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD3xOLB9anDgbAhjLoeyFzTqctKPDSGR7U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -8,6 +8,10 @@ import { GroupMemberEntity } from './entities/group-member.entity';
 import { GroupEntity } from './entities/group.entity';
 import { GroupsService } from './groups.service';
 
+jest.mock('typeorm-transactional', () => ({
+  Transactional: () => jest.fn()
+}));
+
 function makeGroup(overrides: Partial<GroupEntity> = {}): GroupEntity {
   return Object.assign(new GroupEntity(), {
     id: 'group-1',

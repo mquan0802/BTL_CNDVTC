@@ -1,6 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
+import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { UsersService } from '../users/users.service';
 import { GroupErrorCode } from './constants/group-error-code.constant';
@@ -20,6 +21,7 @@ export class GroupsService {
     @Inject(BALANCE_CHECKER) private readonly balanceChecker: BalanceChecker
   ) {}
 
+  @Transactional()
   async createGroup(ownerId: string, dto: CreateGroupDto): Promise<GroupDetail> {
     const group = await this.groupRepo.save(
       this.groupRepo.create({ name: dto.name, avatarUrl: dto.avatarUrl ?? null, createdBy: ownerId })
