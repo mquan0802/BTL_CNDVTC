@@ -12,7 +12,12 @@
           "package_name": "vn.edu.hvnh.group_expense"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "805779049689-cvvumtmaifarak2tnt15v4vnc4vuhv83.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyD3xOLB9anDgbAhjLoeyFzTqctKPDSGR7U"
@@ -20,7 +25,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "805779049689-cvvumtmaifarak2tnt15v4vnc4vuhv83.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
