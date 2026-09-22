@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/presentation/login_screen.dart';
 import 'placeholder_page.dart';
 
 /// Định tuyến toàn ứng dụng.
@@ -12,13 +13,18 @@ import 'placeholder_page.dart';
 /// chuỗi thô rải rác trong mã nguồn.
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
-    initialLocation: AppRoute.home,
+    initialLocation: AppRoute.login,
     debugLogDiagnostics: true,
     routes: <RouteBase>[
       GoRoute(
         path: AppRoute.home,
         name: 'home',
         builder: (context, state) => const PlaceholderPage(),
+      ),
+      GoRoute(
+        path: AppRoute.login,
+        name: 'login',
+        builder: (context, state) => const LoginScreen(),
       ),
 
       // >>> Các route của từng tính năng được thêm vào đây <<<
@@ -37,4 +43,6 @@ class AppRoute {
   const AppRoute._();
 
   static const String home = '/';
+  static const String login = '/login';
 }
+

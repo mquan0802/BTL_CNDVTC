@@ -10,6 +10,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MaterialApp), findsOneWidget);
-    expect(find.text('Bộ khung dự án'), findsOneWidget);
+    expect(find.text('Số điện thoại hoặc Email'), findsOneWidget);
   });
 }

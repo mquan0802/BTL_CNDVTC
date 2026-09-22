@@ -1,0 +1,194 @@
+import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+import '../auth/token_storage.dart';
+import '../logging/app_logger.dart';
+import '../network/dio_client.dart';
+
+/// Trạng thái xác thực hiện tại của ứng dụng.
+enum AuthStatus { unknown, authenticated, unauthenticated }
+
+/// Kết quả đăng nhập trả về từ backend.
+class AuthResult {
+  const AuthResult({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.user,
+  });
+
+  factory AuthResult.fromJson(Map<String, dynamic> json) {
+    return AuthResult(
+      accessToken: json['accessToken'] as String,
+      refreshToken: json['refreshToken'] as String,
+      user: json['user'] as Map<String, dynamic>,
+    );
+  }
+
+  final String accessToken;
+  final String refreshToken;
+  final Map<String, dynamic> user;
+}
+
+/// Quản lý toàn bộ luồng xác thực: Google Sign-In, demo login, refresh, sign-out.
+///
+/// Luồng Google Sign-In:
+///   1. `google_sign_in` mở dialog chọn tài khoản Google
+///   2. Lấy Google ID Token từ `GoogleSignInAuthentication`
+///   3. (Tuỳ chọn) Đăng nhập Firebase Auth để dùng các dịch vụ Firebase khác
+///   4. Gửi Google ID Token lên `POST /auth/google` → backend verify bằng
+///      `google-auth-library` → cấp JWT riêng (access + refresh token)
+///   5. Lưu JWT vào `TokenStorage`, `AuthInterceptor` tự gắn vào mọi request sau
+class AuthService {
+  AuthService({
+    required Dio dio,
+    required TokenStorage tokenStorage,
+    GoogleSignIn? googleSignIn,
+    FirebaseAuth? firebaseAuth,
+  })  : _dio = dio,
+        _tokenStorage = tokenStorage,
+        _googleSignIn = googleSignIn ?? GoogleSignIn(),
+        _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance;
+
+  final Dio _dio;
+  final TokenStorage _tokenStorage;
+  final GoogleSignIn _googleSignIn;
+  final FirebaseAuth _firebaseAuth;
+
+  // ─── Google Sign-In ──────────────────────────────────────────────────────
+
+  /// Đăng nhập bằng Google. Trả về [AuthResult] từ backend hoặc `null` nếu
+  /// người dùng huỷ dialog chọn tài khoản.
+  Future<AuthResult?> signInWithGoogle() async {
+    // Bước 1: Mở dialog Google Sign-In
+    final googleUser = await _googleSignIn.signIn();
+    if (googleUser == null) return null; // Người dùng huỷ
+
+    // Bước 2: Lấy Google ID Token
+    final googleAuth = await googleUser.authentication;
+    final idToken = googleAuth.idToken;
+    if (idToken == null) {
+      throw Exception('Không lấy được Google ID Token');
+    }
+
+    // Bước 3 (tuỳ chọn): Đăng nhập Firebase Auth — cần cho FCM, analytics...
+    final credential = GoogleAuthProvider.credential(
+      idToken: idToken,
+      accessToken: googleAuth.accessToken,
+    );
+    await _firebaseAuth.signInWithCredential(credential);
+
+    // Bước 4: Gửi Google ID Token lên backend
+    return _authenticateWithBackend(idToken);
+  }
+
+  // ─── Demo Sign-In ────────────────────────────────────────────────────────
+
+  /// Đăng nhập demo bằng email/mật khẩu (chỉ cho tài khoản seed).
+  Future<AuthResult> signInWithDemo({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/auth/demo',
+      data: {'email': email, 'password': password},
+    );
+
+    final result = AuthResult.fromJson(_extractData(response));
+    await _saveTokens(result);
+    return result;
+  }
+
+  // ─── Sign-Out ────────────────────────────────────────────────────────────
+
+  /// Đăng xuất: gọi backend thu hồi refresh token (QT-14), rồi mới xoá local.
+  ///
+  /// Thứ tự quan trọng: gọi API trước, xoá token sau. Gọi ngược thì server
+  /// không thu hồi được vì không còn token để gửi kèm.
+  Future<void> signOut() async {
+    try {
+      final refreshToken = await _tokenStorage.readRefreshToken();
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await _dio.post('/auth/sign-out', data: {'refreshToken': refreshToken});
+      }
+    } catch (e) {
+      // Lỗi mạng khi sign-out không nên chặn việc xoá token local.
+      // Token hết hạn tự nhiên sau 7 ngày.
+      AppLogger.error('Lỗi khi gọi sign-out API', context: 'AuthService', error: e);
+    } finally {
+      await _googleSignIn.signOut();
+      await _firebaseAuth.signOut();
+      await _tokenStorage.clear();
+    }
+  }
+
+  /// Đăng xuất mọi thiết bị.
+  Future<void> signOutAll() async {
+    try {
+      await _dio.post('/auth/sign-out-all');
+    } catch (e) {
+      AppLogger.error('Lỗi khi gọi sign-out-all API', context: 'AuthService', error: e);
+    } finally {
+      await _googleSignIn.signOut();
+      await _firebaseAuth.signOut();
+      await _tokenStorage.clear();
+    }
+  }
+
+  // ─── Session Check ───────────────────────────────────────────────────────
+
+  /// Kiểm tra có phiên đăng nhập hợp lệ hay không.
+  /// Dùng khi khởi động app để quyết định vào màn hình chính hay đăng nhập.
+  Future<AuthStatus> checkSession() async {
+    final accessToken = await _tokenStorage.readAccessToken();
+    if (accessToken == null || accessToken.isEmpty) {
+      return AuthStatus.unauthenticated;
+    }
+    // Token có thể hết hạn nhưng AuthInterceptor sẽ tự refresh.
+    // Nếu cả refresh token cũng hết thì interceptor xoá token và trả 401.
+    return AuthStatus.authenticated;
+  }
+
+  // ─── Helpers ─────────────────────────────────────────────────────────────
+
+  Future<AuthResult> _authenticateWithBackend(String idToken) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/auth/google',
+      data: {'idToken': idToken},
+    );
+
+    final result = AuthResult.fromJson(_extractData(response));
+    await _saveTokens(result);
+    return result;
+  }
+
+  Future<void> _saveTokens(AuthResult result) async {
+    await _tokenStorage.save(
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    );
+  }
+
+  /// Trích data từ response — hỗ trợ cả format `{ data: {...} }` và flat.
+  Map<String, dynamic> _extractData(Response<Map<String, dynamic>> response) {
+    final payload = response.data ?? const <String, dynamic>{};
+    if (payload['data'] is Map<String, dynamic>) {
+      return payload['data'] as Map<String, dynamic>;
+    }
+    return payload;
+  }
+}
+
+// ─── Riverpod Providers ──────────────────────────────────────────────────────
+
+final authServiceProvider = Provider<AuthService>((ref) {
+  return AuthService(
+    dio: ref.watch(dioProvider),
+    tokenStorage: SecureTokenStorage(),
+  );
+});
+
+final authStatusProvider = FutureProvider<AuthStatus>((ref) {
+  return ref.watch(authServiceProvider).checkSession();
+});

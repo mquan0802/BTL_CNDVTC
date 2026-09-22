@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Cấu hình ứng dụng, đọc từ biến truyền vào lúc build.
 ///
 /// Không đặt giá trị cấu hình rải rác trong mã nguồn. Mọi thứ phụ thuộc môi
@@ -10,14 +12,17 @@ class AppConfig {
 
   /// Địa chỉ gốc của backend.
   ///
-  /// Mặc định là `10.0.2.2` vì đó là cách máy ảo Android trỏ về `localhost`
-  /// của máy tính đang chạy backend. Khi chạy trên web hoặc iOS simulator,
-  /// hãy truyền `http://localhost:3000/api/v1`. Khi chạy trên máy thật, truyền
-  /// địa chỉ IP của máy tính trong mạng LAN.
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:4010',
-  );
+  /// Mặc định là `10.0.2.2:3000/api/v1` khi chạy trên máy ảo Android (vì 10.0.2.2 trỏ về localhost máy host).
+  /// Khi chạy trên Web / Desktop / iOS Simulator, tự động trỏ về `localhost:3000/api/v1`.
+  static String get apiBaseUrl {
+    const fromEnv = String.fromEnvironment('API_BASE_URL');
+    if (fromEnv.isNotEmpty) return fromEnv;
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:3000/api/v1';
+    }
+    return 'http://localhost:3000/api/v1';
+  }
 
   /// Thời gian chờ kết nối và chờ phản hồi, tính bằng mili giây.
   static const Duration connectTimeout = Duration(seconds: 10);

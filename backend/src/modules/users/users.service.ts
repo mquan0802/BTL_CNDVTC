@@ -43,11 +43,7 @@ export class UsersService {
     user.bankAccountName = dto.accountName;
 
     await this.userRepo.save(user);
-    return {
-      bankCode: dto.bankCode,
-      accountNumber: dto.accountNumber,
-      accountName: dto.accountName
-    };
+    return this.toPayoutAccount(user);
   }
 
   async getPayoutAccount(userId: string): Promise<PayoutAccount | null> {
