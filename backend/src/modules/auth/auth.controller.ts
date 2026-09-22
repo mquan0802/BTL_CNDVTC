@@ -1,16 +1,19 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { DemoSignInDto } from './dto/demo-sign-in.dto';
 import { GoogleSignInDto } from './dto/google-sign-in.dto';
+import { SignOutDto } from './dto/sign-out.dto';
 import { UserEntity } from './entities/user.entity';
 import { JwtAuthGuard, JwtRefreshGuard } from './guards/jwt-auth.guard';
 import { RefreshJwtPayload } from './strategies/jwt-refresh.strategy';
+import { ResponseMessage } from 'src/common/decorators/response-message.decorator';
 
 @ApiTags('auth')
+@ApiBearerAuth()
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -25,6 +28,7 @@ export class AuthController {
   @Post('demo')
   @HttpCode(HttpStatus.OK)
   @SwaggerDoc({ summary: 'Đăng nhập demo bằng email/mật khẩu (chỉ cho tài khoản seed)' })
+  @ResponseMessage('Đăng nhập thành công')
   demoSignIn(@Body() dto: DemoSignInDto) {
     return this.authService.demoSignIn(dto.email, dto.password);
   }
@@ -38,16 +42,17 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtRefreshGuard)
   @SwaggerDoc({ summary: 'Xoay vòng refresh token — cấp access + refresh token mới' })
-  refresh(@Req() req: Request & { user: RefreshJwtPayload }, @Body('refreshToken') rawToken: string) {
+  refresh(@Req() req: Request & { user: RefreshJwtPayload }, @Body() dto: SignOutDto) {
     // req.user đã được strategy validate — truyền luôn xuống service, không decode lại
-    return this.authService.refresh(rawToken, req.user);
+    return this.authService.refresh(dto.refreshToken, req.user);
   }
 
   @Post('sign-out')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   @SwaggerDoc({ summary: 'Đăng xuất — thu hồi refresh token hiện tại (QT-14)' })
-  signOut(@Body('refreshToken') refreshToken: string) {
-    return this.authService.signOut(refreshToken);
+  @ResponseMessage('Đăng xuất thành công')
+  signOut(@Body() dto: SignOutDto) {
+    return this.authService.signOut(dto.refreshToken);
   }
 
   @Post('sign-out-all')

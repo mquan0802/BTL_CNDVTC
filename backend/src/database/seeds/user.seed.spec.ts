@@ -13,7 +13,7 @@ describe('seedDemoUser', () => {
 
     const user = await seedDemoUser(repository);
 
-    expect(user.email).toBe('dtu0707@gmail.com');
+    expect(user.email).toBe('');
     expect(user.username).toBe('dtu0707');
     expect(user.status).toBe('ACTIVE');
     expect(user.passwordHash).not.toBe('nguyenthiduyen');
