@@ -1,8 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -28,6 +30,16 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  String _getErrorMessage(Object error) {
+    if (error is ApiException) return error.message;
+    if (error is DioException && error.error is ApiException) {
+      return (error.error as ApiException).message;
+    }
+    final str = error.toString();
+    if (str.startsWith('Exception: ')) return str.replaceFirst('Exception: ', '');
+    return str;
+  }
+
   Future<void> _handleGoogleSignIn(WidgetRef ref) async {
     if (_isLoading) return;
     setState(() => _isLoading = true);
@@ -48,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Lỗi đăng nhập Google: $e'),
+          content: Text(_getErrorMessage(e)),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -75,7 +87,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Đăng nhập thất bại: $e'),
+          content: Text(_getErrorMessage(e)),
           backgroundColor: Colors.red.shade700,
         ),
       );

@@ -33,9 +33,16 @@ class AuthInterceptor extends Interceptor {
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
+    final path = err.requestOptions.path;
+    final isAuthEndpoint = path.contains('/auth/demo') ||
+        path.contains('/auth/google') ||
+        path.contains('/auth/login') ||
+        path.contains('/auth/refresh') ||
+        path.contains('/auth/sign-out');
+
     if (err.response?.statusCode != 401 ||
         err.requestOptions.extra['authRetry'] == true ||
-        err.requestOptions.path.endsWith('/auth/refresh')) {
+        isAuthEndpoint) {
       handler.next(err);
       return;
     }

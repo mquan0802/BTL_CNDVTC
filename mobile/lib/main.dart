@@ -6,6 +6,8 @@ import 'core/logging/app_logger.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 
+import 'features/profile/presentation/user_profile_notifier.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
@@ -30,13 +32,15 @@ class GroupExpenseApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    final profileAsync = ref.watch(userProfileNotifierProvider);
+    final isDarkMode = profileAsync.value?.darkMode ?? false;
 
     return MaterialApp.router(
       title: 'Quản lý chi tiêu nhóm',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       routerConfig: router,
     );
   }
