@@ -64,8 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final authService = ref.read(authServiceProvider);
-      final result = await authService.signInWithDemo(
+      await ref.read(authServiceProvider).signInWithDemo(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );

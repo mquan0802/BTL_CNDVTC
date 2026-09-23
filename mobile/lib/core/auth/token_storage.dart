@@ -15,7 +15,6 @@ class SecureTokenStorage implements TokenStorage {
       : _storage = storage ??
             const FlutterSecureStorage(
               aOptions: AndroidOptions(
-                encryptedSharedPreferences: true,
                 resetOnError: true,
               ),
             );
