@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/router/app_router.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -36,12 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
       if (result != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Đăng nhập Google thành công! (User: ${result.user['email'] ?? 'Google User'})'),
-            backgroundColor: const Color(0xFF006839),
-          ),
-        );
+        if (mounted) context.go(AppRoute.home);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Đã hủy chọn tài khoản Google')),
@@ -67,19 +64,13 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final authService = ref.read(authServiceProvider);
-      final result = await authService.signInWithDemo(
+      await ref.read(authServiceProvider).signInWithDemo(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Đăng nhập thành công! (User: ${result.user['email'] ?? 'Demo User'})'),
-          backgroundColor: const Color(0xFF006839),
-        ),
-      );
+      context.go(AppRoute.home);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
