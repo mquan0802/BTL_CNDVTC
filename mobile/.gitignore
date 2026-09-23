@@ -44,6 +44,7 @@ migrate_working_dir/
 # Environment variables & Secrets
 *.env
 .env*
+!.env.example
 
 # Symbolication & Obfuscation
 app.*.symbols
