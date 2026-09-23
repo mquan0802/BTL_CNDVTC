@@ -49,12 +49,14 @@ class AuthService {
   })  : _dio = dio,
         _tokenStorage = tokenStorage,
         _googleSignIn = googleSignIn ?? GoogleSignIn(),
-        _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance;
+        _customFirebaseAuth = firebaseAuth;
 
   final Dio _dio;
   final TokenStorage _tokenStorage;
   final GoogleSignIn _googleSignIn;
-  final FirebaseAuth _firebaseAuth;
+  final FirebaseAuth? _customFirebaseAuth;
+
+  FirebaseAuth get _firebaseAuth => _customFirebaseAuth ?? FirebaseAuth.instance;
 
   // ─── Google Sign-In ──────────────────────────────────────────────────────
 
@@ -182,10 +184,14 @@ class AuthService {
 
 // ─── Riverpod Providers ──────────────────────────────────────────────────────
 
+final tokenStorageProvider = Provider<TokenStorage>((ref) {
+  return SecureTokenStorage();
+});
+
 final authServiceProvider = Provider<AuthService>((ref) {
   return AuthService(
     dio: ref.watch(dioProvider),
-    tokenStorage: SecureTokenStorage(),
+    tokenStorage: ref.watch(tokenStorageProvider),
   );
 });
 
