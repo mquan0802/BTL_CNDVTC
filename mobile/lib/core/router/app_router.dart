@@ -5,7 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../auth/auth_service.dart';
-import 'placeholder_page.dart';
+import '../widgets/main_shell.dart';
+import '../widgets/tab_placeholder.dart';
 
 /// Định tuyến toàn ứng dụng.
 ///
@@ -27,23 +28,78 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (authStatus == AuthStatus.authenticated && isOnLogin) {
         return AppRoute.home;
       }
-      return null; // Không redirect
+      return null;
     },
     routes: <RouteBase>[
-      GoRoute(
-        path: AppRoute.home,
-        name: 'home',
-        builder: (context, state) => const HomeScreen(),
+      // ── Bottom Navigation Shell ──
+      ShellRoute(
+        builder: (context, state, child) {
+          // Xác định tab hiện tại dựa vào path
+          final location = state.matchedLocation;
+          int currentIndex = 0;
+          if (location == AppRoute.groups) {
+            currentIndex = 1;
+          } else if (location == AppRoute.activity) {
+            currentIndex = 2;
+          } else if (location == AppRoute.profile) {
+            currentIndex = 3;
+          }
+
+          return MainShell(
+            currentIndex: currentIndex,
+            onTabChanged: (index) {
+              switch (index) {
+                case 0:
+                  GoRouter.of(context).go(AppRoute.home);
+                case 1:
+                  GoRouter.of(context).go(AppRoute.groups);
+                case 2:
+                  GoRouter.of(context).go(AppRoute.activity);
+                case 3:
+                  GoRouter.of(context).go(AppRoute.profile);
+              }
+            },
+            child: child,
+          );
+        },
+        routes: [
+          GoRoute(
+            path: AppRoute.home,
+            name: 'home',
+            builder: (context, state) => const HomeScreen(),
+          ),
+          GoRoute(
+            path: AppRoute.groups,
+            name: 'groups',
+            builder: (context, state) => const TabPlaceholder(
+              title: 'Nhóm',
+              icon: Icons.group_rounded,
+            ),
+          ),
+          GoRoute(
+            path: AppRoute.activity,
+            name: 'activity',
+            builder: (context, state) => const TabPlaceholder(
+              title: 'Hoạt động',
+              icon: Icons.receipt_long_rounded,
+            ),
+          ),
+          GoRoute(
+            path: AppRoute.profile,
+            name: 'profile',
+            builder: (context, state) => const TabPlaceholder(
+              title: 'Hồ sơ',
+              icon: Icons.person_rounded,
+            ),
+          ),
+        ],
       ),
+
+      // ── Login (ngoài shell, không có bottom nav) ──
       GoRoute(
         path: AppRoute.login,
         name: 'login',
         builder: (context, state) => const LoginScreen(),
-      ),
-      GoRoute(
-        path: AppRoute.placeholder,
-        name: 'placeholder',
-        builder: (context, state) => const PlaceholderPage(),
       ),
 
       // >>> Các route của từng tính năng được thêm vào đây <<<
@@ -62,6 +118,8 @@ class AppRoute {
   const AppRoute._();
 
   static const String home = '/';
+  static const String groups = '/groups';
+  static const String activity = '/activity';
+  static const String profile = '/profile';
   static const String login = '/login';
-  static const String placeholder = '/placeholder';
 }

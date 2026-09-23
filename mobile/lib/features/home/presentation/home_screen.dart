@@ -3,14 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
-import '../../../core/auth/token_storage.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/router/app_router.dart';
 
-/// Màn hình Home tạm — dùng để test luồng auth + session persistence.
+/// Màn hình Home chính — hiển thị tổng quan chi tiêu nhóm.
 ///
-/// Hiển thị thông tin phiên đăng nhập (token đã lưu trong Secure Storage)
-/// và nút Sign Out để kiểm tra xoá token + redirect về Login.
+/// Dữ liệu fix cứng tạm thời, sẽ thay bằng API khi có.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -18,202 +15,258 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  bool _isSigningOut = false;
-  String? _accessTokenPreview;
-  String? _refreshTokenPreview;
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
 
   @override
   void initState() {
     super.initState();
-    _loadTokenPreviews();
+    _tabController = TabController(length: 2, vsync: this);
   }
 
-  Future<void> _loadTokenPreviews() async {
-    final storage = SecureTokenStorage();
-    final access = await storage.readAccessToken();
-    final refresh = await storage.readRefreshToken();
-
-    if (!mounted) return;
-    setState(() {
-      _accessTokenPreview = access != null && access.length > 20
-          ? '${access.substring(0, 20)}...${access.substring(access.length - 10)}'
-          : access;
-      _refreshTokenPreview = refresh != null && refresh.length > 20
-          ? '${refresh.substring(0, 20)}...${refresh.substring(refresh.length - 10)}'
-          : refresh;
-    });
-  }
-
-  Future<void> _handleSignOut() async {
-    if (_isSigningOut) return;
-    setState(() => _isSigningOut = true);
-
-    try {
-      final authService = ref.read(authServiceProvider);
-      await authService.signOut();
-
-      if (!mounted) return;
-      context.go(AppRoute.login);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Lỗi đăng xuất: $e'),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isSigningOut = false);
-    }
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    const primaryGreen = Color(0xFF006839);
-
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F4F6),
-      appBar: AppBar(
-        title: const Text('Trang chủ'),
-        backgroundColor: primaryGreen,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          IconButton(
-            onPressed: _loadTokenPreviews,
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Tải lại token',
+      backgroundColor: const Color(0xFFF5F6FA),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildHeader(),
+              _buildTabBar(),
+              const SizedBox(height: 16),
+              _buildBalanceCard(),
+              const SizedBox(height: 24),
+              _buildQuickActions(),
+              const SizedBox(height: 24),
+              _buildRecentGroups(),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── Header ──────────────────────────────────────────────────────────────
+
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      child: Row(
+        children: [
+          // Avatar
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                colors: [Color(0xFFE8F5E9), Color(0xFFC8E6C9)],
+              ),
+              border: Border.all(color: const Color(0xFF4CAF50), width: 2),
+            ),
+            child: const Center(
+              child: Text('🐻', style: TextStyle(fontSize: 22)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          // Name
+          const Expanded(
+            child: Text(
+              'Nguyễn T.Hoài',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1A1A2E),
+              ),
+            ),
+          ),
+          // Notification bell
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.notifications_none_rounded,
+              color: Color(0xFF374151),
+              size: 22,
+            ),
           ),
         ],
       ),
-      body: SingleChildScrollView(
+    );
+  }
+
+  // ─── Tab Bar ─────────────────────────────────────────────────────────────
+
+  Widget _buildTabBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: Container(
+        height: 42,
+        decoration: BoxDecoration(
+          color: const Color(0xFFEEEFF3),
+          borderRadius: BorderRadius.circular(25),
+        ),
+        child: TabBar(
+          controller: _tabController,
+          indicator: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(25),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.08),
+                blurRadius: 4,
+                offset: const Offset(0, 1),
+              ),
+            ],
+          ),
+          indicatorSize: TabBarIndicatorSize.tab,
+          dividerColor: Colors.transparent,
+          labelColor: const Color(0xFF1A1A2E),
+          unselectedLabelColor: const Color(0xFF9CA3AF),
+          labelStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+          unselectedLabelStyle: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+          tabs: const [
+            Tab(text: 'Trang chủ'),
+            Tab(text: 'Nhóm của tôi'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── Balance Card ────────────────────────────────────────────────────────
+
+  Widget _buildBalanceCard() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Container(
         padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Welcome Card ──
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF006839), Color(0xFF00A65A)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+            // Title row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Tổng số dư của bạn',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Color(0xFF6B7280),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF006839).withValues(alpha: 0.3),
-                    blurRadius: 12,
-                    offset: const Offset(0, 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-                ],
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.check_circle_outline, color: Colors.white, size: 40),
-                  SizedBox(height: 12),
-                  Text(
-                    'Đăng nhập thành công!',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F5E9),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Phiên đăng nhập đang được duy trì bằng Secure Storage.',
-                    style: TextStyle(color: Colors.white70, fontSize: 14),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // ── Token Info Card ──
-            _buildInfoCard(
-              title: 'Access Token',
-              icon: Icons.vpn_key_outlined,
-              value: _accessTokenPreview ?? 'Đang tải...',
-              color: const Color(0xFF3B82F6),
-            ),
-            const SizedBox(height: 12),
-            _buildInfoCard(
-              title: 'Refresh Token',
-              icon: Icons.lock_outline,
-              value: _refreshTokenPreview ?? 'Đang tải...',
-              color: const Color(0xFF8B5CF6),
-            ),
-            const SizedBox(height: 12),
-            _buildInfoCard(
-              title: 'API Base URL',
-              icon: Icons.cloud_outlined,
-              value: AppConfig.apiBaseUrl,
-              color: const Color(0xFF06B6D4),
-            ),
-            const SizedBox(height: 32),
-
-            // ── Test Instructions ──
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFFCD34D)),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.lightbulb_outline, color: Color(0xFFD97706), size: 20),
-                      SizedBox(width: 8),
+                      Icon(
+                        Icons.check_circle,
+                        color: Color(0xFF4CAF50),
+                        size: 14,
+                      ),
+                      SizedBox(width: 4),
                       Text(
-                        'Cách test Session Persistence',
+                        'Đã đồng bộ',
                         style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF92400E),
-                          fontSize: 14,
+                          fontSize: 12,
+                          color: Color(0xFF2E7D32),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
                   ),
-                  SizedBox(height: 8),
-                  Text(
-                    '1. Bạn đang ở đây → token đã lưu ✅\n'
-                    '2. Tắt app hoàn toàn (remove from recents)\n'
-                    '3. Mở lại app → nếu vào thẳng đây → session hoạt động ✅\n'
-                    '4. Bấm "Đăng xuất" → về Login → token bị xoá ✅',
-                    style: TextStyle(color: Color(0xFF78350F), fontSize: 13, height: 1.6),
-                  ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            // Total balance
+            const Text(
+              '+800,000đ',
+              style: TextStyle(
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF2E7D32),
               ),
             ),
-            const SizedBox(height: 24),
-
-            // ── Sign Out Button ──
-            ElevatedButton.icon(
-              onPressed: _isSigningOut ? null : _handleSignOut,
-              icon: _isSigningOut
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.logout),
-              label: Text(_isSigningOut ? 'Đang đăng xuất...' : 'Đăng xuất'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red.shade600,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+            const SizedBox(height: 16),
+            // Breakdown
+            const Divider(color: Color(0xFFF3F4F6), height: 1),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildBalanceDetail(
+                    icon: Icons.arrow_downward_rounded,
+                    iconColor: const Color(0xFF2E7D32),
+                    iconBgColor: const Color(0xFFE8F5E9),
+                    label: 'Cần nhận',
+                    amount: '+1,250,000đ',
+                    amountColor: const Color(0xFF2E7D32),
+                  ),
                 ),
-                elevation: 0,
-              ),
+                Container(
+                  width: 1,
+                  height: 50,
+                  color: const Color(0xFFF3F4F6),
+                ),
+                Expanded(
+                  child: _buildBalanceDetail(
+                    icon: Icons.arrow_upward_rounded,
+                    iconColor: const Color(0xFFEF4444),
+                    iconBgColor: const Color(0xFFFEE2E2),
+                    label: 'Bạn nợ',
+                    amount: '-450,000đ',
+                    amountColor: const Color(0xFFEF4444),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -221,55 +274,311 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildInfoCard({
-    required String title,
+  Widget _buildBalanceDetail({
     required IconData icon,
-    required String value,
-    required Color color,
+    required Color iconColor,
+    required Color iconBgColor,
+    required String label,
+    required String amount,
+    required Color amountColor,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
+              color: iconBgColor,
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, color: color, size: 20),
+            child: Icon(icon, color: iconColor, size: 18),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
-                  style: TextStyle(
+                  label,
+                  style: const TextStyle(
                     fontSize: 12,
+                    color: Color(0xFF9CA3AF),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  amount,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: amountColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Quick Actions ───────────────────────────────────────────────────────
+
+  Widget _buildQuickActions() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Thao tác nhanh',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF1A1A2E),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _buildActionButton(
+                icon: Icons.receipt_long_rounded,
+                label: 'Thêm chi tiêu',
+                gradient: const [Color(0xFF2E7D32), Color(0xFF43A047)],
+                textColor: Colors.white,
+                onTap: () {},
+              ),
+              const SizedBox(width: 12),
+              _buildActionButton(
+                icon: Icons.group_add_rounded,
+                label: 'Tạo nhóm',
+                gradient: const [Color(0xFFF5F6FA), Color(0xFFF5F6FA)],
+                textColor: const Color(0xFF374151),
+                iconColor: const Color(0xFF374151),
+                onTap: () {},
+              ),
+              const SizedBox(width: 12),
+              _buildActionButton(
+                icon: Icons.payments_rounded,
+                label: 'Thanh toán',
+                gradient: const [Color(0xFFF5F6FA), Color(0xFFF5F6FA)],
+                textColor: const Color(0xFF374151),
+                iconColor: const Color(0xFF374151),
+                onTap: () {},
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required String label,
+    required List<Color> gradient,
+    required Color textColor,
+    Color? iconColor,
+    required VoidCallback onTap,
+  }) {
+    final isHighlighted = gradient.first != const Color(0xFFF5F6FA);
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: gradient,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: isHighlighted
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: iconColor ?? Colors.white, size: 26),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: textColor,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── Recent Groups ───────────────────────────────────────────────────────
+
+  Widget _buildRecentGroups() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        children: [
+          // Section header
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Nhóm hoạt động gần đây',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A1A2E),
+                ),
+              ),
+              GestureDetector(
+                onTap: () {},
+                child: const Text(
+                  'Xem tất cả',
+                  style: TextStyle(
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Colors.grey.shade500,
+                    color: Color(0xFF2E7D32),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Group cards — dữ liệu fix cứng
+          _buildGroupCard(
+            emoji: '🏔️',
+            bgColor: const Color(0xFFE8F5E9),
+            name: 'Chuyến đi Đà Lạt 3N2Đ',
+            members: 4,
+            transactions: 12,
+            amountLabel: 'Bạn được nhận',
+            amount: '+850,000đ',
+            amountColor: const Color(0xFF2E7D32),
+          ),
+          const SizedBox(height: 12),
+          _buildGroupCard(
+            emoji: '🏠',
+            bgColor: const Color(0xFFE3F2FD),
+            name: 'Tiền nhà hàng tháng',
+            members: 3,
+            transactions: 5,
+            amountLabel: 'Bạn nợ',
+            amount: '-450,000đ',
+            amountColor: const Color(0xFFEF4444),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGroupCard({
+    required String emoji,
+    required Color bgColor,
+    required String name,
+    required int members,
+    required int transactions,
+    required String amountLabel,
+    required String amount,
+    required Color amountColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Group icon
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Center(
+              child: Text(emoji, style: const TextStyle(fontSize: 24)),
+            ),
+          ),
+          const SizedBox(width: 14),
+          // Group info
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1A1A2E),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  value,
+                  '$members thành viên • $transactions giao dịch',
                   style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF1F2937),
+                    fontSize: 12,
+                    color: Color(0xFF9CA3AF),
+                    fontWeight: FontWeight.w400,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
+          ),
+          // Amount
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                amountLabel,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF9CA3AF),
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                amount,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: amountColor,
+                ),
+              ),
+            ],
           ),
         ],
       ),
