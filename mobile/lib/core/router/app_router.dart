@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/home/presentation/home_screen.dart';
+import '../auth/auth_service.dart';
 import 'placeholder_page.dart';
 
 /// Định tuyến toàn ứng dụng.
@@ -13,18 +15,35 @@ import 'placeholder_page.dart';
 /// chuỗi thô rải rác trong mã nguồn.
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
-    initialLocation: AppRoute.login,
+    initialLocation: AppRoute.home,
     debugLogDiagnostics: true,
+    redirect: (context, state) async {
+      final authStatus = await ref.read(authServiceProvider).checkSession();
+      final isOnLogin = state.matchedLocation == AppRoute.login;
+
+      if (authStatus == AuthStatus.unauthenticated && !isOnLogin) {
+        return AppRoute.login;
+      }
+      if (authStatus == AuthStatus.authenticated && isOnLogin) {
+        return AppRoute.home;
+      }
+      return null; // Không redirect
+    },
     routes: <RouteBase>[
       GoRoute(
         path: AppRoute.home,
         name: 'home',
-        builder: (context, state) => const PlaceholderPage(),
+        builder: (context, state) => const HomeScreen(),
       ),
       GoRoute(
         path: AppRoute.login,
         name: 'login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoute.placeholder,
+        name: 'placeholder',
+        builder: (context, state) => const PlaceholderPage(),
       ),
 
       // >>> Các route của từng tính năng được thêm vào đây <<<
@@ -44,5 +63,5 @@ class AppRoute {
 
   static const String home = '/';
   static const String login = '/login';
+  static const String placeholder = '/placeholder';
 }
-

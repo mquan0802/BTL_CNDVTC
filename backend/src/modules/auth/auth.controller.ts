@@ -49,7 +49,7 @@ export class AuthController {
 
   @Post('sign-out')
   @HttpCode(HttpStatus.OK)
-  @SwaggerDoc({ summary: 'Đăng xuất — thu hồi refresh token hiện tại (QT-14)' })
+  @SwaggerDoc({ summary: 'Đăng xuất — thu hồi refresh token hiện tại' })
   @ResponseMessage('Đăng xuất thành công')
   signOut(@Body() dto: SignOutDto) {
     return this.authService.signOut(dto.refreshToken);

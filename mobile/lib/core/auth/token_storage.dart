@@ -12,7 +12,13 @@ abstract class TokenStorage {
 
 class SecureTokenStorage implements TokenStorage {
   SecureTokenStorage({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+      : _storage = storage ??
+            const FlutterSecureStorage(
+              aOptions: AndroidOptions(
+                encryptedSharedPreferences: true,
+                resetOnError: true,
+              ),
+            );
 
   static const _accessTokenKey = 'access_token';
   static const _refreshTokenKey = 'refresh_token';
@@ -20,10 +26,25 @@ class SecureTokenStorage implements TokenStorage {
   final FlutterSecureStorage _storage;
 
   @override
-  Future<String?> readAccessToken() => _storage.read(key: _accessTokenKey);
+  Future<String?> readAccessToken() async {
+    try {
+      return await _storage.read(key: _accessTokenKey);
+    } catch (_) {
+      // Key bị hỏng → xoá tất cả và trả null (về màn login)
+      await _storage.deleteAll();
+      return null;
+    }
+  }
 
   @override
-  Future<String?> readRefreshToken() => _storage.read(key: _refreshTokenKey);
+  Future<String?> readRefreshToken() async {
+    try {
+      return await _storage.read(key: _refreshTokenKey);
+    } catch (_) {
+      await _storage.deleteAll();
+      return null;
+    }
+  }
 
   @override
   Future<void> save({
