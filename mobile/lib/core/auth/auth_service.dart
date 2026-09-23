@@ -41,6 +41,9 @@ class AuthResult {
 ///      `google-auth-library` → cấp JWT riêng (access + refresh token)
 ///   5. Lưu JWT vào `TokenStorage`, `AuthInterceptor` tự gắn vào mọi request sau
 class AuthService {
+  static const String _serverClientId =
+      '805779049689-cvvumtmaifarak2tnt15v4vnc4vuhv83.apps.googleusercontent.com';
+
   AuthService({
     required Dio dio,
     required TokenStorage tokenStorage,
@@ -48,7 +51,10 @@ class AuthService {
     FirebaseAuth? firebaseAuth,
   })  : _dio = dio,
         _tokenStorage = tokenStorage,
-        _googleSignIn = googleSignIn ?? GoogleSignIn(),
+        _googleSignIn = googleSignIn ??
+            GoogleSignIn(
+              serverClientId: _serverClientId,
+            ),
         _customFirebaseAuth = firebaseAuth;
 
   final Dio _dio;
@@ -75,11 +81,19 @@ class AuthService {
     }
 
     // Bước 3 (tuỳ chọn): Đăng nhập Firebase Auth — cần cho FCM, analytics...
-    final credential = GoogleAuthProvider.credential(
-      idToken: idToken,
-      accessToken: googleAuth.accessToken,
-    );
-    await _firebaseAuth.signInWithCredential(credential);
+    try {
+      final credential = GoogleAuthProvider.credential(
+        idToken: idToken,
+        accessToken: googleAuth.accessToken,
+      );
+      await _firebaseAuth.signInWithCredential(credential);
+    } catch (e) {
+      AppLogger.error(
+        'Lỗi Firebase Auth credential (tiếp tục backend login)',
+        context: 'AuthService',
+        error: e,
+      );
+    }
 
     // Bước 4: Gửi Google ID Token lên backend
     return _authenticateWithBackend(idToken);

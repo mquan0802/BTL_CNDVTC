@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/profile/presentation/profile_screen.dart';
 import '../auth/auth_service.dart';
 import '../widgets/main_shell.dart';
 import '../widgets/tab_placeholder.dart';
@@ -87,10 +88,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoute.profile,
             name: 'profile',
-            builder: (context, state) => const TabPlaceholder(
-              title: 'Hồ sơ',
-              icon: Icons.person_rounded,
-            ),
+            builder: (context, state) => const ProfileScreen(),
           ),
         ],
       ),
