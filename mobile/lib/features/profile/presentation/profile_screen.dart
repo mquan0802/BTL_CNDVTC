@@ -18,10 +18,10 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(userProfileNotifierProvider);
-    const primaryGreen = Color(0xFF006839);
+    final primaryGreen = Theme.of(context).colorScheme.primary;
 
     return profileAsync.when(
-      loading: () => const Scaffold(
+      loading: () => Scaffold(
         body: Center(
           child: CircularProgressIndicator(color: primaryGreen),
         ),
@@ -32,22 +32,21 @@ class ProfileScreen extends ConsumerWidget {
         ),
       ),
       data: (profile) {
-        final isDark = profile.darkMode;
-        final scaffoldBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF3F4F6);
-        final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
-        final titleColor = isDark ? Colors.white : const Color(0xFF1F2937);
-        final subtitleColor = isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600;
-        final borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFE5E7EB);
-        final dividerColor = isDark ? const Color(0xFF334155) : const Color(0xFFF3F4F6);
-        final tileIconBg = isDark ? const Color(0xFF1E3A8A) : const Color(0xFFEFF6FF);
-        final tileIconColor = isDark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
+        // Chỉ đọc màu từ ColorScheme của Theme — không tự tính lại theo
+        // profile.darkMode nữa. Theme (main.dart) đã là nguồn duy nhất
+        // quyết định sáng/tối; tính lại ở đây từng khiến những chỗ quên
+        // nhánh isDark (icon mặc định, dialog sửa hồ sơ...) bị bỏ sót.
+        final colorScheme = Theme.of(context).colorScheme;
+        final cardBg = colorScheme.surfaceContainerHighest;
+        final titleColor = colorScheme.onSurface;
+        final subtitleColor = colorScheme.onSurfaceVariant;
+        final borderColor = colorScheme.outlineVariant;
+        final dividerColor = colorScheme.outlineVariant;
+        final tileIconBg = colorScheme.secondaryContainer;
+        final tileIconColor = colorScheme.onSecondaryContainer;
 
         return Scaffold(
-          backgroundColor: scaffoldBg,
           appBar: AppBar(
-            backgroundColor: cardBg,
-            elevation: 0,
-            scrolledUnderElevation: 0,
             title: Text(
               'Hồ sơ cá nhân',
               style: TextStyle(
@@ -259,15 +258,13 @@ class ProfileScreen extends ConsumerWidget {
                     Divider(height: 1, indent: 64, color: dividerColor),
                     _buildListTile(
                       icon: Icons.logout_rounded,
-                      iconBgColor: isDark
-                          ? const Color(0xFF451A1A)
-                          : const Color(0xFFFEE2E2),
-                      iconColor: const Color(0xFFDC2626),
+                      iconBgColor: colorScheme.errorContainer,
+                      iconColor: colorScheme.error,
                       title: 'Đăng xuất',
-                      titleColor: const Color(0xFFDC2626),
+                      titleColor: colorScheme.error,
                       subtitle: 'Thoát khỏi phiên đăng nhập hiện tại',
-                      subtitleColor: const Color(0xFFEF4444),
-                      trailingIconColor: const Color(0xFFDC2626),
+                      subtitleColor: colorScheme.error,
+                      trailingIconColor: colorScheme.error,
                       onTap: () => _showLogoutDialog(context, ref),
                     ),
                   ],
@@ -293,7 +290,8 @@ class ProfileScreen extends ConsumerWidget {
     required Color subtitleColor,
     required Color borderColor,
   }) {
-    const primaryGreen = Color(0xFF006839);
+    final colorScheme = Theme.of(context).colorScheme;
+    final primaryGreen = colorScheme.primary;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -303,7 +301,7 @@ class ProfileScreen extends ConsumerWidget {
         border: Border.all(color: borderColor),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
+            color: colorScheme.shadow.withValues(alpha: 0.03),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -324,7 +322,7 @@ class ProfileScreen extends ConsumerWidget {
                     profile.name.isNotEmpty
                         ? profile.name[0].toUpperCase()
                         : 'U',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                       color: primaryGreen,
@@ -373,7 +371,7 @@ class ProfileScreen extends ConsumerWidget {
                       color: primaryGreen.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.edit_outlined, size: 14, color: primaryGreen),
@@ -403,24 +401,29 @@ class ProfileScreen extends ConsumerWidget {
     required Color cardBg,
     required Color borderColor,
   }) {
-    return Material(
-      color: cardBg,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        decoration: BoxDecoration(
+    return Builder(
+      builder: (context) {
+        final colorScheme = Theme.of(context).colorScheme;
+        return Material(
+          color: cardBg,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: borderColor),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: borderColor),
+              boxShadow: [
+                BoxShadow(
+                  color: colorScheme.shadow.withValues(alpha: 0.02),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Column(children: children),
-      ),
+            child: Column(children: children),
+          ),
+        );
+      },
     );
   }
 
@@ -436,37 +439,42 @@ class ProfileScreen extends ConsumerWidget {
     Widget? trailing,
     VoidCallback? onTap,
   }) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: iconBgColor,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Icon(icon, color: iconColor, size: 22),
-      ),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          color: titleColor ?? const Color(0xFF1F2937),
-        ),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: TextStyle(
-          fontSize: 13,
-          color: subtitleColor ?? Colors.grey.shade500,
-        ),
-      ),
-      trailing: trailing ??
-          Icon(
-            Icons.chevron_right,
-            color: trailingIconColor ?? Colors.grey.shade400,
+    return Builder(
+      builder: (context) {
+        final colorScheme = Theme.of(context).colorScheme;
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: iconBgColor,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
           ),
-      onTap: onTap,
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: titleColor ?? colorScheme.onSurface,
+            ),
+          ),
+          subtitle: Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 13,
+              color: subtitleColor ?? colorScheme.onSurfaceVariant,
+            ),
+          ),
+          trailing: trailing ??
+              Icon(
+                Icons.chevron_right,
+                color: trailingIconColor ?? colorScheme.onSurfaceVariant,
+              ),
+          onTap: onTap,
+        );
+      },
     );
   }
 
@@ -489,15 +497,16 @@ class ProfileScreen extends ConsumerWidget {
   // ─── Dialog xác nhận đăng xuất ───
 
   void _showLogoutDialog(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.logout_rounded, color: Color(0xFFDC2626)),
-            SizedBox(width: 8),
-            Text('Xác nhận đăng xuất'),
+            Icon(Icons.logout_rounded, color: colorScheme.error),
+            const SizedBox(width: 8),
+            const Text('Xác nhận đăng xuất'),
           ],
         ),
         content: const Text(
@@ -506,7 +515,7 @@ class ProfileScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Hủy', style: TextStyle(color: Colors.grey)),
+            child: Text('Hủy', style: TextStyle(color: colorScheme.onSurfaceVariant)),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -517,8 +526,8 @@ class ProfileScreen extends ConsumerWidget {
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFDC2626),
-              foregroundColor: Colors.white,
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -617,7 +626,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Lỗi tải ảnh lên Cloudinary: $e'),
-            backgroundColor: Colors.red.shade700,
+            backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
       }
@@ -628,7 +637,8 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const primaryGreen = Color(0xFF006839);
+    final colorScheme = Theme.of(context).colorScheme;
+    final primaryGreen = colorScheme.primary;
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -655,7 +665,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                         : null,
                     child: _uploadedAvatarUrl == null ||
                             _uploadedAvatarUrl!.isEmpty
-                        ? const Icon(Icons.person, size: 48, color: primaryGreen)
+                        ? Icon(Icons.person, size: 48, color: primaryGreen)
                         : null,
                   ),
                   if (_isUploadingImage)
@@ -682,7 +692,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                         decoration: BoxDecoration(
                           color: primaryGreen,
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
+                          border: Border.all(color: colorScheme.surface, width: 2),
                         ),
                         child: const Icon(
                           Icons.camera_alt_rounded,
@@ -701,7 +711,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                   : 'Chạm vào ảnh để thay đổi',
               style: TextStyle(
                 fontSize: 12,
-                color: _isUploadingImage ? primaryGreen : Colors.grey.shade500,
+                color: _isUploadingImage ? primaryGreen : colorScheme.onSurfaceVariant,
                 fontWeight: _isUploadingImage ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
@@ -740,7 +750,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       actions: [
         TextButton(
           onPressed: _isUploadingImage ? null : () => Navigator.pop(context),
-          child: const Text('Hủy', style: TextStyle(color: Colors.grey)),
+          child: Text('Hủy', style: TextStyle(color: colorScheme.onSurfaceVariant)),
         ),
         ElevatedButton(
           onPressed: _isUploadingImage

@@ -74,10 +74,21 @@ class AuthService {
     if (googleUser == null) return null; // Người dùng huỷ
 
     // Bước 2: Lấy Google ID Token
-    final googleAuth = await googleUser.authentication;
-    final idToken = googleAuth.idToken;
+    var googleAuth = await googleUser.authentication;
+    var idToken = googleAuth.idToken;
     if (idToken == null) {
-      throw Exception('Không lấy được Google ID Token');
+      // google_sign_in đôi khi trả về silent sign-in không kèm idToken mới
+      // (tài khoản đã đăng nhập sẵn trên máy) dù người dùng vừa chọn thành
+      // công. Đăng xuất rồi mở lại dialog một lần để ép cấp token mới,
+      // thay vì báo lỗi cho một lượt đăng nhập thực ra đã thành công.
+      await _googleSignIn.signOut();
+      final retryUser = await _googleSignIn.signIn();
+      if (retryUser == null) return null;
+      googleAuth = await retryUser.authentication;
+      idToken = googleAuth.idToken;
+      if (idToken == null) {
+        throw Exception('Không lấy được Google ID Token');
+      }
     }
 
     // Bước 3 (tuỳ chọn): Đăng nhập Firebase Auth — cần cho FCM, analytics...

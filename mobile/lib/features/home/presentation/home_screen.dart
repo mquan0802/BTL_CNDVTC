@@ -30,20 +30,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(),
-              _buildTabBar(),
+              _buildHeader(context),
+              _buildTabBar(context),
               const SizedBox(height: 16),
-              _buildBalanceCard(),
+              _buildBalanceCard(context),
               const SizedBox(height: 24),
-              _buildQuickActions(),
+              _buildQuickActions(context),
               const SizedBox(height: 24),
-              _buildRecentGroups(),
+              _buildRecentGroups(context),
               const SizedBox(height: 24),
             ],
           ),
@@ -54,7 +53,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   // ─── Header ──────────────────────────────────────────────────────────────
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Row(
@@ -76,13 +76,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           const SizedBox(width: 12),
           // Name
-          const Expanded(
+          Expanded(
             child: Text(
               'Nguyễn T.Hoài',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF1A1A2E),
+                color: colorScheme.onSurface,
               ),
             ),
           ),
@@ -91,19 +91,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: colorScheme.surfaceContainerHighest,
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.06),
+                  color: colorScheme.shadow.withValues(alpha: 0.06),
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
               ],
             ),
-            child: const Icon(
+            child: Icon(
               Icons.notifications_none_rounded,
-              color: Color(0xFF374151),
+              color: colorScheme.onSurfaceVariant,
               size: 22,
             ),
           ),
@@ -114,23 +114,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   // ─── Tab Bar ─────────────────────────────────────────────────────────────
 
-  Widget _buildTabBar() {
+  Widget _buildTabBar(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Container(
         height: 42,
         decoration: BoxDecoration(
-          color: const Color(0xFFEEEFF3),
+          color: colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(25),
         ),
         child: TabBar(
           controller: _tabController,
           indicator: BoxDecoration(
-            color: Colors.white,
+            color: colorScheme.surface,
             borderRadius: BorderRadius.circular(25),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
+                color: colorScheme.shadow.withValues(alpha: 0.08),
                 blurRadius: 4,
                 offset: const Offset(0, 1),
               ),
@@ -138,8 +139,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           indicatorSize: TabBarIndicatorSize.tab,
           dividerColor: Colors.transparent,
-          labelColor: const Color(0xFF1A1A2E),
-          unselectedLabelColor: const Color(0xFF9CA3AF),
+          labelColor: colorScheme.onSurface,
+          unselectedLabelColor: colorScheme.onSurfaceVariant,
           labelStyle: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -159,17 +160,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   // ─── Balance Card ────────────────────────────────────────────────────────
 
-  Widget _buildBalanceCard() {
+  Widget _buildBalanceCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
+              color: colorScheme.shadow.withValues(alpha: 0.05),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -182,11 +184,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Tổng số dư của bạn',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Color(0xFF6B7280),
+                    color: colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -233,12 +235,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
             const SizedBox(height: 16),
             // Breakdown
-            const Divider(color: Color(0xFFF3F4F6), height: 1),
+            Divider(color: colorScheme.outlineVariant, height: 1),
             const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
                   child: _buildBalanceDetail(
+                    context,
                     icon: Icons.arrow_downward_rounded,
                     iconColor: const Color(0xFF2E7D32),
                     iconBgColor: const Color(0xFFE8F5E9),
@@ -250,10 +253,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 Container(
                   width: 1,
                   height: 50,
-                  color: const Color(0xFFF3F4F6),
+                  color: colorScheme.outlineVariant,
                 ),
                 Expanded(
                   child: _buildBalanceDetail(
+                    context,
                     icon: Icons.arrow_upward_rounded,
                     iconColor: const Color(0xFFEF4444),
                     iconBgColor: const Color(0xFFFEE2E2),
@@ -270,7 +274,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Widget _buildBalanceDetail({
+  Widget _buildBalanceDetail(
+    BuildContext context, {
     required IconData icon,
     required Color iconColor,
     required Color iconBgColor,
@@ -278,6 +283,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     required String amount,
     required Color amountColor,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
@@ -298,9 +304,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF9CA3AF),
+                    color: colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -323,46 +329,59 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   // ─── Quick Actions ───────────────────────────────────────────────────────
 
-  Widget _buildQuickActions() {
+  Widget _buildQuickActions(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Thao tác nhanh',
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF1A1A2E),
+              color: colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 14),
           Row(
             children: [
               _buildActionButton(
+                context,
                 icon: Icons.receipt_long_rounded,
                 label: 'Thêm chi tiêu',
                 gradient: const [Color(0xFF2E7D32), Color(0xFF43A047)],
-                textColor: Colors.white,
+                textColor: colorScheme.onPrimary,
+                isHighlighted: true,
                 onTap: () {},
               ),
               const SizedBox(width: 12),
               _buildActionButton(
+                context,
                 icon: Icons.group_add_rounded,
                 label: 'Tạo nhóm',
-                gradient: const [Color(0xFFF5F6FA), Color(0xFFF5F6FA)],
-                textColor: const Color(0xFF374151),
-                iconColor: const Color(0xFF374151),
+                gradient: [
+                  colorScheme.surfaceContainerHighest,
+                  colorScheme.surfaceContainerHighest,
+                ],
+                textColor: colorScheme.onSurface,
+                iconColor: colorScheme.onSurface,
+                isHighlighted: false,
                 onTap: () {},
               ),
               const SizedBox(width: 12),
               _buildActionButton(
+                context,
                 icon: Icons.payments_rounded,
                 label: 'Thanh toán',
-                gradient: const [Color(0xFFF5F6FA), Color(0xFFF5F6FA)],
-                textColor: const Color(0xFF374151),
-                iconColor: const Color(0xFF374151),
+                gradient: [
+                  colorScheme.surfaceContainerHighest,
+                  colorScheme.surfaceContainerHighest,
+                ],
+                textColor: colorScheme.onSurface,
+                iconColor: colorScheme.onSurface,
+                isHighlighted: false,
                 onTap: () {},
               ),
             ],
@@ -372,15 +391,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Widget _buildActionButton({
+  Widget _buildActionButton(
+    BuildContext context, {
     required IconData icon,
     required String label,
     required List<Color> gradient,
     required Color textColor,
+    required bool isHighlighted,
     Color? iconColor,
     required VoidCallback onTap,
   }) {
-    final isHighlighted = gradient.first != const Color(0xFFF5F6FA);
+    final colorScheme = Theme.of(context).colorScheme;
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
@@ -403,7 +424,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ]
                 : [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
+                      color: colorScheme.shadow.withValues(alpha: 0.04),
                       blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),
@@ -411,7 +432,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           child: Column(
             children: [
-              Icon(icon, color: iconColor ?? Colors.white, size: 26),
+              Icon(icon, color: iconColor ?? colorScheme.onPrimary, size: 26),
               const SizedBox(height: 8),
               Text(
                 label,
@@ -431,7 +452,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   // ─── Recent Groups ───────────────────────────────────────────────────────
 
-  Widget _buildRecentGroups() {
+  Widget _buildRecentGroups(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
@@ -440,12 +462,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Nhóm hoạt động gần đây',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1A1A2E),
+                  color: colorScheme.onSurface,
                 ),
               ),
               GestureDetector(
@@ -465,6 +487,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
           // Group cards — dữ liệu fix cứng
           _buildGroupCard(
+            context,
             emoji: '🏔️',
             bgColor: const Color(0xFFE8F5E9),
             name: 'Chuyến đi Đà Lạt 3N2Đ',
@@ -476,6 +499,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           const SizedBox(height: 12),
           _buildGroupCard(
+            context,
             emoji: '🏠',
             bgColor: const Color(0xFFE3F2FD),
             name: 'Tiền nhà hàng tháng',
@@ -490,7 +514,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Widget _buildGroupCard({
+  Widget _buildGroupCard(
+    BuildContext context, {
     required String emoji,
     required Color bgColor,
     required String name,
@@ -500,14 +525,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     required String amount,
     required Color amountColor,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: colorScheme.shadow.withValues(alpha: 0.04),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -535,18 +561,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               children: [
                 Text(
                   name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1A1A2E),
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '$members thành viên • $transactions giao dịch',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF9CA3AF),
+                    color: colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
@@ -559,9 +585,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             children: [
               Text(
                 amountLabel,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: Color(0xFF9CA3AF),
+                  color: colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w400,
                 ),
               ),
