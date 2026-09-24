@@ -28,4 +28,19 @@ class AppConfig {
     'ENABLE_NETWORK_LOG',
     defaultValue: true,
   );
+
+  /// Bật chế độ bảo trì: chặn toàn bộ app và buộc người dùng thoát.
+  ///
+  /// Đây là cờ compile-time — bật/tắt cần build lại và phát hành lại app,
+  /// không đổi được lúc runtime.
+  static const bool maintenanceMode = bool.fromEnvironment(
+    'MAINTENANCE_MODE',
+    defaultValue: false,
+  );
+
+  /// Nội dung hiển thị trên màn hình bảo trì.
+  static const String maintenanceMessage = String.fromEnvironment(
+    'MAINTENANCE_MESSAGE',
+    defaultValue: 'Ứng dụng đang được bảo trì để nâng cấp. Vui lòng quay lại sau.',
+  );
 }
