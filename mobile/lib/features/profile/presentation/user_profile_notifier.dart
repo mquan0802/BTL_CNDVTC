@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/logging/app_logger.dart';
+import '../data/profile_service.dart';
 import '../data/profile_storage.dart';
 import '../domain/user_profile.dart';
 
@@ -8,37 +12,54 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
   Future<UserProfile> build() async {
     final storage = ref.watch(profileStorageProvider);
     final cached = await storage.readProfile();
-    if (cached != null) return cached;
 
-    // Dữ liệu ban đầu mặc định khi chưa có cache
-    return const UserProfile(
-      id: 'usr_001',
-      name: 'Nguyễn Văn A',
-      email: 'dtu0707@gmail.com',
-      phone: '0987654321',
-      avatarUrl: null,
-      darkMode: false,
-      notificationsEnabled: true,
-      currency: 'VNĐ',
-      language: 'Tiếng Việt',
-    );
+    if (cached != null) {
+      // Có cache: hiện ngay, rồi âm thầm đồng bộ với server ở nền.
+      unawaited(_refreshFromServer());
+      return cached;
+    }
+
+    // Chưa có cache (lần đầu mở app): phải chờ server trả về.
+    return _fetchAndCache();
   }
 
-  /// Cập nhật thông tin cơ bản của người dùng (tên, sđt, ảnh đại diện) và tự động cache.
+  /// Lấy hồ sơ mới nhất từ server và ghi đè cache.
+  Future<UserProfile> _fetchAndCache() async {
+    final service = ref.read(profileServiceProvider);
+    final data = ref.read(profileStorageProvider);
+    final current = state.value;
+
+    final remote = await service.getOwnProfile();
+    final updated = _mergeServerData(current, remote);
+    await data.saveProfile(updated);
+    return updated;
+  }
+
+  Future<void> _refreshFromServer() async {
+    try {
+      final updated = await _fetchAndCache();
+      state = AsyncData(updated);
+    } catch (e) {
+      // Mất mạng lúc đồng bộ nền không nên chặn UI đang hiện dữ liệu cache.
+      AppLogger.error('Lỗi đồng bộ hồ sơ từ server', context: 'UserProfileNotifier', error: e);
+    }
+  }
+
+  /// Cập nhật tên và/hoặc ảnh đại diện lên server, rồi cập nhật cache.
   Future<void> updateProfile({
     String? name,
-    String? phone,
     String? avatarUrl,
   }) async {
     final current = state.value;
     if (current == null) return;
 
-    final updated = current.copyWith(
-      name: name,
-      phone: phone,
+    final service = ref.read(profileServiceProvider);
+    final remote = await service.updateProfile(
+      displayName: name,
       avatarUrl: avatarUrl,
     );
 
+    final updated = _mergeServerData(current, remote);
     state = AsyncData(updated);
     await ref.read(profileStorageProvider).saveProfile(updated);
   }
@@ -61,6 +82,21 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
     final updated = current.copyWith(notificationsEnabled: value);
     state = AsyncData(updated);
     await ref.read(profileStorageProvider).saveProfile(updated);
+  }
+
+  /// Ghép dữ liệu server (`id`, `displayName`, `email`, `avatarUrl`) vào
+  /// profile hiện có, giữ nguyên các tuỳ chọn chỉ lưu local (dark mode,
+  /// thông báo, tiền tệ, ngôn ngữ).
+  UserProfile _mergeServerData(UserProfile? current, Map<String, dynamic> remote) {
+    final base = current ??
+        const UserProfile(id: '', name: '', email: '');
+
+    return base.copyWith(
+      id: remote['id'] as String?,
+      name: remote['displayName'] as String?,
+      email: remote['email'] as String?,
+      avatarUrl: remote['avatarUrl'] as String?,
+    );
   }
 }
 

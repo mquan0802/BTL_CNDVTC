@@ -348,9 +348,7 @@ class ProfileScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  profile.phone != null && profile.phone!.isNotEmpty
-                      ? '${profile.email} • ${profile.phone}'
-                      : profile.email,
+                  profile.email,
                   style: TextStyle(
                     fontSize: 13,
                     color: subtitleColor,
@@ -556,24 +554,44 @@ class _EditProfileDialog extends StatefulWidget {
 
 class _EditProfileDialogState extends State<_EditProfileDialog> {
   late TextEditingController _nameController;
-  late TextEditingController _phoneController;
 
   String? _uploadedAvatarUrl;
   bool _isUploadingImage = false;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.currentProfile.name);
-    _phoneController = TextEditingController(text: widget.currentProfile.phone ?? '');
     _uploadedAvatarUrl = widget.currentProfile.avatarUrl;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _phoneController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    setState(() => _isSaving = true);
+    try {
+      await widget.ref.read(userProfileNotifierProvider.notifier).updateProfile(
+            name: _nameController.text.trim(),
+            avatarUrl: _uploadedAvatarUrl,
+          );
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi cập nhật hồ sơ: $e'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   /// Chọn ảnh từ thiết bị và upload ngay lên Cloudinary qua API POST /upload/image
@@ -729,42 +747,16 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-
-            // Field: SĐT
-            TextField(
-              controller: _phoneController,
-              enabled: !_isUploadingImage,
-              keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
-                labelText: 'Số điện thoại',
-                prefixIcon: const Icon(Icons.phone_outlined),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
           ],
         ),
       ),
       actions: [
         TextButton(
-          onPressed: _isUploadingImage ? null : () => Navigator.pop(context),
+          onPressed: _isUploadingImage || _isSaving ? null : () => Navigator.pop(context),
           child: Text('Hủy', style: TextStyle(color: colorScheme.onSurfaceVariant)),
         ),
         ElevatedButton(
-          onPressed: _isUploadingImage
-              ? null
-              : () {
-                  widget.ref
-                      .read(userProfileNotifierProvider.notifier)
-                      .updateProfile(
-                        name: _nameController.text.trim(),
-                        phone: _phoneController.text.trim(),
-                        avatarUrl: _uploadedAvatarUrl,
-                      );
-                  Navigator.pop(context);
-                },
+          onPressed: _isUploadingImage || _isSaving ? null : _handleSave,
           style: ElevatedButton.styleFrom(
             backgroundColor: primaryGreen,
             disabledBackgroundColor: primaryGreen.withValues(alpha: 0.35),
@@ -790,7 +782,23 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                     Text('Đang tải ảnh...'),
                   ],
                 )
-              : const Text('Lưu'),
+              : _isSaving
+                  ? const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white70,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Text('Đang lưu...'),
+                      ],
+                    )
+                  : const Text('Lưu'),
         ),
       ],
     );

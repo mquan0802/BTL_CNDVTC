@@ -6,7 +6,6 @@ class UserProfile {
     required this.id,
     required this.name,
     required this.email,
-    this.phone,
     this.avatarUrl,
     this.darkMode = false,
     this.notificationsEnabled = true,
@@ -17,7 +16,6 @@ class UserProfile {
   final String id;
   final String name;
   final String email;
-  final String? phone;
   final String? avatarUrl;
   final bool darkMode;
   final bool notificationsEnabled;
@@ -29,7 +27,6 @@ class UserProfile {
     String? id,
     String? name,
     String? email,
-    String? phone,
     String? avatarUrl,
     bool? darkMode,
     bool? notificationsEnabled,
@@ -40,7 +37,6 @@ class UserProfile {
       id: id ?? this.id,
       name: name ?? this.name,
       email: email ?? this.email,
-      phone: phone ?? this.phone,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       darkMode: darkMode ?? this.darkMode,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
@@ -55,7 +51,6 @@ class UserProfile {
       'id': id,
       'name': name,
       'email': email,
-      'phone': phone,
       'avatarUrl': avatarUrl,
       'darkMode': darkMode,
       'notificationsEnabled': notificationsEnabled,
@@ -70,7 +65,6 @@ class UserProfile {
       id: json['id'] as String? ?? 'user-demo-id',
       name: json['name'] as String? ?? 'Người dùng Demo',
       email: json['email'] as String? ?? 'demo@example.com',
-      phone: json['phone'] as String?,
       avatarUrl: json['avatarUrl'] as String?,
       darkMode: json['darkMode'] as bool? ?? false,
       notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
@@ -91,7 +85,6 @@ class UserProfile {
         other.id == id &&
         other.name == name &&
         other.email == email &&
-        other.phone == phone &&
         other.avatarUrl == avatarUrl &&
         other.darkMode == darkMode &&
         other.notificationsEnabled == notificationsEnabled &&
@@ -105,7 +98,6 @@ class UserProfile {
       id,
       name,
       email,
-      phone,
       avatarUrl,
       darkMode,
       notificationsEnabled,

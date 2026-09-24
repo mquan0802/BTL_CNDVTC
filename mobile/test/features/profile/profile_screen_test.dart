@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/features/profile/presentation/profile_screen.dart';
@@ -10,7 +11,6 @@ class FakeProfileStorage implements ProfileStorage {
     id: 'test_id',
     name: 'Nguyễn Văn A',
     email: 'dtu0707@gmail.com',
-    phone: '0987654321',
   );
 
   @override
@@ -27,6 +27,31 @@ class FakeProfileStorage implements ProfileStorage {
   }
 }
 
+/// Fake để tránh gọi mạng thật trong widget test — trả về dữ liệu bất biến
+/// khớp với FakeProfileStorage, mô phỏng phản hồi từ backend.
+class FakeProfileService implements ProfileService {
+  @override
+  Future<Map<String, dynamic>> getOwnProfile() async => {
+        'id': 'test_id',
+        'displayName': 'Nguyễn Văn A',
+        'email': 'dtu0707@gmail.com',
+        'avatarUrl': null,
+      };
+
+  @override
+  Future<Map<String, dynamic>> updateProfile({
+    String? displayName,
+    String? avatarUrl,
+  }) async {
+    return {
+      'id': 'test_id',
+      'displayName': displayName ?? 'Nguyễn Văn A',
+      'email': 'dtu0707@gmail.com',
+      'avatarUrl': avatarUrl,
+    };
+  }
+}
+
 void main() {
   group('ProfileScreen Widget Tests', () {
     testWidgets('renders all profile sections and user information', (tester) async {
@@ -38,6 +63,7 @@ void main() {
         ProviderScope(
           overrides: [
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -73,6 +99,7 @@ void main() {
         ProviderScope(
           overrides: [
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -101,6 +128,7 @@ void main() {
         ProviderScope(
           overrides: [
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -115,7 +143,6 @@ void main() {
 
       expect(find.text('Chỉnh sửa hồ sơ'), findsWidgets);
       expect(find.text('Họ và tên'), findsOneWidget);
-      expect(find.text('Số điện thoại'), findsOneWidget);
       expect(find.text('Lưu'), findsOneWidget);
     });
 
@@ -128,6 +155,7 @@ void main() {
         ProviderScope(
           overrides: [
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),

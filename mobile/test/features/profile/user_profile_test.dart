@@ -7,7 +7,6 @@ void main() {
       id: 'u1',
       name: 'Nguyễn Văn A',
       email: 'a@example.com',
-      phone: '0987654321',
       avatarUrl: 'https://example.com/avatar.png',
       darkMode: false,
       notificationsEnabled: true,
@@ -22,7 +21,6 @@ void main() {
       expect(restored.id, sampleProfile.id);
       expect(restored.name, sampleProfile.name);
       expect(restored.email, sampleProfile.email);
-      expect(restored.phone, sampleProfile.phone);
       expect(restored.avatarUrl, sampleProfile.avatarUrl);
       expect(restored.darkMode, sampleProfile.darkMode);
       expect(restored.notificationsEnabled, sampleProfile.notificationsEnabled);
@@ -40,7 +38,6 @@ void main() {
       expect(updated.name, 'Trần Thị B');
       expect(updated.darkMode, true);
       expect(updated.email, sampleProfile.email);
-      expect(updated.phone, sampleProfile.phone);
       expect(updated.notificationsEnabled, sampleProfile.notificationsEnabled);
     });
 

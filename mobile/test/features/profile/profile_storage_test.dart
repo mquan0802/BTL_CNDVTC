@@ -37,7 +37,6 @@ void main() {
         id: 'u2',
         name: 'Lê Văn C',
         email: 'c@example.com',
-        phone: '0123456789',
         darkMode: true,
       );
 
