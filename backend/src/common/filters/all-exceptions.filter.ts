@@ -1,5 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Request, Response } from 'express';
+import { APP_ENV, type AppEnvironment } from '../constants';
 import { BusinessException } from '../exceptions/business.exception';
 
 function stringifyUnknown(value: unknown): string {
@@ -38,6 +40,8 @@ export interface ErrorResponseBody {
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
+  constructor(private readonly config: ConfigService) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -62,7 +66,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         exception instanceof Error ? exception.stack : stringifyUnknown(exception)
       );
     } else {
-      this.logger.warn(`${request.method} ${request.url} -> ${status} ${errorCode} [${requestId ?? '-'}]`);
+      const isProduction = this.config.get<AppEnvironment>('app.nodeEnv') === APP_ENV.PRODUCTION;
+      const detailSuffix = isProduction ? '' : ` ${message}${details ? ` ${stringifyUnknown(details)}` : ''}`;
+      this.logger.warn(
+        `${request.method} ${request.url} -> ${status} ${errorCode} [${requestId ?? '-'}]${detailSuffix}`
+      );
     }
 
     response.status(status).json(body);
