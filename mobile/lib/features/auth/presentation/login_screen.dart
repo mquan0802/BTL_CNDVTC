@@ -61,7 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_getErrorMessage(e)),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     } finally {
@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_getErrorMessage(e)),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     } finally {
@@ -98,12 +98,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const primaryGreen = Color(0xFF006839);
-    const inputFillColor = Color(0xFFF7F9FC);
-    const borderColor = Color(0xFFE5E7EB);
+    final colorScheme = Theme.of(context).colorScheme;
+    final primaryGreen = colorScheme.primary;
+    final inputFillColor = colorScheme.surfaceContainerHighest;
+    final borderColor = colorScheme.outlineVariant;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F4F6),
       body: SafeArea(
         child: Consumer(
           builder: (context, ref, child) {
@@ -114,12 +114,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   constraints: const BoxConstraints(maxWidth: 420),
                   padding: const EdgeInsets.all(28),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: colorScheme.surface,
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(color: borderColor, width: 1),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
+                        color: colorScheme.shadow.withValues(alpha: 0.04),
                         blurRadius: 16,
                         offset: const Offset(0, 4),
                       ),
@@ -132,12 +132,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // --- Field 1: Email / SĐT ---
-                        const Text(
+                        Text(
                           'Số điện thoại hoặc Email',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF1F2937),
+                            color: colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -153,12 +153,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           decoration: InputDecoration(
                             hintText: 'Nhập số điện thoại hoặc email',
                             hintStyle: TextStyle(
-                              color: Colors.grey.shade400,
+                              color: colorScheme.onSurfaceVariant,
                               fontSize: 14,
                             ),
                             prefixIcon: Icon(
                               Icons.person_outline,
-                              color: Colors.grey.shade500,
+                              color: colorScheme.onSurfaceVariant,
                               size: 20,
                             ),
                             filled: true,
@@ -169,11 +169,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(16),
-                              borderSide: const BorderSide(color: borderColor),
+                              borderSide: BorderSide(color: borderColor),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(16),
-                              borderSide: const BorderSide(
+                              borderSide: BorderSide(
                                 color: primaryGreen,
                                 width: 1.5,
                               ),
@@ -183,12 +183,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 20),
 
                         // --- Field 2: Mật khẩu ---
-                        const Text(
+                        Text(
                           'Mật khẩu',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF1F2937),
+                            color: colorScheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -204,13 +204,13 @@ class _LoginScreenState extends State<LoginScreen> {
                           decoration: InputDecoration(
                             hintText: '••••••••',
                             hintStyle: TextStyle(
-                              color: Colors.grey.shade400,
+                              color: colorScheme.onSurfaceVariant,
                               fontSize: 14,
                               letterSpacing: 2,
                             ),
                             prefixIcon: Icon(
                               Icons.lock_outline,
-                              color: Colors.grey.shade500,
+                              color: colorScheme.onSurfaceVariant,
                               size: 20,
                             ),
                             suffixIcon: IconButton(
@@ -218,7 +218,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 _obscurePassword
                                     ? Icons.visibility_outlined
                                     : Icons.visibility_off_outlined,
-                                color: Colors.grey.shade500,
+                                color: colorScheme.onSurfaceVariant,
                                 size: 20,
                               ),
                               onPressed: () {
@@ -235,11 +235,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(16),
-                              borderSide: const BorderSide(color: borderColor),
+                              borderSide: BorderSide(color: borderColor),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(16),
-                              borderSide: const BorderSide(
+                              borderSide: BorderSide(
                                 color: primaryGreen,
                                 width: 1.5,
                               ),
@@ -272,7 +272,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           borderRadius: BorderRadius.circular(4),
                                         ),
                                         side: BorderSide(
-                                          color: Colors.grey.shade400,
+                                          color: colorScheme.onSurfaceVariant,
                                           width: 1.5,
                                         ),
                                         onChanged: (value) {
@@ -288,7 +288,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         'Nhớ tài khoản',
                                         style: TextStyle(
                                           fontSize: 13,
-                                          color: Colors.grey.shade700,
+                                          color: colorScheme.onSurfaceVariant,
                                         ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -306,7 +306,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Quên mật khẩu?',
                                 style: TextStyle(
                                   fontSize: 13,
@@ -324,7 +324,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           onPressed: _isLoading ? null : () => _handleEmailSignIn(ref),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: primaryGreen,
-                            foregroundColor: Colors.white,
+                            foregroundColor: colorScheme.onPrimary,
                             elevation: 0,
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(
@@ -332,12 +332,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                           child: _isLoading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 22,
                                   height: 22,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2.5,
-                                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                    valueColor: AlwaysStoppedAnimation<Color>(colorScheme.onPrimary),
                                   ),
                                 )
                               : const Row(
@@ -362,7 +362,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           children: [
                             Expanded(
                               child: Divider(
-                                color: Colors.grey.shade300,
+                                color: colorScheme.outlineVariant,
                                 thickness: 1,
                               ),
                             ),
@@ -372,13 +372,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                 'hoặc tiếp tục với',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.grey.shade500,
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             ),
                             Expanded(
                               child: Divider(
-                                color: Colors.grey.shade300,
+                                color: colorScheme.outlineVariant,
                                 thickness: 1,
                               ),
                             ),
@@ -395,23 +395,23 @@ class _LoginScreenState extends State<LoginScreen> {
                                 onPressed: _isLoading ? null : () => _handleGoogleSignIn(ref),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(vertical: 14),
-                                  side: const BorderSide(color: borderColor),
+                                  side: BorderSide(color: borderColor),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16),
                                   ),
-                                  backgroundColor: Colors.white,
+                                  backgroundColor: colorScheme.surface,
                                 ),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     _GoogleLogoIcon(),
                                     const SizedBox(width: 8),
-                                    const Text(
+                                    Text(
                                       'Google',
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
-                                        color: Color(0xFF374151),
+                                        color: colorScheme.onSurface,
                                       ),
                                     ),
                                   ],
@@ -434,27 +434,27 @@ class _LoginScreenState extends State<LoginScreen> {
                                       },
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(vertical: 14),
-                                  side: const BorderSide(color: borderColor),
+                                  side: BorderSide(color: borderColor),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16),
                                   ),
-                                  backgroundColor: Colors.white,
+                                  backgroundColor: colorScheme.surface,
                                 ),
-                                child: const Row(
+                                child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(
                                       Icons.apple,
-                                      color: Colors.black,
+                                      color: colorScheme.onSurface,
                                       size: 22,
                                     ),
-                                    SizedBox(width: 8),
+                                    const SizedBox(width: 8),
                                     Text(
                                       'Apple',
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
-                                        color: Color(0xFF374151),
+                                        color: colorScheme.onSurface,
                                       ),
                                     ),
                                   ],

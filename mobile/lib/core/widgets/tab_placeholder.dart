@@ -9,26 +9,26 @@ class TabPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6FA),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 64, color: const Color(0xFFD1D5DB)),
+            Icon(icon, size: 64, color: colorScheme.outlineVariant),
             const SizedBox(height: 16),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF9CA3AF),
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Đang phát triển',
-              style: TextStyle(fontSize: 14, color: Color(0xFFD1D5DB)),
+              style: TextStyle(fontSize: 14, color: colorScheme.outlineVariant),
             ),
           ],
         ),
