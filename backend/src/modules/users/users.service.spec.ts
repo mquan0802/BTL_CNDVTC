@@ -8,6 +8,10 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import type { PayoutAccount } from './interfaces';
 import { UsersService } from './users.service';
 
+jest.mock('../admin/is-admin-email', () => ({
+  isAdminEmail: (email: string | null | undefined) => email === 'private@example.com'
+}));
+
 function makeUser(overrides: Partial<UserEntity> = {}): UserEntity {
   return Object.assign(new UserEntity(), {
     id: 'user-1',
@@ -122,5 +126,19 @@ describe('UsersService', () => {
     };
     expect(await service.getPayoutAccount('user-1')).toEqual(expectedPayoutAccount);
     expect(loggerSpy.mock.calls.flat().join(' ')).not.toContain(accountNumber);
+  });
+
+  it('hồ sơ của chính mình có cờ isAdmin theo danh sách admin', async () => {
+    userRepo.findOne.mockResolvedValueOnce(makeUser());
+    expect((await service.getOwnProfile('user-1')).isAdmin).toBe(true);
+
+    userRepo.findOne.mockResolvedValueOnce(makeUser({ email: 'someone@example.com' }));
+    expect((await service.getOwnProfile('user-1')).isAdmin).toBe(false);
+  });
+
+  it('hồ sơ công khai của người khác không lộ cờ isAdmin', async () => {
+    userRepo.findOne.mockResolvedValue(makeUser());
+
+    expect(await service.getPublicProfile('user-1')).not.toHaveProperty('isAdmin');
   });
 });

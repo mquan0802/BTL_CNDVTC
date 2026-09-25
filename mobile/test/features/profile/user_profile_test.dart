@@ -47,5 +47,16 @@ void main() {
 
       expect(restored, equals(sampleProfile));
     });
+
+    test('isAdmin mặc định false và đi qua được vòng toJson/fromJson', () {
+      expect(sampleProfile.isAdmin, isFalse);
+
+      final admin = sampleProfile.copyWith(isAdmin: true);
+      final restored = UserProfile.fromJson(admin.toJson());
+
+      expect(restored.isAdmin, isTrue);
+      expect(restored, equals(admin));
+      expect(restored == sampleProfile, isFalse);
+    });
   });
 }

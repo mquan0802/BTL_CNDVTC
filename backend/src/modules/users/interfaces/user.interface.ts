@@ -7,6 +7,7 @@ export interface UserSummary {
 export interface OwnProfile extends UserSummary {
   email: string;
   status: 'ACTIVE' | 'LOCKED';
+  isAdmin: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -31,12 +31,17 @@ class FakeProfileStorage implements ProfileStorage {
 /// Fake để tránh gọi mạng thật trong widget test — trả về dữ liệu bất biến
 /// khớp với FakeProfileStorage, mô phỏng phản hồi từ backend.
 class FakeProfileService implements ProfileService {
+  FakeProfileService({this.isAdmin = false});
+
+  final bool isAdmin;
+
   @override
   Future<Map<String, dynamic>> getOwnProfile() async => {
         'id': 'test_id',
         'displayName': 'Nguyễn Văn A',
         'email': 'dtu0707@gmail.com',
         'avatarUrl': null,
+        'isAdmin': isAdmin,
       };
 
   @override
@@ -187,6 +192,46 @@ void main() {
         find.text('Bạn có chắc chắn muốn thoát khỏi phiên đăng nhập hiện tại không?'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('ẩn mục Quản trị với người dùng thường', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quản trị'), findsNothing);
+    });
+
+    testWidgets('hiện mục Quản trị khi server trả isAdmin = true', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService(isAdmin: true)),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quản trị'), findsOneWidget);
     });
   });
 }

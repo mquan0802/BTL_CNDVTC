@@ -1,7 +1,7 @@
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { UserEntity } from '../../modules/auth/entities/user.entity';
-import { seedDemoUser } from './user.seed';
+import { seedAdminUser, seedDemoUser } from './user.seed';
 
 describe('seedDemoUser', () => {
   it('creates the demo account with a bcrypt password hash when it does not exist', async () => {
@@ -46,6 +46,23 @@ describe('seedDemoUser', () => {
     expect(user.id).toBe('existing-user-id');
     expect(user.googleId).toBe('existing-google-id');
     expect(user.username).toBe('dtu0707');
+    expect(user.status).toBe('ACTIVE');
+    await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash)).resolves.toBe(true);
+  });
+});
+
+describe('seedAdminUser', () => {
+  it('creates the admin account with a bcrypt password hash when it does not exist', async () => {
+    const repository = {
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn((data: Partial<UserEntity>) => Object.assign(new UserEntity(), data)),
+      save: jest.fn((user: UserEntity) => Promise.resolve(user))
+    } as unknown as Repository<UserEntity>;
+
+    const user = await seedAdminUser(repository);
+
+    expect(user.email).toBe('dtu161205@gmail.com');
+    expect(user.username).toBe('dtu161205');
     expect(user.status).toBe('ACTIVE');
     await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash)).resolves.toBe(true);
   });

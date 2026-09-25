@@ -96,6 +96,7 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
       name: remote['displayName'] as String?,
       email: remote['email'] as String?,
       avatarUrl: remote['avatarUrl'] as String?,
+      isAdmin: remote['isAdmin'] as bool?,
     );
   }
 }

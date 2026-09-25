@@ -4,12 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
 import '../../friends/data/friends_service.dart';
+import '../../share_channels/presentation/share_link_bottom_sheet.dart';
+import '../data/profile_storage.dart';
 import '../domain/user_profile.dart';
 import 'user_profile_notifier.dart';
 
@@ -149,6 +150,26 @@ class ProfileScreen extends ConsumerWidget {
                 ),
 
                 const SizedBox(height: 24),
+
+                if (profile.isAdmin) ...[
+                  _buildCardGroup(
+                    cardBg: cardBg,
+                    borderColor: borderColor,
+                    children: [
+                      _buildListTile(
+                        icon: Icons.admin_panel_settings_outlined,
+                        iconBgColor: tileIconBg,
+                        iconColor: tileIconColor,
+                        title: 'Quản trị',
+                        subtitle: 'Cấu hình kênh chia sẻ và hệ thống',
+                        titleColor: titleColor,
+                        subtitleColor: subtitleColor,
+                        onTap: () => context.push(AppRoute.admin),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                ],
 
                 // ─── Thẻ 2: Tùy chọn ───
                 Text(
@@ -431,7 +452,7 @@ class ProfileScreen extends ConsumerWidget {
                 iconBg: colorScheme.secondaryContainer,
                 iconColor: colorScheme.onSecondaryContainer,
                 textColor: subtitleColor,
-                onTap: () => SharePlus.instance.share(ShareParams(text: deepLink)),
+                onTap: () => showShareLinkBottomSheet(context, link: deepLink),
               ),
             ],
           ),
@@ -601,6 +622,8 @@ class ProfileScreen extends ConsumerWidget {
             onPressed: () async {
               Navigator.pop(dialogContext);
               await ref.read(authServiceProvider).signOut();
+              await ref.read(profileStorageProvider).clear();
+              ref.invalidate(userProfileNotifierProvider);
               if (context.mounted) {
                 context.go(AppRoute.login);
               }
