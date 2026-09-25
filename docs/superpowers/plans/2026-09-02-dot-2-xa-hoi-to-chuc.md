@@ -31,17 +31,16 @@ Các gói ở đợt này gần như **độc lập hoàn toàn với nhau** —
 | **Chặn** | G2-2, G2-8 |
 | **Ước lượng** | 4 ngày công |
 
-**Mục tiêu.** Quan hệ bạn bè hai chiều có trạng thái chờ chấp nhận, tạo qua liên kết chia sẻ hoặc mã QR theo mô hình tương tự ứng dụng Locket.
+**Mục tiêu.** Quan hệ bạn bè hai chiều có trạng thái chờ chấp nhận, gửi trực tiếp bằng `userId` theo mô hình Facebook: lời mời PENDING **không hết hạn**, tồn tại tới khi được chấp nhận, từ chối, hoặc gỡ.
 
 **Phạm vi file (sở hữu độc quyền).** `backend/src/modules/friendships/**`
 
 **Giao diện công khai.**
 
 ```
-POST   /friends/invite-token                    -> { token, expiresAt, deepLink }
-POST   /friends/accept          { token }       -> tạo quan hệ bạn bè
+POST   /friends/requests        { receiverId }  -> tạo lời mời PENDING
 GET    /friends                                 -> danh sách bạn đã kết
-GET    /friends/requests                        -> lời mời đang chờ mình xử lý
+GET    /friends/requests                        -> lời mời đang chờ mình xử lý (mình là receiver)
 POST   /friends/requests/:id/accept
 POST   /friends/requests/:id/decline
 DELETE /friends/:userId                         -> xóa bạn, im lặng
@@ -54,12 +53,12 @@ export class FriendshipsService {
 }
 ```
 
+**Quyết định bỏ cơ chế token mời (cập nhật sau khi lập kế hoạch, trước khi triển khai).** Bản nháp ban đầu của gói này dùng token dùng chung qua link/QR kiểu Locket (`POST /friends/invite-token`, `POST /friends/accept { token }`), quét xong kết bạn ngay không cần bước chấp nhận. Xem lại thấy hai vấn đề: (1) ngay cả Locket cũng không kết bạn ngay khi quét — vẫn tạo ra một lời mời PENDING chờ xác nhận, nên token không né được bước chấp nhận; (2) việc mời người **chưa cài app** qua link công khai là phạm vi của G2-2/G2-8 (đợt sau), không phải của gói kết bạn cơ bản này. Do đó gói này bỏ hẳn token: gửi lời mời trực tiếp bằng `userId` (tìm kiếm tay), lời mời không hết hạn giống Facebook, dùng thẳng bảng `friend_requests` đã có sẵn (`sender_id`, `receiver_id`, `status`), không cần thêm bảng hay cột `expires_at`. Khi G2-2/G2-8 làm luồng quét link cho người đã cài app, chỉ cần resolve link/QR ra `userId` của người kia rồi gọi lại đúng `POST /friends/requests` này — không cần API riêng.
+
 **Hai hành vi phải cài đúng** (Mục 7.2):
 
 1. **Xóa bạn thực hiện im lặng, không thông báo cho người bị xóa.** Và mọi dữ liệu liên quan giữ nguyên: các nhóm chung vẫn hoạt động bình thường, công nợ giữa hai người **không bị ảnh hưởng**, lịch sử không thay đổi. Xóa bạn chỉ gỡ quan hệ trong danh bạ. Đây là điểm dễ cài sai thành xóa dây chuyền.
-2. Có lời mời kết bạn thì đẩy thông báo tới người nhận — đẩy job vào hàng đợi, worker là G3-3.
-
-**Về token mời.** Token phải hết hạn (đề nghị 7 ngày), dùng được nhiều lần hay một lần là quyết định của người làm gói — ghi lý do vào mã. Token là chuỗi ngẫu nhiên đủ dài, không phải id người dùng mã hóa base64.
+2. Có lời mời kết bạn thì đẩy thông báo tới người nhận — chưa có hạ tầng hàng đợi (BullMQ) trong repo, nên gói này định nghĩa interface `FriendNotificationDispatcher` + implementation no-op (log), tiêm qua DI token giống pattern `NoopBalanceChecker` ở `groups.module.ts`; worker thật nối vào sau ở G3-3 mà không phải sửa `FriendshipsService`.
 
 **Không thuộc gói này.** Không làm màn hình quét QR (G2-8). Không làm mời vào nhóm (G2-2).
 
@@ -67,9 +66,9 @@ export class FriendshipsService {
 
 - Xóa bạn → nhóm chung vẫn còn cả hai người, số dư giữa hai người **không đổi**
 - Xóa bạn → không sinh job thông báo nào
-- Token hết hạn → từ chối
 - Tự kết bạn với chính mình → từ chối
-- Kết bạn hai lần → không tạo bản ghi trùng
+- Gửi lời mời khi đã là bạn, hoặc đã có lời mời PENDING (bất kỳ chiều nào) → từ chối, không tạo bản ghi trùng
+- Chấp nhận lời mời bởi người không phải `receiver` → từ chối
 
 **Xong khi.**
 

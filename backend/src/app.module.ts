@@ -6,6 +6,7 @@ import { envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { FriendshipsModule } from './modules/friendships/friendships.module';
 import { GroupsModule } from './modules/groups/groups.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { UsersModule } from './modules/users/users.module';
@@ -34,7 +35,8 @@ import { SharedModule } from './shared/shared.module';
     AuthModule,
     UploadModule,
     UsersModule,
-    GroupsModule
+    GroupsModule,
+    FriendshipsModule
 
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ]
