@@ -230,7 +230,17 @@ Bổ sung một **đường đăng nhập demo bằng email và mật khẩu**, 
 
 ### 7.2 Kết bạn và mời vào nhóm
 
-Kết bạn qua **liên kết chia sẻ hoặc mã QR** (mô hình tương tự ứng dụng Locket). Khi có lời mời, hệ thống đẩy thông báo tới người nhận.
+**Quyết định cập nhật (thay cho bản nháp token/QR ban đầu).** Gửi lời mời kết bạn **trực tiếp bằng userId**, giống Facebook: lời mời ở trạng thái PENDING và **không hết hạn**, tồn tại tới khi được chấp nhận, từ chối, hoặc một trong hai bên xóa bạn. Bỏ hẳn cơ chế token dùng chung/QR ban đầu vì hai lý do: (1) ngay cả mô hình Locket cũng không kết bạn ngay khi quét — vẫn tạo ra một lời mời chờ xác nhận, nên token không né được bước chấp nhận; (2) việc mời người **chưa cài ứng dụng** qua link công khai là một bài toán khác (chuỗi cài-đặt-trễ, App Links/Universal Links), tách riêng ở phần "Mời vào nhóm" bên dưới.
+
+**Kết bạn qua deep link cá nhân.** Mỗi tài khoản có một deep link cố định dạng `group_expense://friend/<userId>` — tĩnh, dùng lại được, không hết hạn, vì `userId` (UUID) đã đủ dài để không đoán được nên không cần mã hóa hay token riêng. Khi quét/mở link, ứng dụng hiện trước thông tin công khai của người đó (tên, ảnh đại diện) kèm nút "Thêm bạn bè"; bấm nút này gọi đúng luồng gửi lời mời kết bạn ở trên — không có API hay bảng dữ liệu riêng cho "link mời".
+
+**Chia sẻ liên kết kết bạn.** Nút chia sẻ mở một bảng chọn kênh (SMS, Zalo, "Khác"...) thay vì luôn dùng share sheet của hệ điều hành. Danh sách kênh và cách mở từng kênh **lấy từ dữ liệu do quản trị viên cấu hình** (Mục 7.10), không viết cứng trong ứng dụng — thêm một kênh mới không cần sửa mã nguồn hay phát hành lại ứng dụng. Ứng dụng chỉ biết sẵn ba kiểu hành vi chung:
+
+- `url_template` — mở một URL dựng từ mẫu, thay `{link}` bằng liên kết đã mã hóa URL. Ví dụ SMS `sms:?body={link}`, Telegram `https://t.me/share/url?url={link}`.
+- `copy_then_open` — sao chép liên kết vào clipboard rồi mở URL, kèm hướng dẫn dán thủ công. Dành cho các ứng dụng không nhận nội dung chia sẻ từ bên ngoài, điển hình là Zalo (`zalo://`) — Zalo không cung cấp API chia sẻ kèm nội dung công khai cho bên thứ ba.
+- `system_share` — mở share sheet của hệ điều hành.
+
+Nếu mở URL thất bại (máy không cài ứng dụng tương ứng), ứng dụng lùi về share sheet của hệ điều hành. Giới hạn của cách làm này: một kênh cần kiểu hành vi thực sự mới (ví dụ bắt buộc tích hợp SDK riêng của một ứng dụng) vẫn phải sửa mã nguồn — nhưng phần lớn ứng dụng nhắn tin phổ biến đều rơi vào một trong ba kiểu trên.
 
 **Xóa bạn:** thực hiện im lặng, **không thông báo** cho người bị xóa. Mọi dữ liệu liên quan được giữ nguyên: các nhóm chung vẫn hoạt động bình thường, công nợ giữa hai người không bị ảnh hưởng, lịch sử không thay đổi. Xóa bạn chỉ gỡ quan hệ trong danh bạ.
 
@@ -357,6 +367,19 @@ Tổng chi tiêu của nhóm theo khoảng thời gian; phân bổ theo danh m�
 ### 7.10 Quản trị hệ thống
 
 Trang web nội bộ, **chỉ-đọc** với dữ liệu tài chính: danh sách người dùng và nhóm, khóa hoặc mở khóa tài khoản vi phạm, xem log hệ thống và trạng thái hàng đợi. Không có bất kỳ chức năng nào cho phép sửa khoản chi, sửa số dư, hay xóa nhật ký của một nhóm.
+
+**Lát cắt đầu tiên đã triển khai: cấu hình kênh chia sẻ.** Trước khi có toàn bộ trang quản trị nói trên, phần đầu tiên được xây là quản lý danh sách kênh chia sẻ liên kết kết bạn (Mục 7.2) — vì đây là chức năng nhỏ, độc lập, không đụng dữ liệu tài chính, phù hợp làm trước để có một khung admin dùng lại được.
+
+- **Xác thực admin (tạm thời).** Hệ thống chưa có vai trò (`role`) hay bảng tài khoản admin riêng. Danh tính admin được xác định bằng **danh sách email cho phép** đọc từ biến môi trường (`ADMIN_EMAILS`), so khớp với email của người dùng đã đăng nhập JWT bình thường. Đây là lựa chọn có chủ đích cho quy mô nhỏ hiện tại, đánh đổi lấy việc không cần thêm migration hay luồng đăng nhập riêng.
+  - *Đường mở rộng khi cần:* thêm cột `role` (`ADMIN`/`MEMBER`) vào bảng `users`, đổi phần kiểm tra bên trong `AdminGuard` từ so khớp email sang so khớp `role`, gán vai trò ban đầu cho các email trong danh sách cũ. Do `AdminGuard` chỉ có một hợp đồng duy nhất (ném lỗi 403 nếu không phải admin), các controller dùng guard này không cần sửa gì khi đổi cơ chế bên trong.
+- **Giao diện quản trị nằm trong ứng dụng di động.** Ở lát cắt này chưa làm trang web quản trị (để dành cho phần quản trị đầy đủ). `GET /users/me` trả thêm cờ `isAdmin` (tính từ `ADMIN_EMAILS`); màn Hồ sơ chỉ hiện mục "Quản trị" khi cờ này bật. Admin đăng nhập ứng dụng như người dùng thường, nên không cần luồng đăng nhập riêng. Cờ `isAdmin` chỉ dùng để ẩn/hiện giao diện — quyền thật vẫn do `AdminGuard` kiểm tra ở máy chủ.
+- **Dữ liệu.** Bảng `share_channels`: `id, key, label, icon_url, launch_type, url_template, enabled, sort_order`. `key` là mã định danh duy nhất, không đổi sau khi tạo. `launch_type` thuộc một trong ba kiểu ở Mục 7.2. Seed sẵn ba kênh: `sms` (`url_template`, `sms:?body={link}`), `zalo` (`copy_then_open`, `zalo://`), `other` (`system_share`).
+- **Kênh cấu hình động.** Quản trị viên **tạo kênh mới** và **sửa** mọi thuộc tính (trừ `key`) ngay trên ứng dụng; thay đổi có hiệu lực với mọi người dùng ở lần mở bảng chia sẻ kế tiếp, không cần phát hành lại ứng dụng. Không có thao tác xóa — tắt kênh là đủ, và tránh xóa nhầm.
+- **Kiểm tra dữ liệu khi lưu kênh** (vì mobile sẽ mở đúng URL này trên máy người dùng): kiểu `url_template` bắt buộc mẫu chứa `{link}`; kiểu `url_template` và `copy_then_open` bắt buộc có mẫu URL; từ chối các scheme `javascript:`, `data:`, `file:`; `icon_url` nếu có phải là URL `https`.
+- **API.** `GET /share-channels` (người dùng thường, chỉ trả kênh đang bật, sắp theo `sort_order`) · `GET /admin/share-channels` (mọi kênh kể cả đang tắt) · `POST /admin/share-channels` · `PATCH /admin/share-channels/:id` (cập nhật một phần). Ba endpoint admin yêu cầu `AdminGuard`.
+- **Hai khối chưa triển khai, hiển thị placeholder.** Màn quản trị có sẵn hai mục **"Cấu hình hệ thống"** và **"Đẩy thông báo"**, hiện chỉ hiển thị nhãn "đang trong quá trình phát triển", chưa có chức năng thật:
+  - *Đẩy thông báo* cần cả một hạ tầng chưa tồn tại: tích hợp Firebase Cloud Messaging, bảng lưu device token theo người dùng, và hàng đợi xử lý (cùng loại hạ tầng mà Mục 7.7 và module kết bạn ở Mục 7.2 đang chờ — xem `FriendNotificationDispatcher` no-op trong mã nguồn). Không xây dở phần này để tránh tạo ra một hạ tầng nửa vời khó dùng lại đúng cách khi làm thật.
+  - *Cấu hình hệ thống* nói chung chưa có mục cụ thể nào khác ngoài kênh chia sẻ; để ngỏ, bổ sung dần khi phát sinh nhu cầu.
 
 ### 7.11 Tìm kiếm và lọc khoản chi
 

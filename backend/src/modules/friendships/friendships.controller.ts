@@ -4,6 +4,7 @@ import { SwaggerDoc } from 'src/shared/utils';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UserEntity } from '../auth/entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PublicUserResponseDto } from '../users/dto/user-response.dto';
 import { UsersService } from '../users/users.service';
 import { CreateFriendRequestDto } from './dto/create-friend-request.dto';
 import { FriendRequestResponseDto, FriendResponseDto } from './dto/friend-response.dto';
@@ -24,6 +25,15 @@ export class FriendshipsController {
   async listFriends(@CurrentUser() user: UserEntity) {
     const friends = await this.friendshipsService.listFriends(user.id);
     return friends.map(({ friend, friendDate }) => ({ ...friend, friendDate }));
+  }
+
+  @Get('link/:userId')
+  @SwaggerDoc({
+    summary: 'Preview an account by its friend QR code / deep link before sending a request',
+    responseType: PublicUserResponseDto
+  })
+  getFriendLinkPreview(@Param('userId') userId: string) {
+    return this.friendshipsService.getFriendLinkPreview(userId);
   }
 
   @Post('requests')

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/features/friends/data/friends_service.dart';
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
@@ -52,6 +53,12 @@ class FakeProfileService implements ProfileService {
   }
 }
 
+/// Fake để tránh gọi mạng thật khi ProfileScreen tải số lượng bạn bè.
+class FakeFriendsService implements FriendsService {
+  @override
+  Future<List<dynamic>> getFriends() async => const [];
+}
+
 void main() {
   group('ProfileScreen Widget Tests', () {
     testWidgets('renders all profile sections and user information', (tester) async {
@@ -64,6 +71,7 @@ void main() {
           overrides: [
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -76,8 +84,10 @@ void main() {
       // Verify Header User Info
       expect(find.text('Hồ sơ cá nhân'), findsOneWidget);
       expect(find.text('Nguyễn Văn A'), findsOneWidget);
-      expect(find.textContaining('dtu0707@gmail.com'), findsOneWidget);
-      expect(find.text('Chỉnh sửa hồ sơ'), findsOneWidget);
+      expect(find.textContaining('group_expense.app/u/'), findsOneWidget);
+      expect(find.text('0 người bạn'), findsOneWidget);
+      expect(find.text('Sao chép liên kết'), findsOneWidget);
+      expect(find.text('Chia sẻ liên kết'), findsOneWidget);
 
       // Verify Options and Sections
       expect(find.text('Đổi mật khẩu'), findsOneWidget);
@@ -100,6 +110,7 @@ void main() {
           overrides: [
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -129,6 +140,7 @@ void main() {
           overrides: [
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -138,10 +150,10 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Chỉnh sửa hồ sơ'));
+      await tester.tap(find.byIcon(Icons.edit));
       await tester.pumpAndSettle();
 
-      expect(find.text('Chỉnh sửa hồ sơ'), findsWidgets);
+      expect(find.text('Chỉnh sửa hồ sơ'), findsOneWidget);
       expect(find.text('Họ và tên'), findsOneWidget);
       expect(find.text('Lưu'), findsOneWidget);
     });
@@ -156,6 +168,7 @@ void main() {
           overrides: [
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),

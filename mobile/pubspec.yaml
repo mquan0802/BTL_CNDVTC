@@ -42,6 +42,7 @@ dependencies:
   firebase_auth: ^5.5.1
   google_sign_in: ^6.2.2
   image_picker: ^1.1.2
+  share_plus: ^13.3.0
 
 dev_dependencies:
   flutter_test:

@@ -175,6 +175,19 @@ describe('FriendshipsService', () => {
     expect(friendshipRepo.delete).toHaveBeenCalledWith({ userLowId: 'user-a', userHighId: 'user-z' });
   });
 
+  it('xem trước link kết bạn trả về đúng hồ sơ công khai của người đó', async () => {
+    usersService.getPublicProfile.mockResolvedValue({
+      id: 'user-b',
+      displayName: 'Người B',
+      avatarUrl: null
+    });
+
+    const preview = await service.getFriendLinkPreview('user-b');
+
+    expect(usersService.getPublicProfile).toHaveBeenCalledWith('user-b');
+    expect(preview).toEqual({ id: 'user-b', displayName: 'Người B', avatarUrl: null });
+  });
+
   it('xóa bạn bè chỉ xóa đúng dòng friendships, không đụng tới nhóm hay công nợ', async () => {
     // FriendshipsService không được tiêm GroupsService/BalanceChecker (xem
     // friendships.module.ts), nên về mặt kiến trúc không có cách nào để xóa

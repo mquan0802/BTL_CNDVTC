@@ -1,14 +1,27 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
+import '../../friends/data/friends_service.dart';
 import '../domain/user_profile.dart';
 import 'user_profile_notifier.dart';
+
+/// Deep link kết bạn của một tài khoản — tĩnh, dùng lại được, không hết hạn
+/// (xem `FriendshipsService.getFriendLinkPreview` ở backend).
+String _friendDeepLink(String userId) => 'group_expense://friend/$userId';
+
+/// Chuỗi hiển thị rút gọn cho đẹp mắt, khác với deep link thật dùng để copy/share.
+String _friendLinkDisplay(String userId) {
+  final shortId = userId.length >= 8 ? userId.substring(0, 8) : userId;
+  return 'group_expense.app/u/$shortId';
+}
 
 /// Màn hình Hồ sơ cá nhân (Profile) — Hiển thị và quản lý thông tin người dùng,
 /// tùy chọn giao diện tối/sáng, thông báo và hỗ trợ.
@@ -62,8 +75,8 @@ class ProfileScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // ─── Header: Thẻ người dùng ───
-                _buildUserHeaderCard(
+                // ─── Header: Card chia sẻ hồ sơ (kiểu Locket) ───
+                _buildShareProfileCard(
                   context,
                   ref,
                   profile,
@@ -281,7 +294,7 @@ class ProfileScreen extends ConsumerWidget {
 
   // ─── Helper Widgets ───
 
-  Widget _buildUserHeaderCard(
+  Widget _buildShareProfileCard(
     BuildContext context,
     WidgetRef ref,
     UserProfile profile, {
@@ -292,9 +305,12 @@ class ProfileScreen extends ConsumerWidget {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final primaryGreen = colorScheme.primary;
+    final deepLink = _friendDeepLink(profile.id);
+    final linkDisplay = _friendLinkDisplay(profile.id);
+    final friendsCountAsync = ref.watch(friendsCountProvider);
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(24),
@@ -307,86 +323,152 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
         children: [
-          // Avatar
-          CircleAvatar(
-            radius: 36,
-            backgroundColor: primaryGreen.withValues(alpha: 0.1),
-            backgroundImage: profile.avatarUrl != null &&
-                    profile.avatarUrl!.isNotEmpty
-                ? NetworkImage(profile.avatarUrl!)
-                : null,
-            child: profile.avatarUrl == null || profile.avatarUrl!.isEmpty
-                ? Text(
-                    profile.name.isNotEmpty
-                        ? profile.name[0].toUpperCase()
-                        : 'U',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: primaryGreen,
-                    ),
-                  )
-                : null,
-          ),
-          const SizedBox(width: 16),
-          // Thông tin người dùng
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // Avatar tròn có viền màu, badge bút chì để mở dialog chỉnh sửa.
+          GestureDetector(
+            onTap: () => _showEditProfileDialog(context, ref, profile),
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                Text(
-                  profile.name,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: titleColor,
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: primaryGreen, width: 3),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  profile.email,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: subtitleColor,
+                  child: CircleAvatar(
+                    radius: 40,
+                    backgroundColor: primaryGreen.withValues(alpha: 0.1),
+                    backgroundImage: profile.avatarUrl != null && profile.avatarUrl!.isNotEmpty
+                        ? NetworkImage(profile.avatarUrl!)
+                        : null,
+                    child: profile.avatarUrl == null || profile.avatarUrl!.isEmpty
+                        ? Text(
+                            profile.name.isNotEmpty ? profile.name[0].toUpperCase() : 'U',
+                            style: TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.bold,
+                              color: primaryGreen,
+                            ),
+                          )
+                        : null,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 8),
-                InkWell(
-                  onTap: () => _showEditProfileDialog(context, ref, profile),
-                  borderRadius: BorderRadius.circular(12),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: primaryGreen.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
+                      color: primaryGreen,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: cardBg, width: 2),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.edit_outlined, size: 14, color: primaryGreen),
-                        SizedBox(width: 4),
-                        Text(
-                          'Chỉnh sửa hồ sơ',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: primaryGreen,
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: const Icon(Icons.edit, size: 14, color: Colors.white),
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            profile.name,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: titleColor,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.link_rounded, size: 14, color: subtitleColor),
+              const SizedBox(width: 4),
+              Text(
+                linkDisplay,
+                style: TextStyle(fontSize: 13, color: subtitleColor),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _buildRoundActionButton(
+                icon: Icons.people_alt_rounded,
+                label: switch (friendsCountAsync) {
+                  AsyncData(:final value) => '$value người bạn',
+                  AsyncError() => '— người bạn',
+                  _ => '… người bạn',
+                },
+                iconBg: colorScheme.secondaryContainer,
+                iconColor: colorScheme.onSecondaryContainer,
+                textColor: subtitleColor,
+                onTap: null,
+              ),
+              _buildRoundActionButton(
+                icon: Icons.copy_rounded,
+                label: 'Sao chép liên kết',
+                iconBg: colorScheme.secondaryContainer,
+                iconColor: colorScheme.onSecondaryContainer,
+                textColor: subtitleColor,
+                onTap: () async {
+                  await Clipboard.setData(ClipboardData(text: deepLink));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Đã sao chép liên kết kết bạn')),
+                    );
+                  }
+                },
+              ),
+              _buildRoundActionButton(
+                icon: Icons.ios_share_rounded,
+                label: 'Chia sẻ liên kết',
+                iconBg: colorScheme.secondaryContainer,
+                iconColor: colorScheme.onSecondaryContainer,
+                textColor: subtitleColor,
+                onTap: () => SharePlus.instance.share(ShareParams(text: deepLink)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoundActionButton({
+    required IconData icon,
+    required String label,
+    required Color iconBg,
+    required Color iconColor,
+    required Color textColor,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+            child: Icon(icon, color: iconColor, size: 22),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: 76,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: textColor),
             ),
           ),
         ],

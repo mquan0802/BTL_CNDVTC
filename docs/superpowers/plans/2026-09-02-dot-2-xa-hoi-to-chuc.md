@@ -38,6 +38,7 @@ Các gói ở đợt này gần như **độc lập hoàn toàn với nhau** —
 **Giao diện công khai.**
 
 ```
+GET    /friends/link/:userId                    -> xem trước tài khoản khi mở deep link kết bạn
 POST   /friends/requests        { receiverId }  -> tạo lời mời PENDING
 GET    /friends                                 -> danh sách bạn đã kết
 GET    /friends/requests                        -> lời mời đang chờ mình xử lý (mình là receiver)
@@ -371,9 +372,11 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 
 **Không thuộc gói này.** Không làm trang quản trị đẹp. Đây là trang nội bộ, bảng HTML là đủ.
 
+**Đã triển khai trước một lát cắt nhỏ (xem thiết kế đầy đủ ở Mục 7.2 và 7.10 của đặc tả; plan chi tiết: [2026-09-26-cau-hinh-kenh-chia-se.md](2026-09-26-cau-hinh-kenh-chia-se.md)).** Trước khi gói này được làm trọn vẹn, phần cấu hình kênh chia sẻ liên kết kết bạn đã dùng luôn `backend/src/modules/admin/**` làm nơi đặt `AdminGuard` và các endpoint `GET/POST/PATCH /admin/share-channels`, vì đây là chức năng nhỏ, không đụng dữ liệu tài chính, phù hợp bootstrap khung admin trước. Kênh chia sẻ cấu hình động (admin tạo/sửa kênh, không cần phát hành lại ứng dụng). Giao diện quản trị của lát cắt này nằm **trong ứng dụng di động** (mục "Quản trị" ở màn Hồ sơ, chỉ hiện khi `GET /users/me` trả `isAdmin = true`), **chưa làm** `backend/admin-web/**`. Xác thực admin hiện tạm bằng danh sách email trong biến môi trường `ADMIN_EMAILS` — cần thay bằng `role` trong `users` khi gói này được làm đầy đủ với `admin/users`, `admin/groups`. Màn quản trị có sẵn hai khối **"Cấu hình hệ thống"** và **"Đẩy thông báo"** ở dạng placeholder "đang phát triển", chưa có chức năng.
+
 **Kiểm thử bắt buộc.**
 
-- Không tồn tại endpoint `admin` nào ghi vào bảng tài chính — kiểm bằng cách liệt kê toàn bộ route của module và khẳng định chỉ có hai route ghi là lock và unlock
+- Không tồn tại endpoint `admin` nào ghi vào **bảng tài chính** — kiểm bằng cách liệt kê toàn bộ route của module và khẳng định chỉ có hai route ghi vào dữ liệu tài chính/tài khoản là lock và unlock (`POST` và `PATCH /admin/share-channels` được phép ghi vì `share_channels` không phải dữ liệu tài chính)
 - Người dùng thường gọi endpoint admin → 403
 - Khóa tài khoản → refresh token của người đó bị thu hồi ngay, họ không dùng tiếp được
 - Nhật ký nhóm không có endpoint xóa nào trong module admin

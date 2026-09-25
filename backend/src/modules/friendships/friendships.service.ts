@@ -79,6 +79,17 @@ export class FriendshipsService {
     await this.friendRequestRepo.save(request);
   }
 
+  /**
+   * Xem trước tài khoản khi quét QR/mở deep link kết bạn của họ.
+   *
+   * Tách riêng khỏi `UsersService.getPublicProfile` (dù gọi lại nó) để chỗ
+   * này có sẵn một nơi thêm logic riêng cho luồng kết bạn qua link sau này
+   * (ví dụ: kèm cờ `isFriend`, chặn xem link của người đã chặn mình...).
+   */
+  async getFriendLinkPreview(targetUserId: string): Promise<UserSummary> {
+    return this.usersService.getPublicProfile(targetUserId);
+  }
+
   /** Danh sách bạn đã kết, kèm thông tin cơ bản của người kia. */
   async listFriends(userId: string): Promise<Array<{ friend: UserSummary; friendDate: Date }>> {
     const rows = await this.friendshipRepo
