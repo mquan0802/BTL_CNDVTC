@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
@@ -100,6 +101,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const LoginScreen(),
       ),
 
+      // ── Quản trị (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: AppRoute.admin,
+        name: 'admin',
+        builder: (context, state) => const AdminScreen(),
+      ),
+
       // >>> Các route của từng tính năng được thêm vào đây <<<
     ],
     errorBuilder: (context, state) => Scaffold(
@@ -120,4 +128,5 @@ class AppRoute {
   static const String activity = '/activity';
   static const String profile = '/profile';
   static const String login = '/login';
+  static const String admin = '/admin';
 }

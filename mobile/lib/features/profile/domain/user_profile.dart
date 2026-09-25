@@ -11,6 +11,7 @@ class UserProfile {
     this.notificationsEnabled = true,
     this.currency = 'VNĐ',
     this.language = 'Tiếng Việt',
+    this.isAdmin = false,
   });
 
   final String id;
@@ -21,6 +22,7 @@ class UserProfile {
   final bool notificationsEnabled;
   final String currency;
   final String language;
+  final bool isAdmin;
 
   /// Tạo bản sao với một số thuộc tính được thay đổi.
   UserProfile copyWith({
@@ -32,6 +34,7 @@ class UserProfile {
     bool? notificationsEnabled,
     String? currency,
     String? language,
+    bool? isAdmin,
   }) {
     return UserProfile(
       id: id ?? this.id,
@@ -42,6 +45,7 @@ class UserProfile {
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       currency: currency ?? this.currency,
       language: language ?? this.language,
+      isAdmin: isAdmin ?? this.isAdmin,
     );
   }
 
@@ -56,6 +60,7 @@ class UserProfile {
       'notificationsEnabled': notificationsEnabled,
       'currency': currency,
       'language': language,
+      'isAdmin': isAdmin,
     };
   }
 
@@ -70,6 +75,7 @@ class UserProfile {
       notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
       currency: json['currency'] as String? ?? 'VNĐ',
       language: json['language'] as String? ?? 'Tiếng Việt',
+      isAdmin: json['isAdmin'] as bool? ?? false,
     );
   }
 
@@ -89,7 +95,8 @@ class UserProfile {
         other.darkMode == darkMode &&
         other.notificationsEnabled == notificationsEnabled &&
         other.currency == currency &&
-        other.language == language;
+        other.language == language &&
+        other.isAdmin == isAdmin;
   }
 
   @override
@@ -103,6 +110,7 @@ class UserProfile {
       notificationsEnabled,
       currency,
       language,
+      isAdmin,
     );
   }
 }

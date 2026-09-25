@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { isAdminEmail } from '../admin/is-admin-email';
 import { UserEntity } from '../auth/entities/user.entity';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpsertPayoutAccountDto } from './dto/upsert-payout-account.dto';
@@ -85,6 +86,7 @@ export class UsersService {
       ...this.toSummary(user),
       email: user.email,
       status: user.status,
+      isAdmin: isAdminEmail(user.email),
       createdAt: user.createdAt,
       updatedAt: user.updatedAt
     };

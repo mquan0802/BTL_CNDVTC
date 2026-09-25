@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
+import '../../profile/data/profile_storage.dart';
+import '../../profile/presentation/user_profile_notifier.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -30,6 +32,14 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  /// Xóa cache hồ sơ và buộc tải lại từ máy chủ cho phiên đăng nhập mới —
+  /// nếu không, `UserProfileNotifier` (khởi tạo từ lúc app mở, trước khi biết
+  /// ai đăng nhập) vẫn giữ dữ liệu của tài khoản trước đó, kể cả cờ `isAdmin`.
+  Future<void> _resetProfileForNewSession(WidgetRef ref) async {
+    await ref.read(profileStorageProvider).clear();
+    ref.invalidate(userProfileNotifierProvider);
+  }
+
   String _getErrorMessage(Object error) {
     if (error is ApiException) return error.message;
     if (error is DioException && error.error is ApiException) {
@@ -50,6 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
       if (result != null) {
+        await _resetProfileForNewSession(ref);
         if (mounted) context.go(AppRoute.home);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -82,7 +93,8 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       if (!mounted) return;
-      context.go(AppRoute.home);
+      await _resetProfileForNewSession(ref);
+      if (mounted) context.go(AppRoute.home);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
