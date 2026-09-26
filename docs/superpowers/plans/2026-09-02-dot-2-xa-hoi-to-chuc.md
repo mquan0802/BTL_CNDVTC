@@ -102,7 +102,7 @@ POST /invites/:token/accept                   [đăng nhập]  -> LINK: { status
 
 # Deep link
 GET  /groups/:id/invite-link                  [OWNER]      -> { token, deepLink }   (tự tạo nếu nhóm chưa có link đang dùng)
-POST /groups/:id/invite-link/rotate           [OWNER]      -> { token, deepLink }   (link cũ mất hiệu lực ngay)
+POST /groups/:id/invite-link/rotate           [OWNER]      -> { token, deepLink, expiresAt }   (link cũ mất hiệu lực ngay; body { expiresAt? }, không truyền = vĩnh viễn)
 GET  /groups/:id/join-requests                [OWNER]      -> yêu cầu đang chờ, kèm tên và ảnh người gửi
 POST /groups/:id/join-requests/:requestId/approve  [OWNER]
 POST /groups/:id/join-requests/:requestId/reject   [OWNER]
