@@ -65,6 +65,7 @@ class GroupDetail {
     required this.avatarUrl,
     required this.status,
     required this.myRole,
+    required this.joinApproval,
     required this.members,
   });
 
@@ -73,9 +74,23 @@ class GroupDetail {
   final String? avatarUrl;
   final String status;
   final String myRole;
+  final String joinApproval;
   final List<GroupMember> members;
 
   bool get isOwner => myRole == 'OWNER';
+  bool get requiresJoinApproval => joinApproval != 'AUTO';
+
+  GroupDetail copyWith({String? joinApproval}) {
+    return GroupDetail(
+      id: id,
+      name: name,
+      avatarUrl: avatarUrl,
+      status: status,
+      myRole: myRole,
+      joinApproval: joinApproval ?? this.joinApproval,
+      members: members,
+    );
+  }
 
   factory GroupDetail.fromJson(Map<String, dynamic> json) {
     return GroupDetail(
@@ -84,6 +99,7 @@ class GroupDetail {
       avatarUrl: json['avatarUrl'] as String?,
       status: json['status'] as String,
       myRole: json['myRole'] as String,
+      joinApproval: json['joinApproval'] as String,
       members: (json['members'] as List<dynamic>)
           .whereType<Map<String, dynamic>>()
           .map(GroupMember.fromJson)
@@ -107,6 +123,20 @@ class GroupsService {
   Future<GroupDetail> getDetail(String groupId) async {
     final response = await _dio.get<Map<String, dynamic>>('/groups/$groupId');
     return GroupDetail.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  /// `joinApproval`: 'REQUIRED' = trưởng nhóm duyệt, 'AUTO' = tự động thêm.
+  Future<String> updateSettings(String groupId, {required String joinApproval}) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      '/groups/$groupId/settings',
+      data: {'joinApproval': joinApproval},
+    );
+    final data = response.data!['data'] as Map<String, dynamic>;
+    return data['joinApproval'] as String;
+  }
+
+  Future<void> addMember(String groupId, String userId) {
+    return _dio.post<void>('/groups/$groupId/members', data: {'userId': userId});
   }
 }
 

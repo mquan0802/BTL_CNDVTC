@@ -10,8 +10,8 @@ import { GroupInvitesService } from './group-invites.service';
 const TOKEN_PARAM = { name: 'token', description: 'Token trong liên kết mời', type: 'string' };
 
 /**
- * Xem trước là công khai (không gắn guard — codebase không có guard toàn cục),
- * còn accept bắt buộc đăng nhập (Mục 7.2).
+ * Xem trước là công khai (không gắn guard xác thực), còn accept bắt buộc
+ * đăng nhập (Mục 7.2).
  */
 @ApiTags('invites')
 @Controller('invites')

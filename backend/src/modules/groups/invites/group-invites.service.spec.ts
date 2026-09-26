@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { BusinessException } from '../../../common/exceptions/business.exception';
 import { GroupErrorCode } from '../constants/group-error-code.constant';
 import { GroupMemberEntity } from '../entities/group-member.entity';
+import { GroupSettingsEntity } from '../entities/group-settings.entity';
 import { GroupEntity } from '../entities/group.entity';
 import { GroupsService } from '../groups.service';
 import { GroupInviteEntity } from './entities/group-invite.entity';
@@ -35,7 +36,7 @@ describe('GroupInvitesService', () => {
   let inviteRepo: jest.Mocked<Repository<GroupInviteEntity>>;
   let groupRepo: jest.Mocked<Repository<GroupEntity>>;
   let memberRepo: jest.Mocked<Repository<GroupMemberEntity>>;
-  let groupsService: jest.Mocked<Pick<GroupsService, 'addMember'>>;
+  let groupsService: jest.Mocked<Pick<GroupsService, 'addMember' | 'getSettings'>>;
   let joinRequests: jest.Mocked<Pick<JoinRequestsService, 'create' | 'markApprovedOnDirectJoin'>>;
 
   beforeEach(() => {
@@ -52,7 +53,10 @@ describe('GroupInvitesService', () => {
       findOne: jest.fn().mockResolvedValue({ id: 'group-1', name: 'Đà Lạt', avatarUrl: null })
     } as unknown as jest.Mocked<Repository<GroupEntity>>;
     memberRepo = { count: jest.fn().mockResolvedValue(4) } as unknown as jest.Mocked<Repository<GroupMemberEntity>>;
-    groupsService = { addMember: jest.fn() };
+    groupsService = {
+      addMember: jest.fn(),
+      getSettings: jest.fn().mockResolvedValue({ groupId: 'group-1', joinApproval: 'REQUIRED' })
+    };
     joinRequests = {
       create: jest.fn().mockResolvedValue({ id: 'req-1' }),
       markApprovedOnDirectJoin: jest.fn()
@@ -207,7 +211,11 @@ describe('GroupInvitesService', () => {
   });
 
   describe('accept', () => {
-    it('LINK → tạo yêu cầu chờ duyệt, không thêm thành viên', async () => {
+    it('nhóm REQUIRED (mặc định) → tạo yêu cầu chờ duyệt, không thêm thành viên, dù là deep link', async () => {
+      groupsService.getSettings.mockResolvedValue({
+        groupId: 'group-1',
+        joinApproval: 'REQUIRED'
+      } as GroupSettingsEntity);
       inviteRepo.findOne.mockResolvedValue(makeInvite());
 
       const result = await service.accept('tok-1', 'user-2');
@@ -217,8 +225,22 @@ describe('GroupInvitesService', () => {
       expect(result).toEqual({ status: 'PENDING', requestId: 'req-1' });
     });
 
-    it('QR → vào thẳng và dọn yêu cầu đang chờ của người đó', async () => {
+    it('nhóm REQUIRED → mã QR cũng phải chờ duyệt, không vào thẳng', async () => {
+      groupsService.getSettings.mockResolvedValue({
+        groupId: 'group-1',
+        joinApproval: 'REQUIRED'
+      } as GroupSettingsEntity);
       inviteRepo.findOne.mockResolvedValue(makeInvite({ type: 'QR', expiresAt: new Date(Date.now() + DAY_MS) }));
+
+      const result = await service.accept('tok-1', 'user-2');
+
+      expect(groupsService.addMember).not.toHaveBeenCalled();
+      expect(result).toEqual({ status: 'PENDING', requestId: 'req-1' });
+    });
+
+    it('nhóm AUTO → vào thẳng và dọn yêu cầu đang chờ của người đó, dù là deep link', async () => {
+      groupsService.getSettings.mockResolvedValue({ groupId: 'group-1', joinApproval: 'AUTO' } as GroupSettingsEntity);
+      inviteRepo.findOne.mockResolvedValue(makeInvite());
 
       const result = await service.accept('tok-1', 'user-2');
 
@@ -227,7 +249,8 @@ describe('GroupInvitesService', () => {
       expect(result).toEqual({ status: 'JOINED', groupId: 'group-1' });
     });
 
-    it('QR khi đã là thành viên → lỗi rõ ràng từ addMember, không dọn yêu cầu', async () => {
+    it('nhóm AUTO khi người đó đã là thành viên → lỗi rõ ràng từ addMember, không dọn yêu cầu', async () => {
+      groupsService.getSettings.mockResolvedValue({ groupId: 'group-1', joinApproval: 'AUTO' } as GroupSettingsEntity);
       inviteRepo.findOne.mockResolvedValue(makeInvite({ type: 'QR', expiresAt: new Date(Date.now() + DAY_MS) }));
       groupsService.addMember.mockRejectedValue(new BusinessException(GroupErrorCode.ALREADY_MEMBER, 'already member'));
 
@@ -237,7 +260,8 @@ describe('GroupInvitesService', () => {
       expect(joinRequests.markApprovedOnDirectJoin).not.toHaveBeenCalled();
     });
 
-    it('QR vào nhóm đã lưu trữ → từ chối', async () => {
+    it('nhóm AUTO nhưng đã lưu trữ → từ chối', async () => {
+      groupsService.getSettings.mockResolvedValue({ groupId: 'group-1', joinApproval: 'AUTO' } as GroupSettingsEntity);
       inviteRepo.findOne.mockResolvedValue(makeInvite({ type: 'QR', expiresAt: new Date(Date.now() + DAY_MS) }));
       groupsService.addMember.mockRejectedValue(new BusinessException(GroupErrorCode.GROUP_ARCHIVED, 'archived'));
 

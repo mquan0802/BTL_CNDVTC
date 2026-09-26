@@ -96,8 +96,11 @@ export class GroupInvitesService {
   @Transactional()
   async accept(token: string, userId: string): Promise<AcceptInviteResult> {
     const invite = await this.findValidInvite(token);
+    const settings = await this.groupsService.getSettings(invite.groupId);
 
-    if (invite.type === 'LINK') {
+    // Hành vi vào nhóm phụ thuộc cấu hình của nhóm (joinApproval), không
+    // còn phụ thuộc loại lời mời (deep link hay QR) như trước.
+    if (settings?.joinApproval !== 'AUTO') {
       const request = await this.joinRequestsService.create(invite.groupId, userId);
       return { status: 'PENDING', requestId: request.id };
     }

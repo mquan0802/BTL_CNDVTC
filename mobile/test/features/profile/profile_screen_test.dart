@@ -61,7 +61,7 @@ class FakeProfileService implements ProfileService {
 /// Fake để tránh gọi mạng thật khi ProfileScreen tải số lượng bạn bè.
 class FakeFriendsService implements FriendsService {
   @override
-  Future<List<dynamic>> getFriends() async => const [];
+  Future<List<Friend>> getFriends() async => const [];
 }
 
 void main() {

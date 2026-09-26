@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/network/api_exception.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
@@ -92,13 +93,16 @@ class _InviteManagementSheet extends ConsumerWidget {
           controller: scrollController,
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
           children: [
-            Text('Mời thành viên', style: Theme.of(context).textTheme.titleLarge),
+            Text('Link nhóm', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
             Text('Deep link', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 8),
             linkAsync.when(
               loading: () => const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
-              error: (err, _) => Text('Không tải được link: $err'),
+              error: (err, _) => _InlineError(
+                message: AppFailure.fromDio(err).message ?? 'Không tải được link',
+                onRetry: () => ref.invalidate(_inviteLinkProvider(groupId)),
+              ),
               data: (link) => _InviteLinkCard(
                 link: link,
                 onRotate: () => _rotateLink(context, ref),
@@ -118,7 +122,10 @@ class _InviteManagementSheet extends ConsumerWidget {
             ),
             qrAsync.when(
               loading: () => const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
-              error: (err, _) => Text('Không tải được danh sách mã QR: $err'),
+              error: (err, _) => _InlineError(
+                message: AppFailure.fromDio(err).message ?? 'Không tải được danh sách mã QR',
+                onRetry: () => ref.invalidate(_qrInvitesProvider(groupId)),
+              ),
               data: (invites) => invites.isEmpty
                   ? const Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
@@ -240,6 +247,26 @@ class _QrInviteTile extends StatelessWidget {
         trailing: onRevoke == null
             ? null
             : TextButton(onPressed: onRevoke, child: const Text('Thu hồi')),
+      ),
+    );
+  }
+}
+
+class _InlineError extends StatelessWidget {
+  const _InlineError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Row(
+        children: [
+          Expanded(child: Text(message)),
+          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+        ],
       ),
     );
   }

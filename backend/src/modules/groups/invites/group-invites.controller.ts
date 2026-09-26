@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ResponseMessage } from 'src/common/decorators/response-message.decorator';
 import { SwaggerDoc } from 'src/shared/utils';
@@ -99,10 +99,7 @@ export class GroupInvitesController {
   @HttpCode(HttpStatus.OK)
   @SwaggerDoc({ summary: 'Thu hồi mã QR mời', status: 204, params: [GROUP_ID_PARAM, INVITE_ID_PARAM] })
   @ResponseMessage('Thu hồi mã QR thành công')
-  revokeQrInvite(
-    @CurrentMembership() membership: GroupMemberEntity,
-    @Param('inviteId', ParseUUIDPipe) inviteId: string
-  ) {
+  revokeQrInvite(@CurrentMembership() membership: GroupMemberEntity, @Param('inviteId') inviteId: string) {
     return this.invitesService.revokeQr(membership.groupId, inviteId);
   }
 
@@ -125,7 +122,7 @@ export class GroupInvitesController {
   approveJoinRequest(
     @CurrentMembership() membership: GroupMemberEntity,
     @CurrentUser() user: UserEntity,
-    @Param('requestId', ParseUUIDPipe) requestId: string
+    @Param('requestId') requestId: string
   ) {
     return this.joinRequestsService.approve(membership.groupId, requestId, user.id);
   }
@@ -137,7 +134,7 @@ export class GroupInvitesController {
   rejectJoinRequest(
     @CurrentMembership() membership: GroupMemberEntity,
     @CurrentUser() user: UserEntity,
-    @Param('requestId', ParseUUIDPipe) requestId: string
+    @Param('requestId') requestId: string
   ) {
     return this.joinRequestsService.reject(membership.groupId, requestId, user.id);
   }

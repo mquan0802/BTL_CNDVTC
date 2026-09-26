@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/router/app_router.dart';
 import '../../groups/data/groups_service.dart';
 
@@ -500,7 +501,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(child: CircularProgressIndicator()),
             ),
-            error: (err, _) => Text('Không tải được danh sách nhóm: $err'),
+            error: (err, _) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Row(
+                children: [
+                  Expanded(child: Text(AppFailure.fromDio(err).message ?? 'Không tải được danh sách nhóm')),
+                  TextButton(
+                    onPressed: () => ref.invalidate(_myGroupsProvider),
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            ),
             data: (groups) => groups.isEmpty
                 ? const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),

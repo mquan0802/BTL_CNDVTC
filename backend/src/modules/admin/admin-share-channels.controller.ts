@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -41,7 +41,7 @@ export class AdminShareChannelsController {
     bodyType: UpdateShareChannelDto,
     responseType: ShareChannelResponseDto
   })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateShareChannelDto) {
+  update(@Param('id') id: string, @Body() dto: UpdateShareChannelDto) {
     return this.shareChannelsService.update(id, dto);
   }
 }

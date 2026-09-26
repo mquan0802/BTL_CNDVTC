@@ -5,7 +5,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../data/groups_service.dart';
-import 'invite_management_sheet.dart';
+import 'group_settings_sheet.dart';
 
 final _groupDetailProvider = FutureProvider.autoDispose.family<GroupDetail, String>(
   (ref, groupId) => ref.watch(groupsServiceProvider).getDetail(groupId),
@@ -80,13 +80,13 @@ class GroupDetailScreen extends ConsumerWidget {
   }
 }
 
-class _GroupDetailBody extends StatelessWidget {
+class _GroupDetailBody extends ConsumerWidget {
   const _GroupDetailBody({required this.group});
 
   final GroupDetail group;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return DefaultTabController(
@@ -102,7 +102,11 @@ class _GroupDetailBody extends StatelessWidget {
                 IconButton(
                   tooltip: 'Cấu hình nhóm',
                   icon: const Icon(Icons.settings_rounded),
-                  onPressed: () => _showGroupSettingsSheet(context, group),
+                  onPressed: () => showGroupSettingsSheet(
+                    context,
+                    group,
+                    onGroupChanged: () => ref.invalidate(_groupDetailProvider(group.id)),
+                  ),
                 ),
             ],
             bottom: PreferredSize(
@@ -172,28 +176,6 @@ class _GroupDetailBody extends StatelessWidget {
 
   void _comingSoon(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tính năng đang được phát triển')));
-  }
-
-  void _showGroupSettingsSheet(BuildContext context, GroupDetail group) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.person_add_alt_rounded),
-              title: const Text('Mời thành viên'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                showInviteManagementSheet(context, groupId: group.id);
-              },
-            ),
-            // >>> Các mục cấu hình nhóm khác thêm vào đây <<<
-          ],
-        ),
-      ),
-    );
   }
 }
 

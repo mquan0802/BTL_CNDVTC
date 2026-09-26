@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { UsersModule } from '../users/users.module';
 import { GroupMemberEntity } from './entities/group-member.entity';
+import { GroupSettingsEntity } from './entities/group-settings.entity';
 import { GroupEntity } from './entities/group.entity';
 import { GroupMembershipGuard } from './guards/group-membership.guard';
 import { GroupsController } from './groups.controller';
@@ -11,7 +12,7 @@ import { BALANCE_CHECKER } from './interfaces/balance-checker.interface';
 import { NoopBalanceChecker } from './providers/noop-balance-checker.provider';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([GroupEntity, GroupMemberEntity]), AuthModule, UsersModule],
+  imports: [TypeOrmModule.forFeature([GroupEntity, GroupMemberEntity, GroupSettingsEntity]), AuthModule, UsersModule],
   controllers: [GroupsController],
   providers: [
     GroupsService,

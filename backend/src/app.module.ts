@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 
 import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
+import { UuidParamsGuard } from './common/guards/uuid-params.guard';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
@@ -43,6 +45,7 @@ import { SharedModule } from './shared/shared.module';
     AdminModule
 
     // >>> Các module nghiệp vụ được thêm vào đây <<<
-  ]
+  ],
+  providers: [{ provide: APP_GUARD, useClass: UuidParamsGuard }]
 })
 export class AppModule {}

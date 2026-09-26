@@ -41,6 +41,7 @@ GroupDetail _makeDetail({String myRole = 'OWNER'}) {
     avatarUrl: null,
     status: 'ACTIVE',
     myRole: myRole,
+    joinApproval: 'REQUIRED',
     members: [
       GroupMember(
         id: 'm1',
@@ -90,15 +91,15 @@ void main() {
     expect(find.byIcon(Icons.settings_rounded), findsNothing);
   });
 
-  testWidgets('bấm cấu hình rồi mời thành viên mở bảng deep link', (tester) async {
+  testWidgets('bấm cấu hình rồi Link nhóm mở bảng deep link', (tester) async {
     await _pumpScreen(tester, detail: _makeDetail());
 
     await tester.tap(find.byIcon(Icons.settings_rounded));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mời thành viên'));
+    await tester.tap(find.text('Link nhóm'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Mời thành viên'), findsOneWidget);
+    expect(find.text('Link nhóm'), findsOneWidget);
     expect(find.textContaining('group-invite/tok'), findsOneWidget);
   });
 }
