@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../auth/auth_service.dart';
@@ -106,6 +107,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoute.admin,
         name: 'admin',
         builder: (context, state) => const AdminScreen(),
+      ),
+
+      // ── Chi tiết nhóm (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: '${AppRoute.groups}/:id',
+        name: 'group-detail',
+        builder: (context, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
       ),
 
       // >>> Các route của từng tính năng được thêm vào đây <<<

@@ -1,0 +1,92 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/dio_client.dart';
+
+class InviteLink {
+  const InviteLink({required this.token, required this.deepLink, required this.expiresAt});
+
+  final String token;
+  final String deepLink;
+  final DateTime? expiresAt;
+
+  factory InviteLink.fromJson(Map<String, dynamic> json) {
+    return InviteLink(
+      token: json['token'] as String,
+      deepLink: json['deepLink'] as String,
+      expiresAt: json['expiresAt'] == null ? null : DateTime.parse(json['expiresAt'] as String),
+    );
+  }
+}
+
+class QrInvite {
+  const QrInvite({
+    required this.id,
+    required this.token,
+    required this.qrPayload,
+    required this.status,
+    required this.expiresAt,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String token;
+  final String qrPayload;
+  final String status;
+  final DateTime expiresAt;
+  final DateTime createdAt;
+
+  factory QrInvite.fromJson(Map<String, dynamic> json) {
+    return QrInvite(
+      id: json['id'] as String,
+      token: json['token'] as String,
+      qrPayload: json['qrPayload'] as String,
+      status: json['status'] as String,
+      expiresAt: DateTime.parse(json['expiresAt'] as String),
+      createdAt: DateTime.parse(json['createdAt'] as String),
+    );
+  }
+}
+
+/// Quản lý lời mời vào nhóm — chỉ trưởng nhóm gọi được (Mục 7.2).
+class GroupInvitesService {
+  GroupInvitesService({required Dio dio}) : _dio = dio;
+
+  final Dio _dio;
+
+  Future<InviteLink> getInviteLink(String groupId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/groups/$groupId/invite-link');
+    return InviteLink.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  Future<InviteLink> rotateInviteLink(String groupId, {DateTime? expiresAt}) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/groups/$groupId/invite-link/rotate',
+      data: {if (expiresAt != null) 'expiresAt': expiresAt.toIso8601String()},
+    );
+    return InviteLink.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  Future<List<QrInvite>> listQrInvites(String groupId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/groups/$groupId/invite-qrs');
+    final data = response.data!['data'];
+    if (data is! List) return const [];
+    return data.whereType<Map<String, dynamic>>().map(QrInvite.fromJson).toList();
+  }
+
+  Future<QrInvite> createQrInvite(String groupId, DateTime expiresAt) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/groups/$groupId/invite-qrs',
+      data: {'expiresAt': expiresAt.toIso8601String()},
+    );
+    return QrInvite.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  Future<void> revokeQrInvite(String groupId, String inviteId) {
+    return _dio.post<void>('/groups/$groupId/invite-qrs/$inviteId/revoke');
+  }
+}
+
+final groupInvitesServiceProvider = Provider<GroupInvitesService>((ref) {
+  return GroupInvitesService(dio: ref.watch(dioProvider));
+});

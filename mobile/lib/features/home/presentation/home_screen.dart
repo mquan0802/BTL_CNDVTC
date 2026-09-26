@@ -1,5 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/router/app_router.dart';
+import '../../groups/data/groups_service.dart';
+
+final _myGroupsProvider = FutureProvider.autoDispose<List<GroupSummary>>(
+  (ref) => ref.watch(groupsServiceProvider).listMyGroups(),
+);
 
 /// Màn hình Home chính — hiển thị tổng quan chi tiêu nhóm.
 ///
@@ -454,6 +462,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Widget _buildRecentGroups(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final groupsAsync = ref.watch(_myGroupsProvider);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
@@ -463,7 +473,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Nhóm hoạt động gần đây',
+                'Nhóm của bạn',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
@@ -485,124 +495,97 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           const SizedBox(height: 14),
 
-          // Group cards — dữ liệu fix cứng
-          _buildGroupCard(
-            context,
-            emoji: '🏔️',
-            bgColor: const Color(0xFFE8F5E9),
-            name: 'Chuyến đi Đà Lạt 3N2Đ',
-            members: 4,
-            transactions: 12,
-            amountLabel: 'Bạn được nhận',
-            amount: '+850,000đ',
-            amountColor: const Color(0xFF2E7D32),
-          ),
-          const SizedBox(height: 12),
-          _buildGroupCard(
-            context,
-            emoji: '🏠',
-            bgColor: const Color(0xFFE3F2FD),
-            name: 'Tiền nhà hàng tháng',
-            members: 3,
-            transactions: 5,
-            amountLabel: 'Bạn nợ',
-            amount: '-450,000đ',
-            amountColor: const Color(0xFFEF4444),
+          groupsAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (err, _) => Text('Không tải được danh sách nhóm: $err'),
+            data: (groups) => groups.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Text('Bạn chưa tham gia nhóm nào'),
+                  )
+                : Column(
+                    children: [
+                      for (final group in groups) ...[
+                        _buildGroupCard(context, group: group),
+                        const SizedBox(height: 12),
+                      ],
+                    ],
+                  ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildGroupCard(
-    BuildContext context, {
-    required String emoji,
-    required Color bgColor,
-    required String name,
-    required int members,
-    required int transactions,
-    required String amountLabel,
-    required String amount,
-    required Color amountColor,
-  }) {
+  Widget _buildGroupCard(BuildContext context, {required GroupSummary group}) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.shadow.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          // Group icon
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(14),
+    final initial = group.name.isEmpty ? '?' : group.name[0].toUpperCase();
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => context.push('${AppRoute.groups}/${group.id}'),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: colorScheme.shadow.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
-            child: Center(
-              child: Text(emoji, style: const TextStyle(fontSize: 24)),
-            ),
-          ),
-          const SizedBox(width: 14),
-          // Group info
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$members thành viên • $transactions giao dịch',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Amount
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                amountLabel,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w400,
+          ],
+        ),
+        child: Row(
+          children: [
+            // Group icon
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Center(
+                child: Text(
+                  initial,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer),
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                amount,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: amountColor,
-                ),
+            ),
+            const SizedBox(width: 14),
+            // Group info
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    group.name,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    group.myRole == 'OWNER' ? 'Chủ nhóm' : 'Thành viên',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ],
+            ),
+            Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
+          ],
+        ),
       ),
     );
   }
