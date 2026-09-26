@@ -103,7 +103,7 @@
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!(@nestjs/jwt|jsonwebtoken)/)"
+      "node_modules/(?!(@nestjs/jwt|jsonwebtoken|@nestjs/passport)/)"
     ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"

@@ -85,37 +85,62 @@ export class FriendshipsService {
 | **Làn** | Backend |
 | **Phụ thuộc** | G1-3, G2-1 |
 | **Chặn** | G2-8 |
-| **Ước lượng** | 2 ngày công |
+| **Ước lượng** | 4 ngày công (tăng từ 2 sau khi thêm luồng duyệt yêu cầu và quản lý mã QR) |
 
-**Mục tiêu.** Sinh và tiêu thụ token mời vào nhóm, và sinh deep link phù hợp để G2-8 dùng.
+**Mục tiêu.** Hai kênh mời vào nhóm theo Mục 7.2 của đặc tả: **deep link** (gửi yêu cầu, trưởng nhóm duyệt) và **mã QR** (vào thẳng, trưởng nhóm đặt hạn và thu hồi được), dùng chung một cơ chế token.
 
-**Phạm vi file (sở hữu độc quyền).** `backend/src/modules/groups/invites/**`
+**Phạm vi file (sở hữu độc quyền).** `backend/src/modules/groups/invites/**`, migration cho `group_invites` và `group_join_requests` (schema.md Mục 4.19, 4.20).
+
+**Quyết định cập nhật (thay cho bản nháp một token dùng chung).** Bản nháp ban đầu chỉ có một loại token, redeem là vào thẳng. Xem lại thấy deep link là kênh mở — ai cầm được cũng chuyển tiếp được cho người không liên quan — nên tách thành hai loại lời mời có mức kiểm soát khác nhau. Lý do đầy đủ ở Mục 7.2 của đặc tả.
 
 **Giao diện công khai.**
 
 ```
-POST /groups/:id/invite-token              [OWNER]  -> { token, expiresAt, deepLink, qrPayload }
-POST /groups/join            { token }              -> tham gia nhóm
-GET  /invites/:token                                -> xem trước nhóm trước khi vào (tên, ảnh, số thành viên)
+# Dùng chung cho cả deep link và QR
+GET  /invites/:token                          [công khai]  -> { type, group: { name, avatarUrl, memberCount }, expiresAt }
+POST /invites/:token/accept                   [đăng nhập]  -> LINK: { status: 'PENDING', requestId } · QR: { status: 'JOINED', groupId }
+
+# Deep link
+GET  /groups/:id/invite-link                  [OWNER]      -> { token, deepLink }   (tự tạo nếu nhóm chưa có link đang dùng)
+POST /groups/:id/invite-link/rotate           [OWNER]      -> { token, deepLink }   (link cũ mất hiệu lực ngay)
+GET  /groups/:id/join-requests                [OWNER]      -> yêu cầu đang chờ, kèm tên và ảnh người gửi
+POST /groups/:id/join-requests/:requestId/approve  [OWNER]
+POST /groups/:id/join-requests/:requestId/reject   [OWNER]
+
+# Mã QR
+POST /groups/:id/invite-qrs     { expiresAt } [OWNER]      -> { id, token, expiresAt, qrPayload }
+GET  /groups/:id/invite-qrs                   [OWNER]      -> mọi mã, kèm trạng thái ACTIVE / EXPIRED / REVOKED
+POST /groups/:id/invite-qrs/:inviteId/revoke  [OWNER]
 ```
 
-**Vì sao endpoint xem trước là bắt buộc.** Theo QĐ-4 mọi thành viên phải là tài khoản đã đăng ký. Người chưa cài ứng dụng bấm vào liên kết mời sẽ tới cửa hàng ứng dụng, cài đặt, đăng nhập, rồi mới vào nhóm. Trong chuỗi đó, người dùng cần thấy **mình đang được mời vào nhóm nào** trước khi quyết định đăng nhập. Endpoint `GET /invites/:token` là công khai (`@Public()`), chỉ trả thông tin tối thiểu.
+**Định dạng deep link.** `group_expense://group-invite/<token>` cho cả hai loại — `type` nằm ở phía máy chủ, không nằm trong URL. `qrPayload` chính là chuỗi deep link đó. Ghi vào `contracts/README.md` để G2-8 làm theo.
 
-**Không thuộc gói này.** Không cấu hình App Links và Universal Links phía nền tảng (G2-8).
+**Quy tắc phải cài đúng.**
+
+1. `GET /invites/:token` **không cần đăng nhập** (không gắn `JwtAuthGuard`; codebase không có guard toàn cục nên không cần decorator `@Public()`), và **không trả** `groupId` hay danh sách thành viên. Token sai, hết hạn hoặc đã thu hồi → cùng một lỗi "lời mời không còn hiệu lực", không phân biệt lý do để tránh dò token.
+2. `accept` qua `LINK`: từ chối nếu đã là thành viên, đang có yêu cầu `PENDING` với nhóm đó, hoặc nhóm đã lưu trữ. Tạo yêu cầu xong đẩy thông báo cho trưởng nhóm — chưa có hàng đợi, dùng dispatcher no-op như G2-1.
+3. `accept` qua `QR`: vào thẳng bằng `GroupsService.addMember` có sẵn (đã chặn nhóm lưu trữ và trùng thành viên). Nếu người này đang có yêu cầu `PENDING` với nhóm đó thì chuyển nó sang `APPROVED`.
+4. `approve`: yêu cầu phải đang `PENDING`, nhóm phải ghi được. Nếu người gửi đã trở thành thành viên bằng đường khác trong lúc chờ thì chỉ đánh dấu `APPROVED`, không tạo bản ghi thành viên thứ hai.
+5. `expiresAt` của QR bắt buộc, phải ở tương lai và không quá 30 ngày kể từ lúc tạo.
+
+**Không thuộc gói này.** Không cấu hình App Links / Universal Links, không làm màn hình xem trước, không làm luồng "chưa đăng nhập → đăng nhập → quay lại đúng lời mời" (G2-8).
 
 **Kiểm thử bắt buộc.**
 
-- `MEMBER` thường gọi tạo token mời → 403
-- Token hết hạn → từ chối
-- Tham gia nhóm mình đã ở trong → trả lỗi rõ ràng, không tạo bản ghi thành viên thứ hai
-- Tham gia nhóm đã lưu trữ → từ chối
-- `GET /invites/:token` không cần đăng nhập và không lộ danh sách thành viên
+- `MEMBER` thường gọi tạo mã QR, tạo lại deep link, duyệt yêu cầu → 403
+- `GET /invites/:token` gọi được khi không đăng nhập, không lộ `groupId` và danh sách thành viên
+- Mã QR hết hạn hoặc đã thu hồi → `GET` và `accept` đều từ chối
+- Deep link cũ sau khi tạo lại → từ chối
+- `accept` QR khi đã là thành viên → lỗi rõ ràng, không tạo bản ghi thành viên thứ hai
+- `accept` QR hoặc `approve` vào nhóm đã lưu trữ → từ chối
+- `accept` LINK hai lần liên tiếp → lần hai bị từ chối, chỉ có một yêu cầu `PENDING`
+- `approve` → người gửi thành thành viên; `reject` → không thành thành viên
 
 **Xong khi.**
 
-- [ ] Năm ca kiểm thử trên xanh
-- [ ] Định dạng deep link đã thống nhất với người làm G2-8 và ghi vào `contracts/README.md`
-- [ ] Đã cập nhật decorator Swagger (`@ApiOperation`/`@ApiResponse`) cho endpoint mới
+- [ ] Tám ca kiểm thử trên xanh
+- [ ] Định dạng deep link đã ghi vào `contracts/README.md`
+- [ ] Đã cập nhật decorator Swagger (`@SwaggerDoc`) cho endpoint mới
 
 ---
 
@@ -409,7 +434,9 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 - Danh sách bạn bè, danh sách lời mời đang chờ.
 - Sinh mã QR của mình và của nhóm; màn hình quét QR bằng camera.
 - Chia sẻ liên kết mời qua ứng dụng nhắn tin.
-- **Deep link đầy đủ:** liên kết mời đưa người **chưa cài ứng dụng** tới cửa hàng ứng dụng, và sau khi cài và đăng nhập lần đầu thì **tự động vào đúng nhóm đã mời**. Đây là yêu cầu đặt tên rõ trong đặc tả, không được rút gọn thành "mở app nếu đã cài".
+- **Deep link đầy đủ:** liên kết mời (`group_expense://group-invite/<token>`, dùng chung cho deep link và QR) đưa người **chưa cài ứng dụng** tới cửa hàng ứng dụng, và sau khi cài và đăng nhập lần đầu thì **mở lại đúng lời mời đó** — vào thẳng nhóm nếu là QR, gửi yêu cầu vào nhóm nếu là deep link. Đây là yêu cầu đặt tên rõ trong đặc tả, không được rút gọn thành "mở app nếu đã cài".
+- **Màn xem trước lời mời** gọi `GET /invites/:token` (không cần đăng nhập), hiện nút "Vào nhóm" (QR) hoặc "Gửi yêu cầu vào nhóm" (deep link) theo `type`. Bấm nút khi chưa đăng nhập → màn đăng nhập → đăng nhập xong quay lại đúng lời mời và gọi `POST /invites/:token/accept`.
+- **Quản lý lời mời cho trưởng nhóm:** tạo/thu hồi mã QR có đặt hạn, tạo lại deep link, danh sách yêu cầu vào nhóm với nút duyệt / từ chối.
 - Xóa bạn: hộp thoại xác nhận có ghi rõ "công nợ và các nhóm chung không bị ảnh hưởng", để người dùng không sợ mất dữ liệu.
 
 **Phần khó nhất là chuỗi cài đặt trễ.** Cần: cấu hình Android App Links (`assetlinks.json`) và iOS Universal Links (`apple-app-site-association`), một trang web đích để chuyển hướng tới cửa hàng, và lưu token mời qua chuỗi cài đặt. Nếu không dựng được hạ tầng web, dùng dịch vụ deferred deep link — chọn phương án nào cũng được nhưng phải **thử thật trên thiết bị chưa cài ứng dụng**.
@@ -420,7 +447,7 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 
 - Widget test cho màn hình danh sách bạn bè ở ba trạng thái
 - Test phân tích deep link: từ URL ra đúng loại lời mời và token
-- **Kiểm thủ công bắt buộc, ghi lại kết quả:** gỡ ứng dụng khỏi thiết bị thật, bấm liên kết mời, cài đặt, đăng nhập lần đầu, xác nhận vào đúng nhóm
+- **Kiểm thủ công bắt buộc, ghi lại kết quả:** gỡ ứng dụng khỏi thiết bị thật, quét mã QR mời, cài đặt, đăng nhập lần đầu, xác nhận vào đúng nhóm; làm lại với deep link, xác nhận yêu cầu vào nhóm đã được gửi tới trưởng nhóm
 
 **Xong khi.**
 

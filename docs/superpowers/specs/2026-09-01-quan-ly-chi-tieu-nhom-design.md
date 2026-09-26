@@ -244,9 +244,23 @@ Nếu mở URL thất bại (máy không cài ứng dụng tương ứng), ứng
 
 **Xóa bạn:** thực hiện im lặng, **không thông báo** cho người bị xóa. Mọi dữ liệu liên quan được giữ nguyên: các nhóm chung vẫn hoạt động bình thường, công nợ giữa hai người không bị ảnh hưởng, lịch sử không thay đổi. Xóa bạn chỉ gỡ quan hệ trong danh bạ.
 
-**Mời vào nhóm** theo hai đường: quét mã QR của nhóm, hoặc thêm trực tiếp từ danh sách bạn bè.
+**Mời vào nhóm** theo ba đường: trưởng nhóm thêm trực tiếp từ danh sách bạn bè, chia sẻ **deep link** của nhóm, hoặc cho quét **mã QR**. Deep link và QR khác nhau ở mức độ kiểm soát, nên khác nhau ở bước vào nhóm:
 
-Vì mọi thành viên bắt buộc phải có tài khoản (QĐ-4), luồng mời cần được đầu tư kỹ: liên kết mời phải là **deep link** đưa người chưa cài ứng dụng tới cửa hàng ứng dụng, và sau khi cài và đăng nhập lần đầu thì **tự động vào đúng nhóm đã mời**. Đây là hạng mục bắt buộc của Mốc 2, không phải tùy chọn.
+| | Deep link | Mã QR |
+|---|---|---|
+| Ai lấy được để chia sẻ | Mọi thành viên đang hoạt động | Chỉ trưởng nhóm tạo |
+| Vào nhóm | Gửi **yêu cầu vào nhóm**, trưởng nhóm **duyệt** hoặc từ chối | **Vào thẳng**, không cần duyệt |
+| Hạn dùng | Không hết hạn | Trưởng nhóm đặt khi tạo, tối đa 30 ngày |
+| Vô hiệu hóa | Trưởng nhóm **tạo lại** link, link cũ mất hiệu lực ngay | Trưởng nhóm **thu hồi** từng mã |
+| Số lượng | Mỗi nhóm đúng một link đang dùng | Nhiều mã cùng lúc, ví dụ mỗi sự kiện một mã |
+
+Lý do tách như vậy: deep link là kênh mở — ai cầm được cũng chuyển tiếp được cho người khác, kể cả người không liên quan — nên cần trưởng nhóm duyệt từng người. Mã QR do trưởng nhóm tự tạo, đặt hạn và thu hồi được, nên hành động tạo mã đã là sự đồng ý của trưởng nhóm.
+
+Cả hai đều mang một **token ngẫu nhiên** trong URL (`group_expense://group-invite/<token>`), không mang `groupId` trần: nếu dùng `groupId`, ai cầm được id nhóm (từ log, ảnh chụp màn hình...) cũng xem được thông tin nhóm và trưởng nhóm không có cách nào tắt đi. Token cho phép vô hiệu hóa bất cứ lúc nào.
+
+**Xem trước không cần đăng nhập, vào nhóm thì bắt buộc.** Mở link hay quét QR khi chưa đăng nhập vẫn thấy được tên, ảnh và số thành viên của nhóm (không thấy danh sách thành viên), để người dùng biết mình đang được mời vào đâu trước khi quyết định đăng nhập. Bấm "Gửi yêu cầu vào nhóm" (deep link) hoặc "Vào nhóm" (QR) mà chưa đăng nhập thì ứng dụng chuyển tới màn đăng nhập, đăng nhập xong **quay lại đúng lời mời đó** để hoàn tất thao tác.
+
+Vì mọi thành viên bắt buộc phải có tài khoản (QĐ-4), luồng mời cần được đầu tư kỹ: người **chưa cài ứng dụng** bấm link hay quét QR phải được đưa tới cửa hàng ứng dụng, và sau khi cài và đăng nhập lần đầu thì **mở lại đúng lời mời đó** — vào thẳng nhóm với QR, gửi yêu cầu với deep link. Đây là hạng mục bắt buộc của Mốc 2, không phải tùy chọn.
 
 ### 7.3 Nhãn nhóm
 
