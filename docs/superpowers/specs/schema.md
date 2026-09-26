@@ -181,6 +181,15 @@ Index `(group_id, spent_at DESC, id DESC)` — phân trang theo con trỏ (Mục
 ### 4.17 `recurring_rules`
 `group_id` → `groups`, `payer_member_id` → `group_members`, `created_by` → `users` (đều `RESTRICT`) · `frequency CHECK IN ('DAILY','WEEKLY','MONTHLY','YEARLY')` · `amount` — **`NULL` được** khi `requires_confirmation = true` (dịch vụ biến động, Mục 7.6), `CHECK (amount IS NULL OR amount >= 0)` · `currency_code varchar(3) NOT NULL DEFAULT 'VND'` · `default_split_type CHECK IN ('EQUAL','EXACT','PERCENTAGE','SHARE')` · `requires_confirmation`, `is_active boolean` · `next_run_at`, `last_run_at` · index `(group_id)`, index một phần `(next_run_at) WHERE is_active = true`.
 
+### 4.18 `share_channels` (bổ sung sau G0-1, migration `1757700019000`)
+Danh mục kênh chia sẻ liên kết kết bạn do admin cấu hình (Mục 7.2, 7.10) · `key varchar(30) UNIQUE` · `label` · `icon_url text NULL` · `launch_type CHECK IN ('url_template','copy_then_open','system_share')` · `url_template text NULL` · `enabled boolean DEFAULT true` · `sort_order int DEFAULT 0`. Seed sẵn 3 dòng `sms`, `zalo`, `other` trong migration. Không có khóa ngoại — dữ liệu cấu hình, không gắn người dùng hay nhóm.
+
+### 4.19 `group_invites` (bổ sung sau G0-1, gói G2-2)
+Lời mời vào nhóm qua deep link hoặc mã QR (Mục 7.2) · `group_id` → `groups`, `created_by` → `users` (cả hai `RESTRICT`) · `type CHECK IN ('LINK','QR')` · `token varchar(64) UNIQUE` — chuỗi ngẫu nhiên, lưu **nguyên bản** (không băm) vì trưởng nhóm cần hiện lại mã QR và thành viên cần lấy lại deep link bất cứ lúc nào · `expires_at` — **`NULL` với `LINK`**, bắt buộc với `QR`: `CHECK (type = 'LINK' OR expires_at IS NOT NULL)` · `revoked_at` (`NULL` = còn hiệu lực) · `created_at` · index `UNIQUE` một phần `(group_id) WHERE type = 'LINK' AND revoked_at IS NULL` — mỗi nhóm đúng một deep link đang dùng · index `(group_id)`.
+
+### 4.20 `group_join_requests` (bổ sung sau G0-1, gói G2-2)
+Yêu cầu vào nhóm gửi qua deep link, chờ trưởng nhóm duyệt (Mục 7.2) · `group_id` → `groups`, `user_id` → `users`, `responded_by` → `users` (đều `RESTRICT`; `responded_by` `NULL` khi chưa xử lý) · `status CHECK IN ('PENDING','APPROVED','REJECTED')` · `created_at`, `responded_at` · index `UNIQUE` một phần `(group_id, user_id) WHERE status = 'PENDING'` — mỗi người tối đa một yêu cầu đang chờ mỗi nhóm · index `(group_id, status)`.
+
 ---
 
 ## 5. Trạng thái hiện tại
