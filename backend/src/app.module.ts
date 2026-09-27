@@ -12,6 +12,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { FriendshipsModule } from './modules/friendships/friendships.module';
 import { GroupInvitesModule } from './modules/groups/invites/group-invites.module';
 import { GroupsModule } from './modules/groups/groups.module';
+import { LedgerModule } from './modules/ledger/ledger.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { UsersModule } from './modules/users/users.module';
 import { SharedModule } from './shared/shared.module';
@@ -42,7 +43,8 @@ import { SharedModule } from './shared/shared.module';
     GroupsModule,
     GroupInvitesModule,
     FriendshipsModule,
-    AdminModule
+    AdminModule,
+    LedgerModule
 
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ],
