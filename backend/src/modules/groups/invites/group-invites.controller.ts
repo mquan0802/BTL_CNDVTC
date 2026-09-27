@@ -35,9 +35,8 @@ export class GroupInvitesController {
   ) {}
 
   @Get(':id/invite-link')
-  @RequireRole('OWNER')
   @SwaggerDoc({
-    summary: 'Lấy deep link mời vào nhóm (chỉ chủ nhóm)',
+    summary: 'Lấy deep link mời vào nhóm (mọi thành viên đang hoạt động, xem Mục 7.2)',
     responseType: InviteLinkResponseDto,
     params: [GROUP_ID_PARAM]
   })

@@ -138,6 +138,14 @@ class GroupsService {
   Future<void> addMember(String groupId, String userId) {
     return _dio.post<void>('/groups/$groupId/members', data: {'userId': userId});
   }
+
+  Future<void> transferOwnership(String groupId, String toMemberId) {
+    return _dio.post<void>('/groups/$groupId/transfer-ownership', data: {'toMemberId': toMemberId});
+  }
+
+  Future<void> leaveGroup(String groupId) {
+    return _dio.post<void>('/groups/$groupId/leave');
+  }
 }
 
 final groupsServiceProvider = Provider<GroupsService>((ref) {

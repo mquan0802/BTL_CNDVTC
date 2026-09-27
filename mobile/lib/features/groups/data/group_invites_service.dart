@@ -48,7 +48,8 @@ class QrInvite {
   }
 }
 
-/// Quản lý lời mời vào nhóm — chỉ trưởng nhóm gọi được (Mục 7.2).
+/// Quản lý lời mời vào nhóm. Xem/chia sẻ deep link: mọi thành viên đang hoạt
+/// động; tạo lại link, mã QR: chỉ trưởng nhóm (Mục 7.2).
 class GroupInvitesService {
   GroupInvitesService({required Dio dio}) : _dio = dio;
 

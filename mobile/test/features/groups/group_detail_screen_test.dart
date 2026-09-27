@@ -85,10 +85,10 @@ void main() {
     expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
   });
 
-  testWidgets('thành viên thường không thấy nút cấu hình', (tester) async {
+  testWidgets('thành viên thường vẫn thấy nút cấu hình (để rời nhóm, xem link)', (tester) async {
     await _pumpScreen(tester, detail: _makeDetail(myRole: 'MEMBER'));
 
-    expect(find.byIcon(Icons.settings_rounded), findsNothing);
+    expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
   });
 
   testWidgets('bấm cấu hình rồi Link nhóm mở bảng deep link', (tester) async {

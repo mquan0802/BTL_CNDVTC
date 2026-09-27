@@ -9,11 +9,11 @@ import '../../../core/network/api_exception.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/group_invites_service.dart';
 
-Future<void> showInviteManagementSheet(BuildContext context, {required String groupId}) {
+Future<void> showInviteManagementSheet(BuildContext context, {required String groupId, required bool isOwner}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (_) => _InviteManagementSheet(groupId: groupId),
+    builder: (_) => _InviteManagementSheet(groupId: groupId, isOwner: isOwner),
   );
 }
 
@@ -26,9 +26,10 @@ final _qrInvitesProvider = FutureProvider.autoDispose.family<List<QrInvite>, Str
 );
 
 class _InviteManagementSheet extends ConsumerWidget {
-  const _InviteManagementSheet({required this.groupId});
+  const _InviteManagementSheet({required this.groupId, required this.isOwner});
 
   final String groupId;
+  final bool isOwner;
 
   Future<DateTime?> _pickExpiry(BuildContext context, {required bool required}) async {
     final now = DateTime.now();
@@ -105,42 +106,44 @@ class _InviteManagementSheet extends ConsumerWidget {
               ),
               data: (link) => _InviteLinkCard(
                 link: link,
-                onRotate: () => _rotateLink(context, ref),
+                onRotate: isOwner ? () => _rotateLink(context, ref) : null,
               ),
             ),
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Mã QR', style: Theme.of(context).textTheme.labelLarge),
-                TextButton.icon(
-                  onPressed: () => _createQr(context, ref),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Tạo mã mới'),
+            if (isOwner) ...[
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Mã QR', style: Theme.of(context).textTheme.labelLarge),
+                  TextButton.icon(
+                    onPressed: () => _createQr(context, ref),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Tạo mã mới'),
+                  ),
+                ],
+              ),
+              qrAsync.when(
+                loading: () => const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
+                error: (err, _) => _InlineError(
+                  message: AppFailure.fromDio(err).message ?? 'Không tải được danh sách mã QR',
+                  onRetry: () => ref.invalidate(_qrInvitesProvider(groupId)),
                 ),
-              ],
-            ),
-            qrAsync.when(
-              loading: () => const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
-              error: (err, _) => _InlineError(
-                message: AppFailure.fromDio(err).message ?? 'Không tải được danh sách mã QR',
-                onRetry: () => ref.invalidate(_qrInvitesProvider(groupId)),
+                data: (invites) => invites.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Text('Chưa có mã QR nào'),
+                      )
+                    : Column(
+                        children: [
+                          for (final invite in invites)
+                            _QrInviteTile(
+                              invite: invite,
+                              onRevoke: invite.status == 'ACTIVE' ? () => _revokeQr(context, ref, invite.id) : null,
+                            ),
+                        ],
+                      ),
               ),
-              data: (invites) => invites.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Text('Chưa có mã QR nào'),
-                    )
-                  : Column(
-                      children: [
-                        for (final invite in invites)
-                          _QrInviteTile(
-                            invite: invite,
-                            onRevoke: invite.status == 'ACTIVE' ? () => _revokeQr(context, ref, invite.id) : null,
-                          ),
-                      ],
-                    ),
-            ),
+            ],
           ],
         ),
       ),
@@ -152,7 +155,7 @@ class _InviteLinkCard extends StatelessWidget {
   const _InviteLinkCard({required this.link, required this.onRotate});
 
   final InviteLink link;
-  final VoidCallback onRotate;
+  final VoidCallback? onRotate;
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +204,8 @@ class _InviteLinkCard extends StatelessWidget {
               ),
             ],
           ),
-          TextButton(onPressed: onRotate, child: const Text('Tạo lại link (link cũ mất hiệu lực)')),
+          if (onRotate != null)
+            TextButton(onPressed: onRotate, child: const Text('Tạo lại link (link cũ mất hiệu lực)')),
         ],
       ),
     );
