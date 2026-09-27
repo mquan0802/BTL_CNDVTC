@@ -20,7 +20,7 @@ import { LedgerService } from './ledger.service';
 @UseGuards(JwtAuthGuard)
 @Controller('groups')
 export class LedgerController {
-  constructor(private readonly ledgerService: LedgerService) {}
+  constructor(private readonly ledgerService: LedgerService) { }
 
   /**
    * GET /groups/:id/ledger
