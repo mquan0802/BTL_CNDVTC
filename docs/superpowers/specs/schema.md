@@ -1,8 +1,8 @@
 # Lược đồ cơ sở dữ liệu
 
-**Ngày:** 2026-09-13
+**Ngày:** 2026-09-27
 **Nguồn:** [Đặc tả thiết kế](2026-09-01-quan-ly-chi-tieu-nhom-design.md) Mục 5 (mô hình khái niệm) và Mục 6.6 (biểu diễn tiền)
-**Migration:** [`backend/src/database/migrations/`](../../../backend/src/database/migrations/) — 17 file, mỗi bảng một file, timestamp `1757700001000`–`1757700017000` theo đúng thứ tự phụ thuộc khóa ngoại
+**Migration:** [`backend/src/database/migrations/`](../../../backend/src/database/migrations/) — 22 file, mỗi bảng/thay đổi một file, timestamp `1757700001000`–`1757700022000` theo đúng thứ tự phụ thuộc khóa ngoại
 
 Tài liệu này là sản phẩm của gói **G0-1** ([kế hoạch Đợt 0](../plans/2026-09-02-dot-0-nen-mong.md)): biến 13 thực thể khái niệm ở Mục 5 của đặc tả thành bảng, cột, ràng buộc và index thật.
 
@@ -36,6 +36,7 @@ erDiagram
     USERS ||--o{ RECURRING_RULES : "tạo"
     USERS ||--o{ IDEMPOTENCY_KEYS : "gửi"
 
+    GROUPS ||--|| GROUP_SETTINGS : "cấu hình"
     GROUPS ||--o{ GROUP_MEMBERS : "gồm"
     GROUPS ||--o{ GROUP_LABEL_MAP : "được gắn"
     GROUP_LABELS ||--o{ GROUP_LABEL_MAP : "gắn vào"
@@ -190,13 +191,16 @@ Lời mời vào nhóm qua deep link hoặc mã QR (Mục 7.2) · `group_id` →
 ### 4.20 `group_join_requests` (bổ sung sau G0-1, gói G2-2)
 Yêu cầu vào nhóm gửi qua deep link, chờ trưởng nhóm duyệt (Mục 7.2) · `group_id` → `groups`, `user_id` → `users`, `responded_by` → `users` (đều `RESTRICT`; `responded_by` `NULL` khi chưa xử lý) · `status CHECK IN ('PENDING','APPROVED','REJECTED')` · `created_at`, `responded_at` · index `UNIQUE` một phần `(group_id, user_id) WHERE status = 'PENDING'` — mỗi người tối đa một yêu cầu đang chờ mỗi nhóm · index `(group_id, status)`.
 
+### 4.21 `group_settings` (bổ sung sau G0-1, gói quản lý cài đặt nhóm)
+Cấu hình nhóm, quan hệ 1–1 với `groups`, tách bảng riêng để mở rộng thêm setting sau này không đụng vào entity nhóm chính · `group_id` → `groups` (`CASCADE`), **là khóa chính, không có cột `id` riêng** · `join_approval varchar(20) NOT NULL DEFAULT 'REQUIRED'` — `CHECK IN ('REQUIRED','AUTO')`; `REQUIRED` = trưởng nhóm duyệt yêu cầu vào nhóm, `AUTO` = tự động thêm; áp dụng chung cho cả lời mời qua deep link lẫn mã QR · `updated_at`. Migration khởi tạo backfill một dòng `group_settings` cho mỗi `groups` đã có sẵn.
+
 ---
 
 ## 5. Trạng thái hiện tại
 
-- [x] 17 file migration đã viết, `tsc --noEmit` và `eslint` sạch.
-- [x] Đã chạy thật trên Postgres 17 (container throwaway, cổng 5433 — xem ghi chú cổng bên dưới): `migration:run` tạo đủ 17 bảng từ cơ sở dữ liệu rỗng; `migration:revert` gọi 17 lần liên tiếp đưa về đúng trạng thái rỗng ban đầu (chỉ còn bảng `migrations` nội bộ của TypeORM).
+- [x] 22 file migration đã viết (17 bảng gốc của G0-1 + `AddCurrencyCodeToTables`, `share_channels`, `group_invites`, `group_join_requests`, `group_settings` bổ sung sau đó), `tsc --noEmit` và `eslint` sạch.
+- [x] Đã chạy thật trên Postgres 17 (container throwaway, cổng 5433 — xem ghi chú cổng bên dưới): `migration:run` tạo đủ bảng từ cơ sở dữ liệu rỗng; `migration:revert` gọi liên tiếp đưa về đúng trạng thái rỗng ban đầu (chỉ còn bảng `migrations` nội bộ của TypeORM).
 - [x] Ca `CHECK (amount >= 0)` — `INSERT` một `expense_share` với `amount = -50000` bị từ chối đúng như thiết kế.
 - [x] Ca `DECIMAL(20, 0)` làm tròn âm thầm — `UPDATE expenses SET amount = 100000.5` không báo lỗi, giá trị lưu xuống thành `100001`. Đây là bằng chứng lớp chặn ở DTO (QT-24, gói G0-2) là bắt buộc chứ không thừa.
-- [ ] Chưa viết entity TypeORM (`backend/src/database/entities/**`) — G0-1 yêu cầu nhưng nằm ngoài phạm vi "chỉ viết migration" của lượt làm ra tài liệu này.
+- [x] Entity TypeORM đã viết, đặt theo từng module (`backend/src/modules/**/entities/*.entity.ts`) thay vì gom một chỗ `backend/src/database/entities/**` như dự kiến ban đầu ở G0-1.
 - [ ] Chưa họp trình bày lược đồ cho cả nhóm.
