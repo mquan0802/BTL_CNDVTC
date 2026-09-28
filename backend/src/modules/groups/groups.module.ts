@@ -20,6 +20,6 @@ import { NoopBalanceChecker } from './providers/noop-balance-checker.provider';
     // TODO(G1-5): thay bằng BalancesService thật khi module balances xong.
     { provide: BALANCE_CHECKER, useClass: NoopBalanceChecker }
   ],
-  exports: [GroupsService, GroupMembershipGuard]
+  exports: [GroupsService, GroupMembershipGuard, BALANCE_CHECKER]
 })
 export class GroupsModule {}

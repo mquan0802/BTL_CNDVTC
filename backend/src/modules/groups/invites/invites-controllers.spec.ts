@@ -29,7 +29,6 @@ describe('Invite controllers — phân quyền', () => {
   });
 
   it.each([
-    'getInviteLink',
     'rotateInviteLink',
     'createQrInvite',
     'listQrInvites',
@@ -39,5 +38,9 @@ describe('Invite controllers — phân quyền', () => {
     'rejectJoinRequest'
   ] as const)('%s chỉ dành cho OWNER', (handler) => {
     expect(roleOf(GroupInvitesController.prototype[handler])).toBe('OWNER');
+  });
+
+  it('getInviteLink dùng được cho mọi thành viên đang hoạt động, không riêng OWNER (Mục 7.2)', () => {
+    expect(roleOf(GroupInvitesController.prototype.getInviteLink)).toBeUndefined();
   });
 });

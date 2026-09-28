@@ -98,16 +98,16 @@ class _GroupDetailBody extends ConsumerWidget {
             floating: true,
             title: Text(group.name, style: const TextStyle(fontWeight: FontWeight.bold)),
             actions: [
-              if (group.isOwner)
-                IconButton(
-                  tooltip: 'Cấu hình nhóm',
-                  icon: const Icon(Icons.settings_rounded),
-                  onPressed: () => showGroupSettingsSheet(
-                    context,
-                    group,
-                    onGroupChanged: () => ref.invalidate(_groupDetailProvider(group.id)),
-                  ),
+              IconButton(
+                tooltip: 'Cấu hình nhóm',
+                icon: const Icon(Icons.settings_rounded),
+                onPressed: () => showGroupSettingsSheet(
+                  context,
+                  group,
+                  onGroupChanged: () => ref.invalidate(_groupDetailProvider(group.id)),
+                  onGroupLeft: () => Navigator.of(context).pop(),
                 ),
+              ),
             ],
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(48),
