@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { GroupMemberRole } from '../constants/group-member-role.constant';
 import { GroupMemberEntity } from '../entities/group-member.entity';
 import { GroupsService } from '../groups.service';
 import { REQUIRE_GROUP_ROLE_KEY } from '../decorators/require-role.decorator';
@@ -26,7 +27,10 @@ export class GroupMembershipGuard implements CanActivate {
       throw new ForbiddenException('Bạn không phải thành viên của nhóm này');
     }
 
-    const requiredRole = this.reflector.get<'OWNER' | undefined>(REQUIRE_GROUP_ROLE_KEY, context.getHandler());
+    const requiredRole = this.reflector.get<typeof GroupMemberRole.OWNER | undefined>(
+      REQUIRE_GROUP_ROLE_KEY,
+      context.getHandler()
+    );
     if (requiredRole && membership.role !== requiredRole) {
       throw new ForbiddenException('Chỉ chủ nhóm mới thực hiện được thao tác này');
     }

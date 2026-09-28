@@ -1,8 +1,10 @@
 import { DataSource, EntitySubscriberInterface, EventSubscriber, InsertEvent, UpdateEvent } from 'typeorm';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { GroupMemberRole } from '../groups/constants/group-member-role.constant';
 import { GroupMemberEntity } from '../groups/entities/group-member.entity';
 import { GroupEntity } from '../groups/entities/group.entity';
+import { LedgerTargetType } from './constants/ledger-target-type.constant';
 import { LedgerService } from './ledger.service';
 import { LedgerEntryType } from './enums/ledger-entry-type.enum';
 import { AppendLedgerEntry } from './interfaces/append-ledger-entry.interface';
@@ -50,13 +52,13 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
 
     if (entity instanceof GroupMemberEntity) {
       // Chủ nhóm được tạo cùng lúc với nhóm → bỏ qua (GROUP_CREATED đã bao gồm)
-      if (entity.role === 'OWNER') return;
+      if (entity.role === GroupMemberRole.OWNER) return;
 
       this.append({
         groupId: entity.groupId,
         actorUserId: entity.userId,
         action: LedgerEntryType.MEMBER_ADDED,
-        targetType: 'group_member',
+        targetType: LedgerTargetType.GROUP_MEMBER,
         targetId: entity.id,
         afterData: { memberId: entity.id, userId: entity.userId }
       });
@@ -68,7 +70,7 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
         groupId: entity.id,
         actorUserId: entity.createdBy,
         action: LedgerEntryType.GROUP_CREATED,
-        targetType: 'group',
+        targetType: LedgerTargetType.GROUP,
         targetId: entity.id,
         afterData: { name: entity.name }
       });
@@ -90,7 +92,7 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
           groupId: entity.groupId,
           actorUserId: entity.userId,
           action: LedgerEntryType.MEMBER_REMOVED,
-          targetType: 'group_member',
+          targetType: LedgerTargetType.GROUP_MEMBER,
           targetId: entity.id,
           beforeData: { leftAt: null },
           afterData: { leftAt: entity.leftAt }
@@ -111,7 +113,7 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
         groupId: entity.id,
         actorUserId: entity.createdBy,
         action,
-        targetType: 'group',
+        targetType: LedgerTargetType.GROUP,
         targetId: entity.id,
         beforeData: { status: previousStatus },
         afterData: { status: entity.status }

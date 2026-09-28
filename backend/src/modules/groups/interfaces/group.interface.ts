@@ -1,9 +1,11 @@
+import { GroupMemberRole } from '../constants/group-member-role.constant';
+
 export interface GroupMemberSummary {
   id: string;
   userId: string;
   displayName: string;
   avatarUrl: string | null;
-  role: 'OWNER' | 'MEMBER';
+  role: GroupMemberRole;
   joinedAt: Date;
 }
 
@@ -12,7 +14,7 @@ export interface GroupSummary {
   name: string;
   avatarUrl: string | null;
   status: 'ACTIVE' | 'ARCHIVED';
-  myRole: 'OWNER' | 'MEMBER';
+  myRole: GroupMemberRole;
   joinApproval: 'REQUIRED' | 'AUTO';
 }
 

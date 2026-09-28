@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { GroupMemberRole } from '../constants/group-member-role.constant';
 
 export class GroupMemberResponseDto {
   @ApiProperty()
@@ -13,8 +14,8 @@ export class GroupMemberResponseDto {
   @ApiProperty({ nullable: true })
   avatarUrl: string | null;
 
-  @ApiProperty({ enum: ['OWNER', 'MEMBER'] })
-  role: 'OWNER' | 'MEMBER';
+  @ApiProperty({ enum: Object.values(GroupMemberRole) })
+  role: GroupMemberRole;
 
   @ApiProperty()
   joinedAt: Date;
@@ -33,8 +34,8 @@ export class GroupSummaryResponseDto {
   @ApiProperty({ enum: ['ACTIVE', 'ARCHIVED'] })
   status: 'ACTIVE' | 'ARCHIVED';
 
-  @ApiProperty({ enum: ['OWNER', 'MEMBER'] })
-  myRole: 'OWNER' | 'MEMBER';
+  @ApiProperty({ enum: Object.values(GroupMemberRole) })
+  myRole: GroupMemberRole;
 
   @ApiProperty({
     enum: ['REQUIRED', 'AUTO'],

@@ -5,6 +5,7 @@ import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { UsersService } from '../users/users.service';
 import { GroupErrorCode } from './constants/group-error-code.constant';
+import { GroupMemberRole } from './constants/group-member-role.constant';
 import { CreateGroupDto } from './dto/create-group.dto';
 import { UpdateGroupDto } from './dto/update-group.dto';
 import { UpdateGroupSettingsDto } from './dto/update-group-settings.dto';
@@ -29,10 +30,12 @@ export class GroupsService {
     const group = await this.groupRepo.save(
       this.groupRepo.create({ name: dto.name, avatarUrl: dto.avatarUrl ?? null, createdBy: ownerId })
     );
-    await this.memberRepo.save(this.memberRepo.create({ groupId: group.id, userId: ownerId, role: 'OWNER' }));
+    await this.memberRepo.save(
+      this.memberRepo.create({ groupId: group.id, userId: ownerId, role: GroupMemberRole.OWNER })
+    );
     await this.settingsRepo.save(this.settingsRepo.create({ groupId: group.id }));
 
-    return this.getGroupDetail(group.id, 'OWNER');
+    return this.getGroupDetail(group.id, GroupMemberRole.OWNER);
   }
 
   async listMyGroups(userId: string): Promise<GroupSummary[]> {
@@ -53,7 +56,7 @@ export class GroupsService {
     });
   }
 
-  async getGroupDetail(groupId: string, myRole: 'OWNER' | 'MEMBER'): Promise<GroupDetail> {
+  async getGroupDetail(groupId: string, myRole: GroupMemberRole): Promise<GroupDetail> {
     const group = await this.findGroupOrThrow(groupId);
     const settings = await this.findSettingsOrThrow(groupId);
     const activeMembers = await this.getActiveMembers(groupId);
@@ -121,7 +124,7 @@ export class GroupsService {
     }
     await this.groupRepo.save(group);
 
-    return this.getGroupDetail(groupId, 'OWNER');
+    return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
   }
 
   async addMember(groupId: string, userId: string): Promise<GroupMemberSummary> {
@@ -137,7 +140,9 @@ export class GroupsService {
       throw new BusinessException(GroupErrorCode.ALREADY_MEMBER, 'Người này đã là thành viên của nhóm');
     }
 
-    const member = await this.memberRepo.save(this.memberRepo.create({ groupId, userId, role: 'MEMBER' }));
+    const member = await this.memberRepo.save(
+      this.memberRepo.create({ groupId, userId, role: GroupMemberRole.MEMBER })
+    );
 
     return {
       id: member.id,
@@ -176,7 +181,7 @@ export class GroupsService {
     group.status = 'ARCHIVED';
     await this.groupRepo.save(group);
 
-    return this.getGroupDetail(groupId, 'OWNER');
+    return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
   }
 
   async unarchiveGroup(groupId: string): Promise<GroupDetail> {
@@ -184,7 +189,7 @@ export class GroupsService {
     group.status = 'ACTIVE';
     await this.groupRepo.save(group);
 
-    return this.getGroupDetail(groupId, 'OWNER');
+    return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
   }
 
   private async findGroupOrThrow(groupId: string): Promise<GroupEntity> {
@@ -209,7 +214,7 @@ export class GroupsService {
     return new Map(settings.map((s) => [s.groupId, s]));
   }
 
-  private toSummary(group: GroupEntity, myRole: 'OWNER' | 'MEMBER', settings: GroupSettingsEntity): GroupSummary {
+  private toSummary(group: GroupEntity, myRole: GroupMemberRole, settings: GroupSettingsEntity): GroupSummary {
     return {
       id: group.id,
       name: group.name,

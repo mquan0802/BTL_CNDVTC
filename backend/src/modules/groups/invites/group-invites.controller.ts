@@ -6,6 +6,7 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { UserEntity } from '../../auth/entities/user.entity';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CurrentMembership } from '../decorators/current-membership.decorator';
+import { GroupMemberRole } from '../constants/group-member-role.constant';
 import { RequireRole } from '../decorators/require-role.decorator';
 import { GroupMemberEntity } from '../entities/group-member.entity';
 import { GroupMembershipGuard } from '../guards/group-membership.guard';
@@ -46,7 +47,7 @@ export class GroupInvitesController {
   }
 
   @Post(':id/invite-link/rotate')
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Tạo lại deep link — link cũ mất hiệu lực ngay',
     bodyType: RotateInviteLinkDto,
@@ -64,7 +65,7 @@ export class GroupInvitesController {
   }
 
   @Post(':id/invite-qrs')
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Tạo mã QR mời vào nhóm, có hạn dùng',
     bodyType: CreateQrInviteDto,
@@ -82,7 +83,7 @@ export class GroupInvitesController {
   }
 
   @Get(':id/invite-qrs')
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Danh sách mã QR mời kèm trạng thái',
     responseType: QrInviteResponseDto,
@@ -94,7 +95,7 @@ export class GroupInvitesController {
   }
 
   @Post(':id/invite-qrs/:inviteId/revoke')
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @HttpCode(HttpStatus.OK)
   @SwaggerDoc({ summary: 'Thu hồi mã QR mời', status: 204, params: [GROUP_ID_PARAM, INVITE_ID_PARAM] })
   @ResponseMessage('Thu hồi mã QR thành công')
@@ -103,7 +104,7 @@ export class GroupInvitesController {
   }
 
   @Get(':id/join-requests')
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Yêu cầu vào nhóm đang chờ duyệt',
     responseType: JoinRequestResponseDto,
@@ -115,7 +116,7 @@ export class GroupInvitesController {
   }
 
   @Post(':id/join-requests/:requestId/approve')
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @HttpCode(HttpStatus.NO_CONTENT)
   @SwaggerDoc({ summary: 'Duyệt yêu cầu vào nhóm', status: 204, params: [GROUP_ID_PARAM, REQUEST_ID_PARAM] })
   approveJoinRequest(
@@ -127,7 +128,7 @@ export class GroupInvitesController {
   }
 
   @Post(':id/join-requests/:requestId/reject')
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @HttpCode(HttpStatus.NO_CONTENT)
   @SwaggerDoc({ summary: 'Từ chối yêu cầu vào nhóm', status: 204, params: [GROUP_ID_PARAM, REQUEST_ID_PARAM] })
   rejectJoinRequest(
