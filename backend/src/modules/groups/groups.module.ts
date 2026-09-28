@@ -7,18 +7,11 @@ import { GroupEntity } from './entities/group.entity';
 import { GroupMembershipGuard } from './guards/group-membership.guard';
 import { GroupsController } from './groups.controller';
 import { GroupsService } from './groups.service';
-import { BALANCE_CHECKER } from './interfaces/balance-checker.interface';
-import { NoopBalanceChecker } from './providers/noop-balance-checker.provider';
 
 @Module({
   imports: [TypeOrmModule.forFeature([GroupEntity, GroupMemberEntity]), AuthModule, UsersModule],
   controllers: [GroupsController],
-  providers: [
-    GroupsService,
-    GroupMembershipGuard,
-    // TODO(G1-5): thay bằng BalancesService thật khi module balances xong.
-    { provide: BALANCE_CHECKER, useClass: NoopBalanceChecker }
-  ],
+  providers: [GroupsService, GroupMembershipGuard],
   exports: [GroupsService]
 })
 export class GroupsModule {}
