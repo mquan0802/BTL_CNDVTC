@@ -1,6 +1,19 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Request, Response } from 'express';
+import { APP_ENV, type AppEnvironment } from '../constants';
+import { QueryFailedError } from 'typeorm';
 import { BusinessException } from '../exceptions/business.exception';
+
+const PG_ERROR_MAP: Record<string, { status: number; errorCode: string; message: string }> = {
+  '22P02': { status: HttpStatus.BAD_REQUEST, errorCode: 'INVALID_INPUT', message: 'Định dạng dữ liệu không hợp lệ' },
+  '23503': {
+    status: HttpStatus.BAD_REQUEST,
+    errorCode: 'REFERENCE_NOT_FOUND',
+    message: 'Dữ liệu tham chiếu không tồn tại'
+  },
+  '23505': { status: HttpStatus.CONFLICT, errorCode: 'DUPLICATE', message: 'Dữ liệu đã tồn tại' }
+};
 
 function stringifyUnknown(value: unknown): string {
   if (typeof value === 'string') {
@@ -38,6 +51,8 @@ export interface ErrorResponseBody {
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
+  constructor(private readonly config: ConfigService) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -62,7 +77,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         exception instanceof Error ? exception.stack : stringifyUnknown(exception)
       );
     } else {
-      this.logger.warn(`${request.method} ${request.url} -> ${status} ${errorCode} [${requestId ?? '-'}]`);
+      const isProduction = this.config.get<AppEnvironment>('app.nodeEnv') === APP_ENV.PRODUCTION;
+      const detailSuffix = isProduction ? '' : ` ${message}${details ? ` ${stringifyUnknown(details)}` : ''}`;
+      this.logger.warn(
+        `${request.method} ${request.url} -> ${status} ${errorCode} [${requestId ?? '-'}]${detailSuffix}`
+      );
     }
 
     response.status(status).json(body);
@@ -115,6 +134,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
         errorCode: this.defaultErrorCode(status),
         message: stringifyUnknown(payload)
       };
+    }
+
+    // Lỗi ràng buộc từ Postgres là lỗi dữ liệu đầu vào, không phải lỗi server.
+    if (exception instanceof QueryFailedError) {
+      const pgCode = (exception.driverError as { code?: string } | undefined)?.code;
+      const mapped = pgCode ? PG_ERROR_MAP[pgCode] : undefined;
+      if (mapped) {
+        return mapped;
+      }
     }
 
     return {

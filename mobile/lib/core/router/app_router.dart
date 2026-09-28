@@ -2,7 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'placeholder_page.dart';
+import '../../features/admin/presentation/admin_screen.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/groups/presentation/group_detail_screen.dart';
+import '../../features/home/presentation/home_screen.dart';
+import '../../features/profile/presentation/profile_screen.dart';
+import '../auth/auth_service.dart';
+import '../widgets/main_shell.dart';
+import '../widgets/tab_placeholder.dart';
 
 /// Định tuyến toàn ứng dụng.
 ///
@@ -14,11 +21,99 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: AppRoute.home,
     debugLogDiagnostics: true,
+    redirect: (context, state) async {
+      final authStatus = await ref.read(authServiceProvider).checkSession();
+      final isOnLogin = state.matchedLocation == AppRoute.login;
+
+      if (authStatus == AuthStatus.unauthenticated && !isOnLogin) {
+        return AppRoute.login;
+      }
+      if (authStatus == AuthStatus.authenticated && isOnLogin) {
+        return AppRoute.home;
+      }
+      return null;
+    },
     routes: <RouteBase>[
+      // ── Bottom Navigation Shell ──
+      ShellRoute(
+        builder: (context, state, child) {
+          // Xác định tab hiện tại dựa vào path
+          final location = state.matchedLocation;
+          int currentIndex = 0;
+          if (location == AppRoute.groups) {
+            currentIndex = 1;
+          } else if (location == AppRoute.activity) {
+            currentIndex = 2;
+          } else if (location == AppRoute.profile) {
+            currentIndex = 3;
+          }
+
+          return MainShell(
+            currentIndex: currentIndex,
+            onTabChanged: (index) {
+              switch (index) {
+                case 0:
+                  GoRouter.of(context).go(AppRoute.home);
+                case 1:
+                  GoRouter.of(context).go(AppRoute.groups);
+                case 2:
+                  GoRouter.of(context).go(AppRoute.activity);
+                case 3:
+                  GoRouter.of(context).go(AppRoute.profile);
+              }
+            },
+            child: child,
+          );
+        },
+        routes: [
+          GoRoute(
+            path: AppRoute.home,
+            name: 'home',
+            builder: (context, state) => const HomeScreen(),
+          ),
+          GoRoute(
+            path: AppRoute.groups,
+            name: 'groups',
+            builder: (context, state) => const TabPlaceholder(
+              title: 'Nhóm',
+              icon: Icons.group_rounded,
+            ),
+          ),
+          GoRoute(
+            path: AppRoute.activity,
+            name: 'activity',
+            builder: (context, state) => const TabPlaceholder(
+              title: 'Hoạt động',
+              icon: Icons.receipt_long_rounded,
+            ),
+          ),
+          GoRoute(
+            path: AppRoute.profile,
+            name: 'profile',
+            builder: (context, state) => const ProfileScreen(),
+          ),
+        ],
+      ),
+
+      // ── Login (ngoài shell, không có bottom nav) ──
       GoRoute(
-        path: AppRoute.home,
-        name: 'home',
-        builder: (context, state) => const PlaceholderPage(),
+        path: AppRoute.login,
+        name: 'login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+
+      // ── Quản trị (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: AppRoute.admin,
+        name: 'admin',
+        builder: (context, state) => const AdminScreen(),
+      ),
+
+      // ── Chi tiết nhóm (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: '${AppRoute.groups}/:id',
+        name: 'group-detail',
+        builder: (context, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
       ),
 
       // >>> Các route của từng tính năng được thêm vào đây <<<
@@ -37,4 +132,9 @@ class AppRoute {
   const AppRoute._();
 
   static const String home = '/';
+  static const String groups = '/groups';
+  static const String activity = '/activity';
+  static const String profile = '/profile';
+  static const String login = '/login';
+  static const String admin = '/admin';
 }

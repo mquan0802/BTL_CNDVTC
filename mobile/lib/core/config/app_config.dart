@@ -10,14 +10,14 @@ class AppConfig {
 
   /// Địa chỉ gốc của backend.
   ///
-  /// Mặc định là `10.0.2.2` vì đó là cách máy ảo Android trỏ về `localhost`
-  /// của máy tính đang chạy backend. Khi chạy trên web hoặc iOS simulator,
-  /// hãy truyền `http://localhost:3000/api/v1`. Khi chạy trên máy thật, truyền
-  /// địa chỉ IP của máy tính trong mạng LAN.
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:3000/api/v1',
-  );
+  /// Mặc định trỏ về máy chủ đã deploy trên Render: `https://btl-mobile-app.onrender.com/api/v1`.
+  /// Có thể đè bằng biến môi trường khi build/chạy: `--dart-define=API_BASE_URL=...`
+  static String get apiBaseUrl {
+    const fromEnv = String.fromEnvironment('API_BASE_URL');
+    if (fromEnv.isNotEmpty) return fromEnv;
+
+    return 'https://btl-mobile-app.onrender.com/api/v1';
+  }
 
   /// Thời gian chờ kết nối và chờ phản hồi, tính bằng mili giây.
   static const Duration connectTimeout = Duration(seconds: 10);
@@ -27,5 +27,20 @@ class AppConfig {
   static const bool enableNetworkLog = bool.fromEnvironment(
     'ENABLE_NETWORK_LOG',
     defaultValue: true,
+  );
+
+  /// Bật chế độ bảo trì: chặn toàn bộ app và buộc người dùng thoát.
+  ///
+  /// Đây là cờ compile-time — bật/tắt cần build lại và phát hành lại app,
+  /// không đổi được lúc runtime.
+  static const bool maintenanceMode = bool.fromEnvironment(
+    'MAINTENANCE_MODE',
+    defaultValue: false,
+  );
+
+  /// Nội dung hiển thị trên màn hình bảo trì.
+  static const String maintenanceMessage = String.fromEnvironment(
+    'MAINTENANCE_MESSAGE',
+    defaultValue: 'Ứng dụng đang được bảo trì để nâng cấp. Vui lòng quay lại sau.',
   );
 }

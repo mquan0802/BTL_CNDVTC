@@ -13,6 +13,7 @@ export interface GroupSummary {
   avatarUrl: string | null;
   status: 'ACTIVE' | 'ARCHIVED';
   myRole: 'OWNER' | 'MEMBER';
+  joinApproval: 'REQUIRED' | 'AUTO';
 }
 
 export interface GroupDetail extends GroupSummary {

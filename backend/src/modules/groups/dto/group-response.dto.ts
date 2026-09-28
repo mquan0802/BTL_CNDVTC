@@ -35,9 +35,25 @@ export class GroupSummaryResponseDto {
 
   @ApiProperty({ enum: ['OWNER', 'MEMBER'] })
   myRole: 'OWNER' | 'MEMBER';
+
+  @ApiProperty({
+    enum: ['REQUIRED', 'AUTO'],
+    description:
+      'REQUIRED = trưởng nhóm duyệt yêu cầu vào nhóm, AUTO = tự động thêm — áp dụng chung cho deep link và QR'
+  })
+  joinApproval: 'REQUIRED' | 'AUTO';
 }
 
 export class GroupDetailResponseDto extends GroupSummaryResponseDto {
   @ApiProperty({ type: [GroupMemberResponseDto] })
   members: GroupMemberResponseDto[];
+}
+
+export class GroupSettingsResponseDto {
+  @ApiProperty({
+    enum: ['REQUIRED', 'AUTO'],
+    description:
+      'REQUIRED = trưởng nhóm duyệt yêu cầu vào nhóm, AUTO = tự động thêm — áp dụng chung cho deep link và QR'
+  })
+  joinApproval: 'REQUIRED' | 'AUTO';
 }

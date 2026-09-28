@@ -1,0 +1,107 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/logging/app_logger.dart';
+import '../data/profile_service.dart';
+import '../data/profile_storage.dart';
+import '../domain/user_profile.dart';
+
+class UserProfileNotifier extends AsyncNotifier<UserProfile> {
+  @override
+  Future<UserProfile> build() async {
+    final storage = ref.watch(profileStorageProvider);
+    final cached = await storage.readProfile();
+
+    if (cached != null) {
+      // Có cache: hiện ngay, rồi âm thầm đồng bộ với server ở nền.
+      unawaited(_refreshFromServer());
+      return cached;
+    }
+
+    // Chưa có cache (lần đầu mở app): phải chờ server trả về.
+    return _fetchAndCache();
+  }
+
+  /// Lấy hồ sơ mới nhất từ server và ghi đè cache.
+  Future<UserProfile> _fetchAndCache() async {
+    final service = ref.read(profileServiceProvider);
+    final data = ref.read(profileStorageProvider);
+    final current = state.value;
+
+    final remote = await service.getOwnProfile();
+    final updated = _mergeServerData(current, remote);
+    await data.saveProfile(updated);
+    return updated;
+  }
+
+  Future<void> _refreshFromServer() async {
+    try {
+      final updated = await _fetchAndCache();
+      state = AsyncData(updated);
+    } catch (e) {
+      // Mất mạng lúc đồng bộ nền không nên chặn UI đang hiện dữ liệu cache.
+      AppLogger.error('Lỗi đồng bộ hồ sơ từ server', context: 'UserProfileNotifier', error: e);
+    }
+  }
+
+  /// Cập nhật tên và/hoặc ảnh đại diện lên server, rồi cập nhật cache.
+  Future<void> updateProfile({
+    String? name,
+    String? avatarUrl,
+  }) async {
+    final current = state.value;
+    if (current == null) return;
+
+    final service = ref.read(profileServiceProvider);
+    final remote = await service.updateProfile(
+      displayName: name,
+      avatarUrl: avatarUrl,
+    );
+
+    final updated = _mergeServerData(current, remote);
+    state = AsyncData(updated);
+    await ref.read(profileStorageProvider).saveProfile(updated);
+  }
+
+  /// Bật/Tắt chế độ tối (Dark mode) và lưu cache.
+  Future<void> toggleDarkMode(bool value) async {
+    final current = state.value;
+    if (current == null) return;
+
+    final updated = current.copyWith(darkMode: value);
+    state = AsyncData(updated);
+    await ref.read(profileStorageProvider).saveProfile(updated);
+  }
+
+  /// Bật/Tắt thông báo và lưu cache.
+  Future<void> toggleNotifications(bool value) async {
+    final current = state.value;
+    if (current == null) return;
+
+    final updated = current.copyWith(notificationsEnabled: value);
+    state = AsyncData(updated);
+    await ref.read(profileStorageProvider).saveProfile(updated);
+  }
+
+  /// Ghép dữ liệu server (`id`, `displayName`, `email`, `avatarUrl`) vào
+  /// profile hiện có, giữ nguyên các tuỳ chọn chỉ lưu local (dark mode,
+  /// thông báo, tiền tệ, ngôn ngữ).
+  UserProfile _mergeServerData(UserProfile? current, Map<String, dynamic> remote) {
+    final base = current ??
+        const UserProfile(id: '', name: '', email: '');
+
+    return base.copyWith(
+      id: remote['id'] as String?,
+      name: remote['displayName'] as String?,
+      email: remote['email'] as String?,
+      avatarUrl: remote['avatarUrl'] as String?,
+      isAdmin: remote['isAdmin'] as bool?,
+    );
+  }
+}
+
+final userProfileNotifierProvider =
+    AsyncNotifierProvider<UserProfileNotifier, UserProfile>(
+  UserProfileNotifier.new,
+);

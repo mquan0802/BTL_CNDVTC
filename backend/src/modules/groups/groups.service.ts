@@ -7,7 +7,9 @@ import { UsersService } from '../users/users.service';
 import { GroupErrorCode } from './constants/group-error-code.constant';
 import { CreateGroupDto } from './dto/create-group.dto';
 import { UpdateGroupDto } from './dto/update-group.dto';
+import { UpdateGroupSettingsDto } from './dto/update-group-settings.dto';
 import { GroupMemberEntity } from './entities/group-member.entity';
+import { GroupSettingsEntity } from './entities/group-settings.entity';
 import { GroupEntity } from './entities/group.entity';
 import { BALANCE_CHECKER, BalanceChecker } from './interfaces/balance-checker.interface';
 import type { GroupDetail, GroupMemberSummary, GroupSummary } from './interfaces';
@@ -17,6 +19,7 @@ export class GroupsService {
   constructor(
     @InjectRepository(GroupEntity) private readonly groupRepo: Repository<GroupEntity>,
     @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
+    @InjectRepository(GroupSettingsEntity) private readonly settingsRepo: Repository<GroupSettingsEntity>,
     private readonly usersService: UsersService,
     @Inject(BALANCE_CHECKER) private readonly balanceChecker: BalanceChecker
   ) {}
@@ -27,6 +30,7 @@ export class GroupsService {
       this.groupRepo.create({ name: dto.name, avatarUrl: dto.avatarUrl ?? null, createdBy: ownerId })
     );
     await this.memberRepo.save(this.memberRepo.create({ groupId: group.id, userId: ownerId, role: 'OWNER' }));
+    await this.settingsRepo.save(this.settingsRepo.create({ groupId: group.id }));
 
     return this.getGroupDetail(group.id, 'OWNER');
   }
@@ -37,17 +41,21 @@ export class GroupsService {
       return [];
     }
 
-    const groups = await this.groupRepo.findBy({ id: In(memberships.map((m) => m.groupId)) });
+    const groupIds = memberships.map((m) => m.groupId);
+    const groups = await this.groupRepo.findBy({ id: In(groupIds) });
     const groupsById = new Map(groups.map((g) => [g.id, g]));
+    const settingsByGroupId = await this.getSettingsMap(groupIds);
 
     return memberships.flatMap((membership) => {
       const group = groupsById.get(membership.groupId);
-      return group ? [this.toSummary(group, membership.role)] : [];
+      const settings = settingsByGroupId.get(membership.groupId);
+      return group && settings ? [this.toSummary(group, membership.role, settings)] : [];
     });
   }
 
   async getGroupDetail(groupId: string, myRole: 'OWNER' | 'MEMBER'): Promise<GroupDetail> {
     const group = await this.findGroupOrThrow(groupId);
+    const settings = await this.findSettingsOrThrow(groupId);
     const activeMembers = await this.getActiveMembers(groupId);
     const users = await this.usersService.findByIds(activeMembers.map((m) => m.userId));
     const usersById = new Map(users.map((u) => [u.id, u]));
@@ -64,7 +72,23 @@ export class GroupsService {
       };
     });
 
-    return { ...this.toSummary(group, myRole), members };
+    return { ...this.toSummary(group, myRole, settings), members };
+  }
+
+  /** Dùng bởi module khác (ví dụ luồng chấp nhận lời mời) để biết nhóm có cần duyệt hay không. */
+  async getSettings(groupId: string): Promise<GroupSettingsEntity | null> {
+    return this.settingsRepo.findOne({ where: { groupId } });
+  }
+
+  async updateSettings(groupId: string, dto: UpdateGroupSettingsDto): Promise<GroupSettingsEntity> {
+    await this.assertGroupWritable(groupId);
+    const settings = await this.findSettingsOrThrow(groupId);
+
+    if (dto.joinApproval !== undefined) {
+      settings.joinApproval = dto.joinApproval;
+    }
+
+    return this.settingsRepo.save(settings);
   }
 
   /** Dùng bởi module khác để nạp danh sách thành viên đang hoạt động. */
@@ -171,7 +195,28 @@ export class GroupsService {
     return group;
   }
 
-  private toSummary(group: GroupEntity, myRole: 'OWNER' | 'MEMBER'): GroupSummary {
-    return { id: group.id, name: group.name, avatarUrl: group.avatarUrl, status: group.status, myRole };
+  /** Luôn tồn tại song song với group (tạo cùng lúc trong createGroup) — thiếu là lỗi dữ liệu. */
+  private async findSettingsOrThrow(groupId: string): Promise<GroupSettingsEntity> {
+    const settings = await this.settingsRepo.findOne({ where: { groupId } });
+    if (!settings) {
+      throw new NotFoundException('Không tìm thấy cấu hình nhóm');
+    }
+    return settings;
+  }
+
+  private async getSettingsMap(groupIds: string[]): Promise<Map<string, GroupSettingsEntity>> {
+    const settings = await this.settingsRepo.findBy({ groupId: In(groupIds) });
+    return new Map(settings.map((s) => [s.groupId, s]));
+  }
+
+  private toSummary(group: GroupEntity, myRole: 'OWNER' | 'MEMBER', settings: GroupSettingsEntity): GroupSummary {
+    return {
+      id: group.id,
+      name: group.name,
+      avatarUrl: group.avatarUrl,
+      status: group.status,
+      myRole,
+      joinApproval: settings.joinApproval
+    };
   }
 }

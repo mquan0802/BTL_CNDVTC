@@ -8,8 +8,14 @@ import { CurrentMembership } from './decorators/current-membership.decorator';
 import { RequireRole } from './decorators/require-role.decorator';
 import { AddMemberDto } from './dto/add-member.dto';
 import { CreateGroupDto } from './dto/create-group.dto';
-import { GroupDetailResponseDto, GroupMemberResponseDto, GroupSummaryResponseDto } from './dto/group-response.dto';
+import {
+  GroupDetailResponseDto,
+  GroupMemberResponseDto,
+  GroupSettingsResponseDto,
+  GroupSummaryResponseDto
+} from './dto/group-response.dto';
 import { UpdateGroupDto } from './dto/update-group.dto';
+import { UpdateGroupSettingsDto } from './dto/update-group-settings.dto';
 import { GroupMemberEntity } from './entities/group-member.entity';
 import { GroupMembershipGuard } from './guards/group-membership.guard';
 import { GroupsService } from './groups.service';
@@ -80,6 +86,19 @@ export class GroupsController {
   })
   updateGroup(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: UpdateGroupDto) {
     return this.groupsService.updateGroup(membership.groupId, dto);
+  }
+
+  @Patch(':id/settings')
+  @UseGuards(GroupMembershipGuard)
+  @RequireRole('OWNER')
+  @SwaggerDoc({
+    summary: 'Sửa cấu hình nhóm (duyệt yêu cầu vào nhóm hay tự động thêm)',
+    bodyType: UpdateGroupSettingsDto,
+    responseType: GroupSettingsResponseDto,
+    params: [GROUP_ID_PARAM]
+  })
+  updateGroupSettings(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: UpdateGroupSettingsDto) {
+    return this.groupsService.updateSettings(membership.groupId, dto);
   }
 
   @Post(':id/members')

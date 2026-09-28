@@ -5,6 +5,7 @@ import { UsersService } from '../users/users.service';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { BalanceChecker } from './interfaces/balance-checker.interface';
 import { GroupMemberEntity } from './entities/group-member.entity';
+import { GroupSettingsEntity } from './entities/group-settings.entity';
 import { GroupEntity } from './entities/group.entity';
 import { GroupsService } from './groups.service';
 
@@ -20,6 +21,15 @@ function makeGroup(overrides: Partial<GroupEntity> = {}): GroupEntity {
     status: 'ACTIVE' as const,
     createdBy: 'user-1',
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    ...overrides
+  });
+}
+
+function makeSettings(overrides: Partial<GroupSettingsEntity> = {}): GroupSettingsEntity {
+  return Object.assign(new GroupSettingsEntity(), {
+    groupId: 'group-1',
+    joinApproval: 'REQUIRED' as const,
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     ...overrides
   });
@@ -41,6 +51,7 @@ describe('GroupsService', () => {
   let service: GroupsService;
   let groupRepo: jest.Mocked<Repository<GroupEntity>>;
   let memberRepo: jest.Mocked<Repository<GroupMemberEntity>>;
+  let settingsRepo: jest.Mocked<Repository<GroupSettingsEntity>>;
   let usersService: jest.Mocked<Pick<UsersService, 'findByIds'>>;
   let balanceChecker: jest.Mocked<BalanceChecker>;
 
@@ -57,10 +68,22 @@ describe('GroupsService', () => {
       findOne: jest.fn(),
       find: jest.fn()
     } as unknown as jest.Mocked<Repository<GroupMemberEntity>>;
+    settingsRepo = {
+      create: jest.fn((data: Partial<GroupSettingsEntity>) => Object.assign(new GroupSettingsEntity(), data)),
+      save: jest.fn((s: GroupSettingsEntity) => Promise.resolve(s)),
+      findOne: jest.fn().mockResolvedValue(makeSettings()),
+      findBy: jest.fn().mockResolvedValue([makeSettings()])
+    } as unknown as jest.Mocked<Repository<GroupSettingsEntity>>;
     usersService = { findByIds: jest.fn() };
     balanceChecker = { assertAllZero: jest.fn(), assertMemberZero: jest.fn() };
 
-    service = new GroupsService(groupRepo, memberRepo, usersService as unknown as UsersService, balanceChecker);
+    service = new GroupsService(
+      groupRepo,
+      memberRepo,
+      settingsRepo,
+      usersService as unknown as UsersService,
+      balanceChecker
+    );
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -93,7 +116,14 @@ describe('GroupsService', () => {
 
       expect(memberRepo.find).toHaveBeenCalled();
       expect(result).toEqual([
-        { id: 'group-1', name: 'Du lịch Đà Lạt', avatarUrl: null, status: 'ACTIVE', myRole: 'MEMBER' }
+        {
+          id: 'group-1',
+          name: 'Du lịch Đà Lạt',
+          avatarUrl: null,
+          status: 'ACTIVE',
+          myRole: 'MEMBER',
+          joinApproval: 'REQUIRED'
+        }
       ]);
     });
 
@@ -190,6 +220,24 @@ describe('GroupsService', () => {
       groupRepo.findOne.mockResolvedValue(makeGroup({ status: 'ARCHIVED' }));
 
       await expect(service.updateGroup('group-1', { name: 'Tên mới' })).rejects.toThrow(BusinessException);
+    });
+  });
+
+  describe('updateSettings', () => {
+    it('switches join approval to AUTO — applies to both deep link and QR', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      settingsRepo.findOne.mockResolvedValue(makeSettings());
+
+      const result = await service.updateSettings('group-1', { joinApproval: 'AUTO' });
+
+      expect(settingsRepo.save).toHaveBeenCalledWith(expect.objectContaining({ joinApproval: 'AUTO' }));
+      expect(result.joinApproval).toBe('AUTO');
+    });
+
+    it('rejects edits when the group is archived', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup({ status: 'ARCHIVED' }));
+
+      await expect(service.updateSettings('group-1', { joinApproval: 'AUTO' })).rejects.toThrow(BusinessException);
     });
   });
 

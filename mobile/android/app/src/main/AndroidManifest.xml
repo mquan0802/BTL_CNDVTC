@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="group_expense"
         android:name="${applicationName}"
@@ -40,6 +41,14 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Bắt buộc để launchUrl('zalo://') tìm và mở được app Zalo trên
+             Android 11+ (package visibility) — thiếu khai báo này thì hệ
+             thống coi như không có app nào xử lý được, launchUrl thất bại
+             và bảng chia sẻ tự rơi về share sheet hệ thống. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="zalo"/>
         </intent>
     </queries>
 </manifest>

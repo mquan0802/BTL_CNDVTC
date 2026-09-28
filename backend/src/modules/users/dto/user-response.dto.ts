@@ -18,6 +18,9 @@ export class OwnProfileResponseDto extends PublicUserResponseDto {
   @ApiProperty({ enum: ['ACTIVE', 'LOCKED'] })
   status: 'ACTIVE' | 'LOCKED';
 
+  @ApiProperty({ description: 'Chỉ dùng để ẩn/hiện giao diện quản trị; quyền thật do AdminGuard kiểm tra' })
+  isAdmin: boolean;
+
   @ApiProperty()
   createdAt: Date;
 

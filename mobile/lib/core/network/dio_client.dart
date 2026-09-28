@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../logging/app_logger.dart';
+import '../auth/token_storage.dart';
 import 'api_exception.dart';
+import 'auth_interceptor.dart';
 
 /// Provider cấp đối tượng Dio dùng chung cho toàn ứng dụng.
 ///
@@ -11,6 +13,7 @@ import 'api_exception.dart';
 /// request đều đi qua cùng một bộ interceptor (ghi log, gắn mã truy vết,
 /// chuyển lỗi thành ApiException).
 final dioProvider = Provider<Dio>((ref) {
+  final tokenStorage = SecureTokenStorage();
   final dio = Dio(
     BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
@@ -27,9 +30,22 @@ final dioProvider = Provider<Dio>((ref) {
   if (AppConfig.enableNetworkLog) {
     dio.interceptors.add(_LoggingInterceptor());
   }
+  dio.interceptors.add(
+    AuthInterceptor(
+      tokenStorage: tokenStorage,
+      refreshClient: Dio(
+        BaseOptions(
+          baseUrl: AppConfig.apiBaseUrl,
+          connectTimeout: AppConfig.connectTimeout,
+          receiveTimeout: AppConfig.receiveTimeout,
+          contentType: Headers.jsonContentType,
+          responseType: ResponseType.json,
+          validateStatus: (_) => true,
+        ),
+      ),
+    ),
+  );
   dio.interceptors.add(_ErrorInterceptor());
-
-  // >>> Interceptor gắn access token sẽ được thêm ở đây khi làm module auth <<<
 
   return dio;
 });

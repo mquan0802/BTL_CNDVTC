@@ -18,36 +18,45 @@ migrate_working_dir/
 *.iws
 .idea/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+# VS Code
+.vscode/
 
 # Flutter/Dart/Pub related
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
+.flutter-plugins
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
 /build/
 /coverage/
 
-# Symbolication related
-app.*.symbols
+# Android specific (Local machine config & signing keys)
+**/android/local.properties
+**/android/.gradle/
+**/android/captures/
+**/android/app/build/
+**/android/key.properties
+**/*.keystore
+**/*.jks
 
-# Obfuscation related
+# Environment variables & Secrets
+*.env
+.env*
+!.env.example
+
+# Symbolication & Obfuscation
+app.*.symbols
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# Android Studio build artifacts
 /android/app/debug
 /android/app/profile
 /android/app/release
 
-# Widget Preview related
+# Widget Preview
 .widget_preview/
-# Bỏ qua node_modules trong thư mục mobile
-mobile/node_modules/
 
-# Hoặc bỏ qua tất cả node_modules trong dự án
+# Node modules
 **/node_modules/

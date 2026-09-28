@@ -54,6 +54,13 @@ export const env = {
     mainFolder: process.env.MAIN_FOLDER_UPLOAD_CLOUDINARY ?? 'group-expense'
   },
 
+  admin: {
+    emails: (process.env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter((email) => email.length > 0)
+  },
+
   log: {
     level: process.env.LOG_LEVEL ?? 'log'
   }

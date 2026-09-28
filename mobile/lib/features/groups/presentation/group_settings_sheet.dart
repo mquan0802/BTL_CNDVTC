@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/error/app_failure.dart';
+import '../data/groups_service.dart';
+import 'add_member_sheet.dart';
+import 'invite_management_sheet.dart';
+import 'transfer_ownership_sheet.dart';
+
+void showGroupSettingsSheet(
+  BuildContext context,
+  GroupDetail group, {
+  required VoidCallback onGroupChanged,
+  required VoidCallback onGroupLeft,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (_) => _GroupSettingsSheet(group: group, onGroupChanged: onGroupChanged, onGroupLeft: onGroupLeft),
+  );
+}
+
+class _GroupSettingsSheet extends ConsumerStatefulWidget {
+  const _GroupSettingsSheet({required this.group, required this.onGroupChanged, required this.onGroupLeft});
+
+  final GroupDetail group;
+  final VoidCallback onGroupChanged;
+  final VoidCallback onGroupLeft;
+
+  @override
+  ConsumerState<_GroupSettingsSheet> createState() => _GroupSettingsSheetState();
+}
+
+class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
+  late bool _requiresApproval = widget.group.requiresJoinApproval;
+  bool _saving = false;
+
+  Future<void> _toggleApproval(bool value) async {
+    final previous = _requiresApproval;
+    setState(() {
+      _requiresApproval = value;
+      _saving = true;
+    });
+    try {
+      await ref
+          .read(groupsServiceProvider)
+          .updateSettings(widget.group.id, joinApproval: value ? 'REQUIRED' : 'AUTO');
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _requiresApproval = previous);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không lưu được cấu hình')),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    widget.onGroupChanged();
+  }
+
+  Future<void> _leaveGroup() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rời nhóm?'),
+        content: const Text('Bạn sẽ không còn xem được nhóm này nữa.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Rời nhóm')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    if (widget.group.isOwner && widget.group.members.length > 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Hãy chuyển quyền trưởng nhóm cho người khác trước khi rời nhóm')),
+      );
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      await ref.read(groupsServiceProvider).leaveGroup(widget.group.id);
+    } on Object catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không rời được nhóm')),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+
+    if (mounted) {
+      Navigator.of(context).pop();
+      widget.onGroupLeft();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isOwner = widget.group.isOwner;
+
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isOwner)
+            SwitchListTile(
+              secondary: const Icon(Icons.fact_check_outlined),
+              title: const Text('Cần duyệt yêu cầu vào nhóm'),
+              subtitle: const Text('Áp dụng cho cả link nhóm và mã QR'),
+              value: _requiresApproval,
+              onChanged: _saving ? null : _toggleApproval,
+            ),
+          if (isOwner)
+            ListTile(
+              leading: const Icon(Icons.person_add_alt_rounded),
+              title: const Text('Thêm thành viên'),
+              subtitle: const Text('Thêm thẳng từ danh sách bạn bè'),
+              onTap: () {
+                Navigator.of(context).pop();
+                showAddMemberSheet(
+                  context,
+                  groupId: widget.group.id,
+                  memberUserIds: widget.group.members.map((m) => m.userId).toSet(),
+                  onMemberAdded: widget.onGroupChanged,
+                );
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.link_rounded),
+            title: const Text('Link nhóm'),
+            subtitle: const Text('Chia sẻ liên kết hoặc mã QR'),
+            onTap: () {
+              Navigator.of(context).pop();
+              showInviteManagementSheet(context, groupId: widget.group.id, isOwner: isOwner);
+            },
+          ),
+          if (isOwner)
+            ListTile(
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: const Text('Chuyển quyền trưởng nhóm'),
+              onTap: () {
+                Navigator.of(context).pop();
+                showTransferOwnershipSheet(context, group: widget.group, onTransferred: widget.onGroupChanged);
+              },
+            ),
+          ListTile(
+            leading: Icon(Icons.logout_rounded, color: Theme.of(context).colorScheme.error),
+            title: Text('Rời nhóm', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            onTap: _saving ? null : _leaveGroup,
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
