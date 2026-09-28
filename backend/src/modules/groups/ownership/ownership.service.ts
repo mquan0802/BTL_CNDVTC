@@ -3,6 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import { LedgerTargetType } from '../../ledger/constants/ledger-target-type.constant';
+import { LedgerEntryType } from '../../ledger/enums/ledger-entry-type.enum';
+import { LedgerService } from '../../ledger/ledger.service';
+import { GroupMemberRole } from '../constants/group-member-role.constant';
 import { GroupMemberEntity } from '../entities/group-member.entity';
 import { GroupsService } from '../groups.service';
 import { BALANCE_CHECKER, BalanceChecker } from '../interfaces/balance-checker.interface';
@@ -14,6 +18,7 @@ export class OwnershipService {
   constructor(
     @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
     private readonly groupsService: GroupsService,
+    private readonly ledgerService: LedgerService,
     @Inject(BALANCE_CHECKER) private readonly balanceChecker: BalanceChecker
   ) {}
 
@@ -31,17 +36,27 @@ export class OwnershipService {
       throw new NotFoundException('Không tìm thấy thành viên đang hoạt động này trong nhóm');
     }
 
-    currentOwner.role = 'MEMBER';
-    toMember.role = 'OWNER';
+    currentOwner.role = GroupMemberRole.MEMBER;
+    toMember.role = GroupMemberRole.OWNER;
     await this.memberRepo.save([currentOwner, toMember]);
 
-    return this.groupsService.getGroupDetail(groupId, 'MEMBER');
+    await this.ledgerService.append({
+      groupId,
+      actorUserId: currentOwner.userId,
+      action: LedgerEntryType.OWNERSHIP_TRANSFERRED,
+      targetType: LedgerTargetType.GROUP,
+      targetId: groupId,
+      beforeData: { ownerMemberId: currentOwner.id, ownerUserId: currentOwner.userId },
+      afterData: { ownerMemberId: toMember.id, ownerUserId: toMember.userId }
+    });
+
+    return this.groupsService.getGroupDetail(groupId, GroupMemberRole.MEMBER);
   }
 
   async leaveGroup(groupId: string, membership: GroupMemberEntity): Promise<void> {
     await this.balanceChecker.assertMemberZero(groupId, membership.id);
 
-    if (membership.role === 'OWNER') {
+    if (membership.role === GroupMemberRole.OWNER) {
       const activeCount = await this.memberRepo.count({ where: { groupId, leftAt: IsNull() } });
       if (activeCount > 1) {
         throw new BusinessException(

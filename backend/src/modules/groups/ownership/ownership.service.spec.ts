@@ -4,6 +4,8 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { BalanceChecker } from '../interfaces/balance-checker.interface';
 import { GroupMemberEntity } from '../entities/group-member.entity';
 import { GroupsService } from '../groups.service';
+import { LedgerEntryType } from '../../ledger/enums/ledger-entry-type.enum';
+import { LedgerService } from '../../ledger/ledger.service';
 import { OwnershipService } from './ownership.service';
 
 jest.mock('typeorm-transactional', () => ({
@@ -26,16 +28,19 @@ describe('OwnershipService', () => {
   let service: OwnershipService;
   let memberRepo: jest.Mocked<Pick<Repository<GroupMemberEntity>, 'findOne' | 'save' | 'count'>>;
   let groupsService: jest.Mocked<Pick<GroupsService, 'getGroupDetail' | 'archiveGroup'>>;
+  let ledgerService: jest.Mocked<Pick<LedgerService, 'append'>>;
   let balanceChecker: jest.Mocked<BalanceChecker>;
 
   beforeEach(() => {
     memberRepo = { findOne: jest.fn(), save: jest.fn(), count: jest.fn() };
     groupsService = { getGroupDetail: jest.fn(), archiveGroup: jest.fn() };
+    ledgerService = { append: jest.fn().mockResolvedValue(undefined) };
     balanceChecker = { assertAllZero: jest.fn(), assertMemberZero: jest.fn() };
 
     service = new OwnershipService(
       memberRepo as unknown as Repository<GroupMemberEntity>,
       groupsService as unknown as GroupsService,
+      ledgerService as unknown as LedgerService,
       balanceChecker
     );
   });
@@ -75,6 +80,15 @@ describe('OwnershipService', () => {
       expect(owner.role).toBe('MEMBER');
       expect(target.role).toBe('OWNER');
       expect(memberRepo.save).toHaveBeenCalledWith([owner, target]);
+      expect(ledgerService.append).toHaveBeenCalledWith(
+        expect.objectContaining({
+          groupId: 'group-1',
+          actorUserId: owner.userId,
+          action: LedgerEntryType.OWNERSHIP_TRANSFERRED,
+          targetType: 'group',
+          targetId: 'group-1'
+        })
+      );
     });
   });
 
