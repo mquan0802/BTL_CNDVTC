@@ -19,9 +19,12 @@ export class LedgerService {
   async append(payload: AppendLedgerEntry): Promise<LedgerEntryEntity> {
     const entry = this.repo.create({
       groupId: payload.groupId,
-      actorId: payload.actorId,
-      type: payload.type,
-      meta: payload.meta ?? null
+      actorUserId: payload.actorUserId,
+      action: payload.action,
+      targetType: payload.targetType,
+      targetId: payload.targetId,
+      beforeData: payload.beforeData ?? null,
+      afterData: payload.afterData ?? null
     });
     return this.repo.save(entry);
   }

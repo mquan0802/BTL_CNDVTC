@@ -80,12 +80,25 @@ describe('LedgerController', () => {
           {
             id: 'e1',
             groupId: GROUP_ID,
-            actorId: 'user-a',
-            type: 'EXPENSE_CREATED',
-            meta: null,
+            actorUserId: 'user-a',
+            action: 'EXPENSE_CREATED',
+            targetType: 'expense',
+            targetId: 'expense-1',
+            beforeData: null,
+            afterData: null,
             createdAt: new Date()
           },
-          { id: 'e2', groupId: GROUP_ID, actorId: 'user-b', type: 'MEMBER_ADDED', meta: null, createdAt: new Date() }
+          {
+            id: 'e2',
+            groupId: GROUP_ID,
+            actorUserId: 'user-b',
+            action: 'MEMBER_ADDED',
+            targetType: 'group_member',
+            targetId: 'member-1',
+            beforeData: null,
+            afterData: null,
+            createdAt: new Date()
+          }
         ],
         total: 2,
         limit: 20,
@@ -96,7 +109,7 @@ describe('LedgerController', () => {
       const result = await getGroupLedger(GROUP_ID, { limit: 20, offset: 0 });
 
       expect(result.items).toHaveLength(2);
-      expect(result.items[1].actorId).toBe('user-b'); // bản ghi của người khác vẫn trả về
+      expect(result.items[1].actorUserId).toBe('user-b'); // bản ghi của người khác vẫn trả về
     });
   });
 });

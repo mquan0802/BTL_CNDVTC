@@ -63,7 +63,7 @@ describe('LedgerSubscriber', () => {
       afterInsert({ entity: member } as InsertEvent<unknown>);
 
       expect(ledgerService.append.mock.calls).toContainEqual([
-        expect.objectContaining({ type: LedgerEntryType.MEMBER_ADDED, groupId: GROUP_ID })
+        expect.objectContaining({ action: LedgerEntryType.MEMBER_ADDED, groupId: GROUP_ID })
       ]);
     });
 
@@ -72,7 +72,7 @@ describe('LedgerSubscriber', () => {
       afterInsert({ entity: owner } as InsertEvent<unknown>);
 
       expect(ledgerService.append.mock.calls).not.toContainEqual([
-        expect.objectContaining({ type: LedgerEntryType.MEMBER_ADDED })
+        expect.objectContaining({ action: LedgerEntryType.MEMBER_ADDED })
       ]);
     });
 
@@ -81,7 +81,7 @@ describe('LedgerSubscriber', () => {
       afterInsert({ entity: group } as InsertEvent<unknown>);
 
       expect(ledgerService.append.mock.calls).toContainEqual([
-        expect.objectContaining({ type: LedgerEntryType.GROUP_CREATED, groupId: GROUP_ID, actorId: OWNER_ID })
+        expect.objectContaining({ action: LedgerEntryType.GROUP_CREATED, groupId: GROUP_ID, actorUserId: OWNER_ID })
       ]);
     });
 
@@ -94,38 +94,59 @@ describe('LedgerSubscriber', () => {
   // ── afterUpdate ──────────────────────────────────────────────────────────
 
   describe('afterUpdate', () => {
-    it('nên ghi MEMBER_REMOVED khi leftAt được set', () => {
+    it('nên ghi MEMBER_REMOVED khi leftAt chuyển từ null sang có giá trị', () => {
       const member = makeGroupMember({ leftAt: new Date() });
-      afterUpdate({ entity: member } as unknown as UpdateEvent<unknown>);
+      const databaseEntity = makeGroupMember({ leftAt: null });
+      afterUpdate({ entity: member, databaseEntity } as unknown as UpdateEvent<unknown>);
 
       expect(ledgerService.append.mock.calls).toContainEqual([
-        expect.objectContaining({ type: LedgerEntryType.MEMBER_REMOVED, groupId: GROUP_ID })
+        expect.objectContaining({ action: LedgerEntryType.MEMBER_REMOVED, groupId: GROUP_ID })
       ]);
     });
 
     it('không ghi MEMBER_REMOVED nếu leftAt vẫn null', () => {
       const member = makeGroupMember({ leftAt: null });
-      afterUpdate({ entity: member } as unknown as UpdateEvent<unknown>);
+      const databaseEntity = makeGroupMember({ leftAt: null });
+      afterUpdate({ entity: member, databaseEntity } as unknown as UpdateEvent<unknown>);
 
       expect(ledgerService.append.mock.calls).toHaveLength(0);
     });
 
-    it('nên ghi GROUP_ARCHIVED khi nhóm chuyển sang ARCHIVED', () => {
+    it('không ghi MEMBER_REMOVED lần nữa nếu thành viên đã rời từ trước (save lại vì lý do khác)', () => {
+      const leftAt = new Date();
+      const member = makeGroupMember({ leftAt });
+      const databaseEntity = makeGroupMember({ leftAt });
+      afterUpdate({ entity: member, databaseEntity } as unknown as UpdateEvent<unknown>);
+
+      expect(ledgerService.append.mock.calls).toHaveLength(0);
+    });
+
+    it('nên ghi GROUP_ARCHIVED khi nhóm chuyển từ ACTIVE sang ARCHIVED', () => {
       const group = makeGroup({ status: 'ARCHIVED' });
-      afterUpdate({ entity: group } as unknown as UpdateEvent<unknown>);
+      const databaseEntity = makeGroup({ status: 'ACTIVE' });
+      afterUpdate({ entity: group, databaseEntity } as unknown as UpdateEvent<unknown>);
 
       expect(ledgerService.append.mock.calls).toContainEqual([
-        expect.objectContaining({ type: LedgerEntryType.GROUP_ARCHIVED, groupId: GROUP_ID })
+        expect.objectContaining({ action: LedgerEntryType.GROUP_ARCHIVED, groupId: GROUP_ID })
       ]);
     });
 
-    it('nên ghi GROUP_UNARCHIVED khi nhóm chuyển sang ACTIVE', () => {
+    it('nên ghi GROUP_UNARCHIVED khi nhóm chuyển từ ARCHIVED sang ACTIVE', () => {
       const group = makeGroup({ status: 'ACTIVE' });
-      afterUpdate({ entity: group } as unknown as UpdateEvent<unknown>);
+      const databaseEntity = makeGroup({ status: 'ARCHIVED' });
+      afterUpdate({ entity: group, databaseEntity } as unknown as UpdateEvent<unknown>);
 
       expect(ledgerService.append.mock.calls).toContainEqual([
-        expect.objectContaining({ type: LedgerEntryType.GROUP_UNARCHIVED, groupId: GROUP_ID })
+        expect.objectContaining({ action: LedgerEntryType.GROUP_UNARCHIVED, groupId: GROUP_ID })
       ]);
+    });
+
+    it('không ghi gì nếu status không đổi (ví dụ chỉ đổi tên/avatar)', () => {
+      const group = makeGroup({ status: 'ACTIVE', name: 'Tên mới' });
+      const databaseEntity = makeGroup({ status: 'ACTIVE', name: 'Tên cũ' });
+      afterUpdate({ entity: group, databaseEntity } as unknown as UpdateEvent<unknown>);
+
+      expect(ledgerService.append.mock.calls).toHaveLength(0);
     });
 
     it('không ghi gì nếu entity là undefined', () => {

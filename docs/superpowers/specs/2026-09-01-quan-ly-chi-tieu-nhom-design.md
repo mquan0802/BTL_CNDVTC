@@ -28,7 +28,7 @@ Mục tiêu thứ tư là ràng buộc quan trọng nhất. Một ứng dụng c
 
 ### Trong phạm vi
 
-Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; yêu cầu thanh toán giữa các thành viên; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; lưu trữ/bỏ lưu trữ nhóm và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
+Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; tổng nợ song phương với từng bạn bè cộng dồn qua mọi nhóm chung kèm nhắc nợ; yêu cầu thanh toán giữa các thành viên; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; lưu trữ/bỏ lưu trữ nhóm và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
 
 ### Ngoài phạm vi
 
@@ -436,7 +436,7 @@ Do đó:
 
 Cùng lý do đó, **mọi thao tác quản lý nhóm cũng bị cấm khi ngoại tuyến**, không được đưa vào hàng đợi chờ đồng bộ: **mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, bỏ lưu trữ nhóm, và chuyển quyền chủ nhóm**. Tất cả đều bị khóa bởi điều kiện phụ thuộc trạng thái *toàn nhóm* tại thời điểm thực (số dư của một hoặc nhiều thành viên khác, hoặc việc nhóm có đang có chủ hay không) — điều mà một thiết bị ngoại tuyến không có cách nào biết chắc. Ví dụ: A thấy số dư mình bằng 0 nên bấm rời nhóm lúc mất mạng; cùng lúc đó B (đang có mạng) tạo một khoản chi mới chia cho A, khiến số dư thật của A đã khác 0 trước khi thao tác rời của A kịp gửi lên — nếu cho phép rời ngoại tuyến, A sẽ trốn được nghĩa vụ vừa phát sinh. Nút/hành động tương ứng bị vô hiệu hoặc báo cần có mạng khi thiết bị đang ngoại tuyến, thay vì xếp vào hàng đợi.
 
-**Lưu trữ cục bộ (đã chốt).** SQLite trên thiết bị (qua `drift`/`sqflite`), lưu bản sao dữ liệu đã tải và hàng đợi thao tác chờ đồng bộ.
+**Lưu trữ cục bộ (đã chốt).** Local storage trên thiết bị (qua `Hive`), lưu bản sao dữ liệu đã tải và hàng đợi thao tác chờ đồng bộ.
 
 **Mô hình đồng bộ (đã chốt).** Tách riêng chiều đọc và chiều ghi:
 
@@ -472,7 +472,7 @@ flowchart TD
         Q["Mở màn hình / app resume"] --> R["Gọi API lấy dữ liệu mới"]
         S["Vừa tự ghi một khoản chi thành công"] --> R
         T["Định kỳ 30s khi màn hình<br/>khoản chi đang mở"] --> R
-        R --> U["Cập nhật kho SQLite cục bộ"]
+        R --> U["Cập nhật kho local storage cục bộ"]
     end
 ```
 
@@ -488,6 +488,29 @@ flowchart TD
 - **Cả hai bên đều là sửa → so thời điểm thao tác thực tế**, bên sau thắng. Thời điểm này không lấy thẳng từ đồng hồ máy (dễ lệch giờ giữa các thiết bị), mà được hiệu chỉnh theo giờ máy chủ: mỗi lần gọi API thành công lúc còn mạng, ứng dụng tính `offset = giờ máy chủ − giờ máy` (từ header `Date` có sẵn, không cần API riêng) và lưu lại; timestamp gắn vào một thao tác trong hàng đợi khi offline là `giờ máy + offset` đã lưu gần nhất. Máy chưa từng gọi API nào trước khi offline dùng offset = 0.
 
 Thao tác bị loại (thua ở một trong hai quy tắc trên) **không được âm thầm biến mất khỏi hàng đợi** — phải ghi một dòng vào nhật ký khoản chi ("một thay đổi ngoại tuyến từ thiết bị khác không được áp dụng vì đã có bản mới hơn"), giữ đúng lý do ban đầu của khóa lạc quan (Mục 7.4): âm thầm ghi đè dữ liệu tài chính là mất tiền im lặng, kể cả khi người ghi đè và người bị đè là cùng một người.
+
+### 7.15 Tổng nợ song phương với bạn bè
+
+Màn danh sách bạn bè hiện thêm, cạnh mỗi người bạn, **tổng số tiền đang nợ/được nợ trực tiếp giữa "tôi" và người đó**, cộng dồn qua mọi nhóm chi tiêu chung, kèm nút "Nhắc nợ".
+
+**Đây không phải là phân rã số dư ròng.** QĐ-2 đã chốt số dư ròng là nguồn sự thật duy nhất, không lưu quan hệ nợ theo từng cặp, vì thuật toán tối ưu thanh toán (Mục 6.5) có thể gợi ý một giao dịch giữa hai người vốn không nợ nhau trực tiếp (A nợ B, B nợ C → gợi ý A trả thẳng C). Tổng nợ song phương ở đây là một **view hiển thị riêng, độc lập với số dư nhóm**: chỉ cộng dồn tương tác **trực tiếp** giữa đúng hai người, không suy ra qua bên thứ ba, và không dùng để quyết định ai trả ai trong màn kế hoạch thanh toán của nhóm (màn đó vẫn dùng đúng Mục 6.5 như cũ).
+
+**Công thức**, với `tôi` và một người bạn `X`, cộng dồn qua **mọi nhóm cả hai cùng có mặt, kể cả nhóm đã lưu trữ**. Theo QT-09, một nhóm chỉ được lưu trữ khi mọi số dư *từng thành viên* đã bằng 0, và nhóm đã lưu trữ là chỉ-đọc nên không phát sinh thêm khoản chi hay thanh toán — vì vậy phần đóng góp của một nhóm đã lưu trữ vào công thức dưới đây luôn bằng 0, chỉ còn góp mặt trong `sharedGroups` để người dùng thấy lịch sử chung:
+
+```
+nợ_song_phương(tôi, X) = Σ(phần X phải chịu trong khoản chi tôi trả)
+                        − Σ(phần tôi phải chịu trong khoản chi X trả)
+                        − Σ(SETTLEMENT đã COMPLETED: tôi nhận từ X)
+                        + Σ(SETTLEMENT đã COMPLETED: tôi trả cho X)
+```
+
+Dương = X đang nợ tôi ("CẦN NHẬN"); âm = tôi đang nợ X ("CẦN TRẢ"). Chỉ tính `SETTLEMENT` đã `COMPLETED` — nhất quán với cách số dư nhóm chỉ đổi khi giao dịch đã xác nhận thật (Mục 6.1); thanh toán còn `PENDING`/`AWAITING_CONFIRMATION` chưa chắc xảy ra nên không được trừ. Không lưu kết quả này ở đâu cả — tính lại mỗi lần gọi API, đúng nguyên tắc "số dư không được lưu trữ" ở Mục 6.1.
+
+**API riêng, không đụng `GET /friends` hiện có.** `GET /friends` phục vụ các luồng chọn bạn bè (thêm vào nhóm...), không hiển thị tiền, giữ nguyên không phân trang. Thêm endpoint mới `GET /friends/debt-summary?cursor=&limit=20`, sắp theo `friendId` (khóa duy nhất, ổn định) chứ không theo `netAmount` — cursor phân trang cần một cột duy nhất để đảm bảo không lặp/không sót bản ghi (Mục 7.11); `netAmount` không duy nhất nên không dùng làm khóa sắp xếp. Tránh N+1 bằng **hai truy vấn tổng hợp riêng** theo từng người bạn (không gộp vào một `JOIN` duy nhất — `expense_shares` và `settlements` đều quan hệ nhiều-1 với cặp `group_id`, gộp chung sẽ nhân chéo và làm `SUM()` sai): một `GROUP BY` trên `expenses`/`expense_shares` join `group_members` hai lần (tôi và bạn trong cùng `group_id`), một `GROUP BY` tương tự trên `settlements` đã `COMPLETED`, rồi cộng hai kết quả theo `friendId` ở tầng service. Trả về mỗi trang danh sách `{ friendId, netAmount, sharedGroups: [{id, name}] }`. Người có `netAmount = 0` không xuất hiện trong danh sách này. Nút "Nhắc nợ" chỉ hiện khi `netAmount > 0` (mình là chủ nợ).
+
+**Ngoại lệ QT-24 (xem Mục 10).** Vì truy vấn này gộp dữ liệu qua nhiều nhóm cho cả một trang bạn bè cùng lúc, kéo từng dòng `expense_share`/`settlement` về tầng service để cộng bằng `BigInt` (như QT-24 yêu cầu cho mọi phép tính tiền khác) sẽ tạo tải I/O lớn không cần thiết. Cột vẫn là `decimal(20,0)` chính xác tuyệt đối, nên `SUM()` ở SQL không gặp rủi ro làm tròn dấu-phẩy-động mà QT-24 thực sự lo ngại. Ngoại lệ này **chỉ áp dụng cho riêng truy vấn hiển thị tổng nợ song phương** — số dư nhóm, chia tiền, và mọi phép tính tiền khác vẫn bắt buộc `BigInt` ở tầng service như cũ.
+
+**Nhắc nợ.** Tái dùng đúng cơ chế đã có ở QT-15 (giới hạn 1 lần/ngày cho mỗi cặp người) — thêm một endpoint `POST /friends/:userId/remind-debt` gọi vào notification dispatcher sẵn có, không thêm bảng hay cơ chế giới hạn tần suất mới.
 
 ---
 
@@ -699,7 +722,7 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-20 | Chủ nhóm không thể rời nhóm khi chưa chuyển quyền cho thành viên khác |
 | QT-22 | Không thể tạo thanh toán khi thiết bị đang ngoại tuyến |
 | QT-23 | Thao tác ngoại tuyến gửi lên phải kèm khóa chống trùng để không ghi hai lần |
-| QT-24 | Mọi phép tính trên số tiền chỉ được thực hiện ở tầng service bằng `BigInt`; DTO phải từ chối số tiền có phần thập phân trước khi ghi, vì cột `decimal(20, 0)` sẽ làm tròn âm thầm |
+| QT-24 | Mọi phép tính trên số tiền chỉ được thực hiện ở tầng service bằng `BigInt`; DTO phải từ chối số tiền có phần thập phân trước khi ghi, vì cột `decimal(20, 0)` sẽ làm tròn âm thầm. **Ngoại lệ duy nhất:** truy vấn tổng nợ song phương với bạn bè (Mục 7.15) được `SUM()` ở SQL trên cột `decimal(20, 0)` — không có rủi ro làm tròn dấu-phẩy-động vì đây vẫn là kiểu số thập phân chính xác tuyệt đối, không phải `float`/`double` |
 | QT-25 | Mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, bỏ lưu trữ nhóm và chuyển quyền chủ nhóm đều yêu cầu thiết bị đang có mạng; không thao tác nào trong nhóm này được đưa vào hàng đợi ngoại tuyến |
 
 ---

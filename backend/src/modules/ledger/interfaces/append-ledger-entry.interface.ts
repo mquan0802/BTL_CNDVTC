@@ -6,8 +6,12 @@ import { LedgerEntryType } from '../enums/ledger-entry-type.enum';
  */
 export interface AppendLedgerEntry {
   groupId: string;
-  actorId: string;
-  type: LedgerEntryType;
-  /** Dữ liệu bổ sung tuỳ loại sự kiện (JSON tự do). */
-  meta?: Record<string, unknown>;
+  actorUserId: string;
+  action: LedgerEntryType;
+  targetType: string;
+  targetId: string;
+  /** Ảnh chụp dữ liệu trước khi thay đổi. Bỏ trống nếu là bản ghi tạo mới. */
+  beforeData?: Record<string, unknown> | null;
+  /** Ảnh chụp dữ liệu sau khi thay đổi. */
+  afterData?: Record<string, unknown> | null;
 }

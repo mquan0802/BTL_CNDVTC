@@ -9,18 +9,32 @@ export class LedgerEntryResponseDto {
   groupId: string;
 
   @ApiProperty({ description: 'UUID người thực hiện hành động', example: '22222222-2222-4222-8222-222222222222' })
-  actorId: string;
+  actorUserId: string;
 
-  @ApiProperty({ enum: LedgerEntryType, description: 'Loại sự kiện' })
-  type: LedgerEntryType;
+  @ApiProperty({ enum: LedgerEntryType, description: 'Loại hành động' })
+  action: LedgerEntryType;
+
+  @ApiProperty({ description: 'Loại đối tượng bị tác động', example: 'group_member' })
+  targetType: string;
+
+  @ApiProperty({ description: 'UUID đối tượng bị tác động', example: '33333333-3333-4333-8333-333333333333' })
+  targetId: string;
 
   @ApiPropertyOptional({
-    description: 'Dữ liệu bổ sung',
+    description: 'Dữ liệu trước khi thay đổi',
     type: 'object',
     additionalProperties: true,
     nullable: true
   })
-  meta: Record<string, unknown> | null;
+  beforeData: Record<string, unknown> | null;
+
+  @ApiPropertyOptional({
+    description: 'Dữ liệu sau khi thay đổi',
+    type: 'object',
+    additionalProperties: true,
+    nullable: true
+  })
+  afterData: Record<string, unknown> | null;
 
   @ApiProperty({ description: 'Thời điểm tạo bản ghi (UTC)' })
   createdAt: Date;

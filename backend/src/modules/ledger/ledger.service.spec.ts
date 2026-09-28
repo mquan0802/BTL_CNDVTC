@@ -7,13 +7,17 @@ import { LedgerService } from './ledger.service';
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 const ACTOR_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACTOR_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const EXPENSE_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 const mockEntry = (override: Partial<LedgerEntryEntity> = {}): LedgerEntryEntity => ({
   id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
   groupId: GROUP_ID,
-  actorId: ACTOR_A,
-  type: LedgerEntryType.EXPENSE_CREATED,
-  meta: null,
+  actorUserId: ACTOR_A,
+  action: LedgerEntryType.EXPENSE_CREATED,
+  targetType: 'expense',
+  targetId: EXPENSE_ID,
+  beforeData: null,
+  afterData: null,
   createdAt: new Date('2024-01-01T00:00:00Z'),
   ...override
 });
@@ -56,34 +60,41 @@ describe('LedgerService', () => {
 
       const result = await service.append({
         groupId: GROUP_ID,
-        actorId: ACTOR_A,
-        type: LedgerEntryType.EXPENSE_CREATED
+        actorUserId: ACTOR_A,
+        action: LedgerEntryType.EXPENSE_CREATED,
+        targetType: 'expense',
+        targetId: EXPENSE_ID
       });
 
       expect(repoCreate).toHaveBeenCalledWith({
         groupId: GROUP_ID,
-        actorId: ACTOR_A,
-        type: LedgerEntryType.EXPENSE_CREATED,
-        meta: null
+        actorUserId: ACTOR_A,
+        action: LedgerEntryType.EXPENSE_CREATED,
+        targetType: 'expense',
+        targetId: EXPENSE_ID,
+        beforeData: null,
+        afterData: null
       });
       expect(repoSave).toHaveBeenCalledWith(entry);
       expect(result).toEqual(entry);
     });
 
-    it('nên lưu kèm meta khi được truyền vào', async () => {
-      const meta = { expenseId: 'xxx' };
-      const entry = mockEntry({ meta });
+    it('nên lưu kèm beforeData/afterData khi được truyền vào', async () => {
+      const afterData = { amount: '100000' };
+      const entry = mockEntry({ afterData });
       repoCreate.mockReturnValue(entry);
       repoSave.mockResolvedValue(entry);
 
       await service.append({
         groupId: GROUP_ID,
-        actorId: ACTOR_A,
-        type: LedgerEntryType.EXPENSE_CREATED,
-        meta
+        actorUserId: ACTOR_A,
+        action: LedgerEntryType.EXPENSE_CREATED,
+        targetType: 'expense',
+        targetId: EXPENSE_ID,
+        afterData
       });
 
-      expect(repoCreate).toHaveBeenCalledWith(expect.objectContaining({ meta }));
+      expect(repoCreate).toHaveBeenCalledWith(expect.objectContaining({ afterData }));
     });
   });
 
@@ -91,8 +102,8 @@ describe('LedgerService', () => {
 
   describe('findAll', () => {
     it('nên trả về tất cả bản ghi của nhóm, kể cả của actor khác', async () => {
-      const entryByA = mockEntry({ actorId: ACTOR_A });
-      const entryByB = mockEntry({ id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', actorId: ACTOR_B });
+      const entryByA = mockEntry({ actorUserId: ACTOR_A });
+      const entryByB = mockEntry({ id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', actorUserId: ACTOR_B });
       repoFindAndCount.mockResolvedValue([[entryByA, entryByB], 2]);
 
       const result = await service.findAll(GROUP_ID, 20, 0);
@@ -105,8 +116,8 @@ describe('LedgerService', () => {
       });
       expect(result.total).toBe(2);
       expect(result.items).toHaveLength(2);
-      // Bản ghi của ACTOR_B cũng được trả về (không lọc theo actorId)
-      expect(result.items.some((e) => e.actorId === ACTOR_B)).toBe(true);
+      // Bản ghi của ACTOR_B cũng được trả về (không lọc theo actorUserId)
+      expect(result.items.some((e) => e.actorUserId === ACTOR_B)).toBe(true);
     });
 
     it('nên trả về page rỗng nếu chưa có bản ghi', async () => {
