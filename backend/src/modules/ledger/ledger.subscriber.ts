@@ -31,7 +31,7 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
 
   // ── INSERT ────────────────────────────────────────────────────────────────
 
-  afterInsert(event: InsertEvent<unknown>): void {
+  afterInsert = (event: InsertEvent<unknown>): void => {
     const entity = event.entity;
 
     if (entity instanceof GroupMemberEntity) {
@@ -55,11 +55,11 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
         meta: { name: entity.name }
       });
     }
-  }
+  };
 
   // ── UPDATE ────────────────────────────────────────────────────────────────
 
-  afterUpdate(event: UpdateEvent<unknown>): void {
+  afterUpdate = (event: UpdateEvent<unknown>): void => {
     const entity = event.entity;
     if (!entity) return;
 
@@ -75,8 +75,7 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
     }
 
     if (entity instanceof GroupEntity) {
-      const type =
-        entity.status === 'ARCHIVED' ? LedgerEntryType.GROUP_ARCHIVED : LedgerEntryType.GROUP_UNARCHIVED;
+      const type = entity.status === 'ARCHIVED' ? LedgerEntryType.GROUP_ARCHIVED : LedgerEntryType.GROUP_UNARCHIVED;
 
       void this.ledgerService.append({
         groupId: entity.id,
@@ -85,5 +84,5 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
         meta: { status: entity.status }
       });
     }
-  }
+  };
 }

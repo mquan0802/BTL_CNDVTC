@@ -10,7 +10,7 @@ const OWNER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MEMBER_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 function makeGroupMember(override: Partial<GroupMemberEntity> = {}): GroupMemberEntity {
-  return {
+  return Object.assign(new GroupMemberEntity(), {
     id: 'mmmmmmmm-mmmm-4mmm-8mmm-mmmmmmmmmmmm',
     groupId: GROUP_ID,
     userId: MEMBER_ID,
@@ -18,11 +18,11 @@ function makeGroupMember(override: Partial<GroupMemberEntity> = {}): GroupMember
     joinedAt: new Date(),
     leftAt: null,
     ...override
-  } as GroupMemberEntity;
+  });
 }
 
 function makeGroup(override: Partial<GroupEntity> = {}): GroupEntity {
-  return {
+  return Object.assign(new GroupEntity(), {
     id: GROUP_ID,
     name: 'Test Group',
     avatarUrl: null,
@@ -32,19 +32,23 @@ function makeGroup(override: Partial<GroupEntity> = {}): GroupEntity {
     createdAt: new Date(),
     updatedAt: new Date(),
     ...override
-  } as GroupEntity;
+  });
 }
 
 describe('LedgerSubscriber', () => {
   let subscriber: LedgerSubscriber;
   let ledgerService: jest.Mocked<LedgerService>;
   let mockDataSource: Partial<DataSource>;
+  let afterInsert: (event: InsertEvent<unknown>) => void;
+  let afterUpdate: (event: UpdateEvent<unknown>) => void;
 
   beforeEach(() => {
     ledgerService = { append: jest.fn().mockResolvedValue(undefined) } as unknown as jest.Mocked<LedgerService>;
     mockDataSource = { subscribers: [] };
 
     subscriber = new LedgerSubscriber(mockDataSource as DataSource, ledgerService);
+    afterInsert = (event) => subscriber.afterInsert(event);
+    afterUpdate = (event) => subscriber.afterUpdate(event);
   });
 
   it('nên tự đăng ký vào DataSource.subscribers', () => {
@@ -56,34 +60,34 @@ describe('LedgerSubscriber', () => {
   describe('afterInsert', () => {
     it('nên ghi MEMBER_ADDED khi thêm thành viên mới (role=MEMBER)', () => {
       const member = makeGroupMember();
-      subscriber.afterInsert({ entity: member } as InsertEvent<unknown>);
+      afterInsert({ entity: member } as InsertEvent<unknown>);
 
-      expect(ledgerService.append).toHaveBeenCalledWith(
+      expect(ledgerService.append.mock.calls).toContainEqual([
         expect.objectContaining({ type: LedgerEntryType.MEMBER_ADDED, groupId: GROUP_ID })
-      );
+      ]);
     });
 
     it('không ghi MEMBER_ADDED khi insert OWNER (tạo nhóm)', () => {
       const owner = makeGroupMember({ role: 'OWNER', userId: OWNER_ID });
-      subscriber.afterInsert({ entity: owner } as InsertEvent<unknown>);
+      afterInsert({ entity: owner } as InsertEvent<unknown>);
 
-      expect(ledgerService.append).not.toHaveBeenCalledWith(
+      expect(ledgerService.append.mock.calls).not.toContainEqual([
         expect.objectContaining({ type: LedgerEntryType.MEMBER_ADDED })
-      );
+      ]);
     });
 
     it('nên ghi GROUP_CREATED khi tạo nhóm mới', () => {
       const group = makeGroup();
-      subscriber.afterInsert({ entity: group } as InsertEvent<unknown>);
+      afterInsert({ entity: group } as InsertEvent<unknown>);
 
-      expect(ledgerService.append).toHaveBeenCalledWith(
+      expect(ledgerService.append.mock.calls).toContainEqual([
         expect.objectContaining({ type: LedgerEntryType.GROUP_CREATED, groupId: GROUP_ID, actorId: OWNER_ID })
-      );
+      ]);
     });
 
     it('không ghi gì nếu entity không phải GroupMemberEntity hay GroupEntity', () => {
-      subscriber.afterInsert({ entity: { random: true } } as InsertEvent<unknown>);
-      expect(ledgerService.append).not.toHaveBeenCalled();
+      afterInsert({ entity: { random: true } } as InsertEvent<unknown>);
+      expect(ledgerService.append.mock.calls).toHaveLength(0);
     });
   });
 
@@ -92,41 +96,41 @@ describe('LedgerSubscriber', () => {
   describe('afterUpdate', () => {
     it('nên ghi MEMBER_REMOVED khi leftAt được set', () => {
       const member = makeGroupMember({ leftAt: new Date() });
-      subscriber.afterUpdate({ entity: member } as UpdateEvent<unknown>);
+      afterUpdate({ entity: member } as unknown as UpdateEvent<unknown>);
 
-      expect(ledgerService.append).toHaveBeenCalledWith(
+      expect(ledgerService.append.mock.calls).toContainEqual([
         expect.objectContaining({ type: LedgerEntryType.MEMBER_REMOVED, groupId: GROUP_ID })
-      );
+      ]);
     });
 
     it('không ghi MEMBER_REMOVED nếu leftAt vẫn null', () => {
       const member = makeGroupMember({ leftAt: null });
-      subscriber.afterUpdate({ entity: member } as UpdateEvent<unknown>);
+      afterUpdate({ entity: member } as unknown as UpdateEvent<unknown>);
 
-      expect(ledgerService.append).not.toHaveBeenCalled();
+      expect(ledgerService.append.mock.calls).toHaveLength(0);
     });
 
     it('nên ghi GROUP_ARCHIVED khi nhóm chuyển sang ARCHIVED', () => {
       const group = makeGroup({ status: 'ARCHIVED' });
-      subscriber.afterUpdate({ entity: group } as UpdateEvent<unknown>);
+      afterUpdate({ entity: group } as unknown as UpdateEvent<unknown>);
 
-      expect(ledgerService.append).toHaveBeenCalledWith(
+      expect(ledgerService.append.mock.calls).toContainEqual([
         expect.objectContaining({ type: LedgerEntryType.GROUP_ARCHIVED, groupId: GROUP_ID })
-      );
+      ]);
     });
 
     it('nên ghi GROUP_UNARCHIVED khi nhóm chuyển sang ACTIVE', () => {
       const group = makeGroup({ status: 'ACTIVE' });
-      subscriber.afterUpdate({ entity: group } as UpdateEvent<unknown>);
+      afterUpdate({ entity: group } as unknown as UpdateEvent<unknown>);
 
-      expect(ledgerService.append).toHaveBeenCalledWith(
+      expect(ledgerService.append.mock.calls).toContainEqual([
         expect.objectContaining({ type: LedgerEntryType.GROUP_UNARCHIVED, groupId: GROUP_ID })
-      );
+      ]);
     });
 
     it('không ghi gì nếu entity là undefined', () => {
-      subscriber.afterUpdate({ entity: undefined } as UpdateEvent<unknown>);
-      expect(ledgerService.append).not.toHaveBeenCalled();
+      afterUpdate({ entity: undefined } as UpdateEvent<unknown>);
+      expect(ledgerService.append.mock.calls).toHaveLength(0);
     });
   });
 });

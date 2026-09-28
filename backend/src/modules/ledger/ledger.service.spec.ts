@@ -8,16 +8,15 @@ const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 const ACTOR_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACTOR_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-const mockEntry = (override: Partial<LedgerEntryEntity> = {}): LedgerEntryEntity =>
-  ({
-    id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-    groupId: GROUP_ID,
-    actorId: ACTOR_A,
-    type: LedgerEntryType.EXPENSE_CREATED,
-    meta: null,
-    createdAt: new Date('2024-01-01T00:00:00Z'),
-    ...override
-  }) as LedgerEntryEntity;
+const mockEntry = (override: Partial<LedgerEntryEntity> = {}): LedgerEntryEntity => ({
+  id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  groupId: GROUP_ID,
+  actorId: ACTOR_A,
+  type: LedgerEntryType.EXPENSE_CREATED,
+  meta: null,
+  createdAt: new Date('2024-01-01T00:00:00Z'),
+  ...override
+});
 
 describe('LedgerService', () => {
   let service: LedgerService;

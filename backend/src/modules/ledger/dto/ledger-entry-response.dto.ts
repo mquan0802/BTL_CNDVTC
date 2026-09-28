@@ -14,7 +14,12 @@ export class LedgerEntryResponseDto {
   @ApiProperty({ enum: LedgerEntryType, description: 'Loại sự kiện' })
   type: LedgerEntryType;
 
-  @ApiPropertyOptional({ description: 'Dữ liệu bổ sung', type: 'object', nullable: true })
+  @ApiPropertyOptional({
+    description: 'Dữ liệu bổ sung',
+    type: 'object',
+    additionalProperties: true,
+    nullable: true
+  })
   meta: Record<string, unknown> | null;
 
   @ApiProperty({ description: 'Thời điểm tạo bản ghi (UTC)' })
