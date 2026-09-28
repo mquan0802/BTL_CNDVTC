@@ -40,7 +40,9 @@ export class OwnershipService {
     toMember.role = GroupMemberRole.OWNER;
     await this.memberRepo.save([currentOwner, toMember]);
 
-    await this.ledgerService.append({
+    // appendSafe (không await): ghi log là tác dụng phụ, lỗi ghi log không được
+    // làm rollback giao dịch đổi quyền chủ nhóm đã thành công.
+    this.ledgerService.appendSafe({
       groupId,
       actorUserId: currentOwner.userId,
       action: LedgerEntryType.OWNERSHIP_TRANSFERRED,
@@ -64,10 +66,20 @@ export class OwnershipService {
           'Chủ nhóm phải chuyển quyền cho thành viên khác trước khi rời nhóm'
         );
       }
-      await this.groupsService.archiveGroup(groupId);
+      await this.groupsService.archiveGroup(groupId, membership.userId);
     }
 
     membership.leftAt = new Date();
     await this.memberRepo.save(membership);
+
+    this.ledgerService.appendSafe({
+      groupId,
+      actorUserId: membership.userId,
+      action: LedgerEntryType.MEMBER_REMOVED,
+      targetType: LedgerTargetType.GROUP_MEMBER,
+      targetId: membership.id,
+      beforeData: { leftAt: null },
+      afterData: { leftAt: membership.leftAt, userId: membership.userId }
+    });
   }
 }

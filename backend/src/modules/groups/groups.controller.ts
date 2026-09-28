@@ -113,7 +113,7 @@ export class GroupsController {
     params: [GROUP_ID_PARAM]
   })
   addMember(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: AddMemberDto) {
-    return this.groupsService.addMember(membership.groupId, dto.userId);
+    return this.groupsService.addMember(membership.groupId, dto.userId, membership.userId);
   }
 
   @Delete(':id/members/:memberId')
@@ -126,7 +126,7 @@ export class GroupsController {
     params: [GROUP_ID_PARAM, MEMBER_ID_PARAM]
   })
   removeMember(@CurrentMembership() membership: GroupMemberEntity, @Param('memberId') memberId: string) {
-    return this.groupsService.removeMember(membership.groupId, memberId, membership.id);
+    return this.groupsService.removeMember(membership.groupId, memberId, membership.id, membership.userId);
   }
 
   @Post(':id/archive')
@@ -138,7 +138,7 @@ export class GroupsController {
     params: [GROUP_ID_PARAM]
   })
   archiveGroup(@CurrentMembership() membership: GroupMemberEntity) {
-    return this.groupsService.archiveGroup(membership.groupId);
+    return this.groupsService.archiveGroup(membership.groupId, membership.userId);
   }
 
   @Post(':id/unarchive')
@@ -150,6 +150,6 @@ export class GroupsController {
     params: [GROUP_ID_PARAM]
   })
   unarchiveGroup(@CurrentMembership() membership: GroupMemberEntity) {
-    return this.groupsService.unarchiveGroup(membership.groupId);
+    return this.groupsService.unarchiveGroup(membership.groupId, membership.userId);
   }
 }

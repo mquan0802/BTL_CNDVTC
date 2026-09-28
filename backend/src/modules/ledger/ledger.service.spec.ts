@@ -98,6 +98,42 @@ describe('LedgerService', () => {
     });
   });
 
+  // ── appendSafe ───────────────────────────────────────────────────────────
+
+  describe('appendSafe', () => {
+    it('không throw và không chặn luồng gọi nếu append lỗi', () => {
+      repoCreate.mockReturnValue(mockEntry());
+      repoSave.mockRejectedValue(new Error('DB tạm thời không kết nối được'));
+
+      expect(() =>
+        service.appendSafe({
+          groupId: GROUP_ID,
+          actorUserId: ACTOR_A,
+          action: LedgerEntryType.EXPENSE_CREATED,
+          targetType: 'expense',
+          targetId: EXPENSE_ID
+        })
+      ).not.toThrow();
+    });
+
+    it('vẫn ghi bình thường khi append thành công', async () => {
+      const entry = mockEntry();
+      repoCreate.mockReturnValue(entry);
+      repoSave.mockResolvedValue(entry);
+
+      service.appendSafe({
+        groupId: GROUP_ID,
+        actorUserId: ACTOR_A,
+        action: LedgerEntryType.EXPENSE_CREATED,
+        targetType: 'expense',
+        targetId: EXPENSE_ID
+      });
+      await Promise.resolve();
+
+      expect(repoSave).toHaveBeenCalledWith(entry);
+    });
+  });
+
   // ── findAll ───────────────────────────────────────────────────────────────
 
   describe('findAll', () => {

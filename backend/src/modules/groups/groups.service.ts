@@ -3,6 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import { LedgerTargetType } from '../ledger/constants/ledger-target-type.constant';
+import { LedgerEntryType } from '../ledger/enums/ledger-entry-type.enum';
+import { LedgerService } from '../ledger/ledger.service';
 import { UsersService } from '../users/users.service';
 import { GroupErrorCode } from './constants/group-error-code.constant';
 import { GroupMemberRole } from './constants/group-member-role.constant';
@@ -22,6 +25,7 @@ export class GroupsService {
     @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
     @InjectRepository(GroupSettingsEntity) private readonly settingsRepo: Repository<GroupSettingsEntity>,
     private readonly usersService: UsersService,
+    private readonly ledgerService: LedgerService,
     @Inject(BALANCE_CHECKER) private readonly balanceChecker: BalanceChecker
   ) {}
 
@@ -127,7 +131,10 @@ export class GroupsService {
     return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
   }
 
-  async addMember(groupId: string, userId: string): Promise<GroupMemberSummary> {
+  /** `actorUserId`: người thực hiện thao tác thêm — trưởng nhóm thêm trực tiếp, hoặc chính
+   * người tự vào (QR/duyệt yêu cầu truyền `userId` làm actor). Ghi rõ vì entity chỉ mang
+   * danh tính người *được* thêm, không mang danh tính người gọi API (Mục 7.2, ledger). */
+  async addMember(groupId: string, userId: string, actorUserId: string): Promise<GroupMemberSummary> {
     await this.assertGroupWritable(groupId);
 
     const [user] = await this.usersService.findByIds([userId]);
@@ -144,6 +151,15 @@ export class GroupsService {
       this.memberRepo.create({ groupId, userId, role: GroupMemberRole.MEMBER })
     );
 
+    this.ledgerService.appendSafe({
+      groupId,
+      actorUserId,
+      action: LedgerEntryType.MEMBER_ADDED,
+      targetType: LedgerTargetType.GROUP_MEMBER,
+      targetId: member.id,
+      afterData: { memberId: member.id, userId: member.userId }
+    });
+
     return {
       id: member.id,
       userId: member.userId,
@@ -154,7 +170,13 @@ export class GroupsService {
     };
   }
 
-  async removeMember(groupId: string, memberId: string, requesterMembershipId: string): Promise<void> {
+  /** `actorUserId`: người thực hiện thao tác xóa (trưởng nhóm) — xem ghi chú ở `addMember`. */
+  async removeMember(
+    groupId: string,
+    memberId: string,
+    requesterMembershipId: string,
+    actorUserId: string
+  ): Promise<void> {
     await this.assertGroupWritable(groupId);
 
     const member = await this.memberRepo.findOne({ where: { id: memberId, groupId, leftAt: IsNull() } });
@@ -172,22 +194,55 @@ export class GroupsService {
 
     member.leftAt = new Date();
     await this.memberRepo.save(member);
+
+    this.ledgerService.appendSafe({
+      groupId,
+      actorUserId,
+      action: LedgerEntryType.MEMBER_REMOVED,
+      targetType: LedgerTargetType.GROUP_MEMBER,
+      targetId: member.id,
+      beforeData: { leftAt: null },
+      afterData: { leftAt: member.leftAt, userId: member.userId }
+    });
   }
 
-  async archiveGroup(groupId: string): Promise<GroupDetail> {
+  /** `actorUserId`: người thực hiện thao tác lưu trữ — trưởng nhóm, hoặc chủ nhóm vừa rời
+   * (khi `leaveGroup` tự động archive) — xem ghi chú ở `addMember`. */
+  async archiveGroup(groupId: string, actorUserId: string): Promise<GroupDetail> {
     await this.balanceChecker.assertAllZero(groupId);
 
     const group = await this.findGroupOrThrow(groupId);
     group.status = 'ARCHIVED';
     await this.groupRepo.save(group);
 
+    this.ledgerService.appendSafe({
+      groupId,
+      actorUserId,
+      action: LedgerEntryType.GROUP_ARCHIVED,
+      targetType: LedgerTargetType.GROUP,
+      targetId: groupId,
+      beforeData: { status: 'ACTIVE' },
+      afterData: { status: 'ARCHIVED' }
+    });
+
     return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
   }
 
-  async unarchiveGroup(groupId: string): Promise<GroupDetail> {
+  /** `actorUserId`: người thực hiện thao tác bỏ lưu trữ — xem ghi chú ở `addMember`. */
+  async unarchiveGroup(groupId: string, actorUserId: string): Promise<GroupDetail> {
     const group = await this.findGroupOrThrow(groupId);
     group.status = 'ACTIVE';
     await this.groupRepo.save(group);
+
+    this.ledgerService.appendSafe({
+      groupId,
+      actorUserId,
+      action: LedgerEntryType.GROUP_UNARCHIVED,
+      targetType: LedgerTargetType.GROUP,
+      targetId: groupId,
+      beforeData: { status: 'ARCHIVED' },
+      afterData: { status: 'ACTIVE' }
+    });
 
     return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
   }

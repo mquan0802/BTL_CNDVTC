@@ -69,8 +69,9 @@ export class JoinRequestsService {
     await this.groupsService.assertGroupWritable(groupId);
 
     // Người gửi có thể đã vào nhóm bằng mã QR trong lúc chờ — không thêm lần hai.
+    // Actor là trưởng nhóm duyệt (ownerUserId), không phải người được duyệt.
     if (!(await this.groupsService.getMembership(groupId, request.userId))) {
-      await this.groupsService.addMember(groupId, request.userId);
+      await this.groupsService.addMember(groupId, request.userId, ownerUserId);
     }
 
     await this.respond(request, 'APPROVED', ownerUserId);

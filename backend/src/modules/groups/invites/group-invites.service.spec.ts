@@ -244,7 +244,7 @@ describe('GroupInvitesService', () => {
 
       const result = await service.accept('tok-1', 'user-2');
 
-      expect(groupsService.addMember).toHaveBeenCalledWith('group-1', 'user-2');
+      expect(groupsService.addMember).toHaveBeenCalledWith('group-1', 'user-2', 'user-2');
       expect(joinRequests.markApprovedOnDirectJoin).toHaveBeenCalledWith('group-1', 'user-2');
       expect(result).toEqual({ status: 'JOINED', groupId: 'group-1' });
     });
