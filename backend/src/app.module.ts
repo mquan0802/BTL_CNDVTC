@@ -1,55 +1,36 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
-
-import configuration from './config/configuration';
-import { envValidationSchema } from './config/env.validation';
-import { UuidParamsGuard } from './common/guards/uuid-params.guard';
-import { DatabaseModule } from './database/database.module';
-import { HealthModule } from './health/health.module';
-import { AdminModule } from './modules/admin/admin.module';
-import { AuthModule } from './modules/auth/auth.module';
-import { FriendshipsModule } from './modules/friendships/friendships.module';
-import { GroupInvitesModule } from './modules/groups/invites/group-invites.module';
-import { GroupsModule } from './modules/groups/groups.module';
-import { LedgerModule } from './modules/ledger/ledger.module';
-import { OwnershipModule } from './modules/groups/ownership/ownership.module';
-import { UploadModule } from './modules/upload/upload.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersModule } from './modules/users/users.module';
-import { SharedModule } from './shared/shared.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { GroupsModule } from './modules/groups/groups.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
+import { BalancesModule } from './modules/balances/balances.module';
 
-/**
- * Module gốc của ứng dụng.
- *
- * Ở đây chỉ khai báo hạ tầng dùng chung. Các module nghiệp vụ
- * (auth, users, groups, expenses, settlements, payments, notifications...)
- * do từng người phụ trách tự tạo và thêm vào mảng `imports` bên dưới.
- */
 @Module({
   imports: [
     ConfigModule.forRoot({
-      isGlobal: true,
-      load: [configuration],
-      validationSchema: envValidationSchema,
-      validationOptions: {
-        abortEarly: false
-      }
+      isGlobal: true
     }),
-    SharedModule,
-    DatabaseModule,
-    HealthModule,
-    AuthModule,
-    UploadModule,
+    TypeOrmModule.forRootAsync({
+      useFactory: () => ({
+        type: 'postgres',
+        host: process.env.DB_HOST || 'localhost',
+        port: parseInt(process.env.DB_PORT || '5432', 10),
+        username: process.env.DB_USERNAME || 'postgres',
+        password: process.env.DB_PASSWORD || 'postgres',
+        database: process.env.DB_NAME || 'btl_mobile',
+        entities: [__dirname + '/**/*.entity{.ts,.js}'],
+        synchronize: process.env.NODE_ENV !== 'production'
+      })
+    }),
     UsersModule,
+    AuthModule,
     GroupsModule,
-    GroupInvitesModule,
-    OwnershipModule,
-    FriendshipsModule,
-    AdminModule,
-    LedgerModule
-
-    // >>> Các module nghiệp vụ được thêm vào đây <<<
+    ExpensesModule,
+    BalancesModule
   ],
-  providers: [{ provide: APP_GUARD, useClass: UuidParamsGuard }]
+  controllers: [],
+  providers: []
 })
 export class AppModule {}
