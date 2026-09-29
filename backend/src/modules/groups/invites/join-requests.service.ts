@@ -5,6 +5,7 @@ import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from '../../../common/exceptions/business.exception';
 import { UsersService } from '../../users/users.service';
 import { GroupErrorCode } from '../constants/group-error-code.constant';
+import { GroupMemberRole } from '../constants/group-member-role.constant';
 import { GroupMemberEntity } from '../entities/group-member.entity';
 import { GroupsService } from '../groups.service';
 import { InviteErrorCode } from './constants/invite-error-code.constant';
@@ -40,7 +41,7 @@ export class JoinRequestsService {
 
     const request = await this.requestRepo.save(this.requestRepo.create({ groupId, userId, status: 'PENDING' }));
 
-    const owner = await this.memberRepo.findOne({ where: { groupId, role: 'OWNER', leftAt: IsNull() } });
+    const owner = await this.memberRepo.findOne({ where: { groupId, role: GroupMemberRole.OWNER, leftAt: IsNull() } });
     if (owner) {
       await this.notifier.notifyJoinRequestCreated(groupId, userId, owner.userId);
     }
@@ -68,8 +69,9 @@ export class JoinRequestsService {
     await this.groupsService.assertGroupWritable(groupId);
 
     // Người gửi có thể đã vào nhóm bằng mã QR trong lúc chờ — không thêm lần hai.
+    // Actor là trưởng nhóm duyệt (ownerUserId), không phải người được duyệt.
     if (!(await this.groupsService.getMembership(groupId, request.userId))) {
-      await this.groupsService.addMember(groupId, request.userId);
+      await this.groupsService.addMember(groupId, request.userId, ownerUserId);
     }
 
     await this.respond(request, 'APPROVED', ownerUserId);

@@ -106,7 +106,8 @@ export class GroupInvitesService {
     }
 
     // addMember đã chặn nhóm lưu trữ và trùng thành viên.
-    await this.groupsService.addMember(invite.groupId, userId);
+    // Tự vào bằng QR — actor chính là người vào, không có ai khác thực hiện thay.
+    await this.groupsService.addMember(invite.groupId, userId, userId);
     await this.joinRequestsService.markApprovedOnDirectJoin(invite.groupId, userId);
     return { status: 'JOINED', groupId: invite.groupId };
   }

@@ -6,6 +6,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../data/groups_service.dart';
 import 'group_settings_sheet.dart';
+import 'ledger_tab.dart';
 
 final _groupDetailProvider = FutureProvider.autoDispose.family<GroupDetail, String>(
   (ref, groupId) => ref.watch(groupsServiceProvider).getDetail(groupId),
@@ -90,7 +91,7 @@ class _GroupDetailBody extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) => [
           SliverAppBar(
@@ -147,6 +148,9 @@ class _GroupDetailBody extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   TabBar(
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                     labelColor: colorScheme.primary,
                     unselectedLabelColor: colorScheme.onSurfaceVariant,
                     indicatorColor: colorScheme.primary,
@@ -154,6 +158,7 @@ class _GroupDetailBody extends ConsumerWidget {
                       Tab(text: 'Khoản chi'),
                       Tab(text: 'Số dư'),
                       Tab(text: 'Thống kê'),
+                      Tab(text: 'Nhật ký'),
                     ],
                   ),
                 ],
@@ -165,6 +170,7 @@ class _GroupDetailBody extends ConsumerWidget {
                   _TransactionsTab(onFilterTap: () => _comingSoon(context)),
                   const Center(child: Text('Sắp ra mắt')),
                   const Center(child: Text('Sắp ra mắt')),
+                  LedgerTab(group: group),
                 ],
               ),
             ),
@@ -271,8 +277,12 @@ class _SummaryCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
+        // primaryContainer nhạt hơn primary rất nhiều (do Material 3 sinh nó
+        // để làm nền, không phải để gradient) — dùng nó ở đây khiến nửa thẻ
+        // nhạt dần và chữ trắng mất tương phản. Lerp về phía đen để cả hai
+        // đầu gradient cùng "họ" độ đậm với primary, giữ chữ trắng luôn rõ.
         gradient: LinearGradient(
-          colors: [colorScheme.primary, colorScheme.primaryContainer],
+          colors: [colorScheme.primary, Color.lerp(colorScheme.primary, Colors.black, 0.35)!],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

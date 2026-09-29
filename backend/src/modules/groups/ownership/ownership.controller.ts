@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CurrentMembership } from '../decorators/current-membership.decorator';
+import { GroupMemberRole } from '../constants/group-member-role.constant';
 import { RequireRole } from '../decorators/require-role.decorator';
 import { GroupDetailResponseDto } from '../dto/group-response.dto';
 import { GroupMemberEntity } from '../entities/group-member.entity';
@@ -26,7 +27,7 @@ export class OwnershipController {
   constructor(private readonly ownershipService: OwnershipService) {}
 
   @Post(':id/transfer-ownership')
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Chuyển quyền chủ nhóm cho một thành viên khác',
     bodyType: TransferOwnershipDto,

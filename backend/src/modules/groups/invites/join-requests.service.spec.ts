@@ -129,7 +129,7 @@ describe('JoinRequestsService', () => {
 
       await service.approve('group-1', 'req-1', 'owner-1');
 
-      expect(groupsService.addMember).toHaveBeenCalledWith('group-1', 'user-2');
+      expect(groupsService.addMember).toHaveBeenCalledWith('group-1', 'user-2', 'owner-1');
       expect(requestRepo.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'APPROVED', respondedBy: 'owner-1', respondedAt: expect.any(Date) })
       );

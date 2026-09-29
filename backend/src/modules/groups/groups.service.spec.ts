@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { UsersService } from '../users/users.service';
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import { LedgerService } from '../ledger/ledger.service';
 import { BalanceChecker } from './interfaces/balance-checker.interface';
 import { GroupMemberEntity } from './entities/group-member.entity';
 import { GroupSettingsEntity } from './entities/group-settings.entity';
@@ -53,6 +54,7 @@ describe('GroupsService', () => {
   let memberRepo: jest.Mocked<Repository<GroupMemberEntity>>;
   let settingsRepo: jest.Mocked<Repository<GroupSettingsEntity>>;
   let usersService: jest.Mocked<Pick<UsersService, 'findByIds'>>;
+  let ledgerService: jest.Mocked<Pick<LedgerService, 'appendSafe'>>;
   let balanceChecker: jest.Mocked<BalanceChecker>;
 
   beforeEach(() => {
@@ -75,6 +77,7 @@ describe('GroupsService', () => {
       findBy: jest.fn().mockResolvedValue([makeSettings()])
     } as unknown as jest.Mocked<Repository<GroupSettingsEntity>>;
     usersService = { findByIds: jest.fn() };
+    ledgerService = { appendSafe: jest.fn() };
     balanceChecker = { assertAllZero: jest.fn(), assertMemberZero: jest.fn() };
 
     service = new GroupsService(
@@ -82,6 +85,7 @@ describe('GroupsService', () => {
       memberRepo,
       settingsRepo,
       usersService as unknown as UsersService,
+      ledgerService as unknown as LedgerService,
       balanceChecker
     );
   });
@@ -248,7 +252,7 @@ describe('GroupsService', () => {
       memberRepo.findOne.mockResolvedValue(null);
       memberRepo.save.mockResolvedValue(makeMember({ id: 'member-2', userId: 'user-2', role: 'MEMBER' }));
 
-      const result = await service.addMember('group-1', 'user-2');
+      const result = await service.addMember('group-1', 'user-2', 'user-1');
 
       expect(memberRepo.create).toHaveBeenCalledWith({ groupId: 'group-1', userId: 'user-2', role: 'MEMBER' });
       expect(result).toEqual({
@@ -259,6 +263,9 @@ describe('GroupsService', () => {
         role: 'MEMBER',
         joinedAt: makeMember().joinedAt
       });
+      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'MEMBER_ADDED' })
+      );
     });
 
     it('creates a fresh membership row for someone who had previously left the group', async () => {
@@ -268,7 +275,7 @@ describe('GroupsService', () => {
       memberRepo.findOne.mockResolvedValue(null);
       memberRepo.save.mockResolvedValue(makeMember({ id: 'member-3', userId: 'user-2', role: 'MEMBER' }));
 
-      await service.addMember('group-1', 'user-2');
+      await service.addMember('group-1', 'user-2', 'user-1');
 
       expect(memberRepo.create).toHaveBeenCalledWith({ groupId: 'group-1', userId: 'user-2', role: 'MEMBER' });
     });
@@ -278,15 +285,16 @@ describe('GroupsService', () => {
       usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
       memberRepo.findOne.mockResolvedValue(makeMember());
 
-      await expect(service.addMember('group-1', 'user-1')).rejects.toThrow(BusinessException);
+      await expect(service.addMember('group-1', 'user-1', 'user-1')).rejects.toThrow(BusinessException);
       expect(memberRepo.save).not.toHaveBeenCalled();
+      expect(ledgerService.appendSafe).not.toHaveBeenCalled();
     });
 
     it('rejects adding a user id that does not exist', async () => {
       groupRepo.findOne.mockResolvedValue(makeGroup());
       usersService.findByIds.mockResolvedValue([]);
 
-      await expect(service.addMember('group-1', 'ghost')).rejects.toThrow(NotFoundException);
+      await expect(service.addMember('group-1', 'ghost', 'user-1')).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -296,7 +304,9 @@ describe('GroupsService', () => {
       memberRepo.findOne.mockResolvedValue(makeMember({ id: 'member-2', userId: 'user-2', role: 'MEMBER' }));
       balanceChecker.assertMemberZero.mockRejectedValue(new BusinessException('MEMBER_HAS_BALANCE', 'còn nợ'));
 
-      await expect(service.removeMember('group-1', 'member-2', 'member-1')).rejects.toThrow(BusinessException);
+      await expect(service.removeMember('group-1', 'member-2', 'member-1', 'user-1')).rejects.toThrow(
+        BusinessException
+      );
       expect(memberRepo.save).not.toHaveBeenCalled();
     });
 
@@ -307,18 +317,23 @@ describe('GroupsService', () => {
       balanceChecker.assertMemberZero.mockResolvedValue(undefined);
       memberRepo.save.mockResolvedValue(member);
 
-      await service.removeMember('group-1', 'member-2', 'member-1');
+      await service.removeMember('group-1', 'member-2', 'member-1', 'user-1');
 
       expect(balanceChecker.assertMemberZero).toHaveBeenCalledWith('group-1', 'member-2');
       const [savedMember] = memberRepo.save.mock.calls[0] as [GroupMemberEntity];
       expect(savedMember.leftAt).toBeInstanceOf(Date);
+      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'MEMBER_REMOVED' })
+      );
     });
 
     it('blocks an OWNER from removing themselves', async () => {
       groupRepo.findOne.mockResolvedValue(makeGroup());
       memberRepo.findOne.mockResolvedValue(makeMember());
 
-      await expect(service.removeMember('group-1', 'member-1', 'member-1')).rejects.toThrow(BusinessException);
+      await expect(service.removeMember('group-1', 'member-1', 'member-1', 'user-1')).rejects.toThrow(
+        BusinessException
+      );
       expect(balanceChecker.assertMemberZero).not.toHaveBeenCalled();
     });
 
@@ -326,7 +341,9 @@ describe('GroupsService', () => {
       groupRepo.findOne.mockResolvedValue(makeGroup());
       memberRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.removeMember('group-1', 'unknown-member', 'member-1')).rejects.toThrow(NotFoundException);
+      await expect(service.removeMember('group-1', 'unknown-member', 'member-1', 'user-1')).rejects.toThrow(
+        NotFoundException
+      );
     });
   });
 
@@ -334,7 +351,7 @@ describe('GroupsService', () => {
     it('rejects archiving when any balance is not zero', async () => {
       balanceChecker.assertAllZero.mockRejectedValue(new BusinessException('GROUP_HAS_BALANCE', 'còn nợ'));
 
-      await expect(service.archiveGroup('group-1')).rejects.toThrow(BusinessException);
+      await expect(service.archiveGroup('group-1', 'user-1')).rejects.toThrow(BusinessException);
       expect(groupRepo.save).not.toHaveBeenCalled();
     });
 
@@ -346,10 +363,13 @@ describe('GroupsService', () => {
       memberRepo.find.mockResolvedValue([makeMember()]);
       usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
 
-      const result = await service.archiveGroup('group-1');
+      const result = await service.archiveGroup('group-1', 'user-1');
 
       expect(groupRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'ARCHIVED' }));
       expect(result.status).toBe('ARCHIVED');
+      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'GROUP_ARCHIVED' })
+      );
     });
   });
 
@@ -361,11 +381,14 @@ describe('GroupsService', () => {
       memberRepo.find.mockResolvedValue([makeMember()]);
       usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
 
-      const result = await service.unarchiveGroup('group-1');
+      const result = await service.unarchiveGroup('group-1', 'user-1');
 
       expect(balanceChecker.assertAllZero).not.toHaveBeenCalled();
       expect(groupRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'ACTIVE' }));
       expect(result.status).toBe('ACTIVE');
+      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'GROUP_UNARCHIVED' })
+      );
     });
   });
 });

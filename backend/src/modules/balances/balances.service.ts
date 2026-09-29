@@ -11,7 +11,6 @@ import {
 } from 'src/common/money';
 import { BalanceChecker } from 'src/modules/groups/interfaces/balance-checker.interface';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
-import { GroupsService } from 'src/modules/groups/groups.service';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
 import { ExpenseShareEntity } from 'src/modules/expenses/entities/expense-share.entity';
 import { UsersService } from 'src/modules/users/users.service';
@@ -36,7 +35,6 @@ export class BalancesService implements BalanceChecker {
     @InjectRepository(SettlementBalanceViewEntity)
     private readonly settlementRepo: Repository<SettlementBalanceViewEntity>,
     @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
-    private readonly groupsService: GroupsService,
     private readonly usersService: UsersService
   ) {}
 

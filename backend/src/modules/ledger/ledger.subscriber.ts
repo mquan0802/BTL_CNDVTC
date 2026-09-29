@@ -1,34 +1,34 @@
-import { DataSource, EntitySubscriberInterface, EventSubscriber, InsertEvent, UpdateEvent } from 'typeorm';
-import { Injectable, Logger } from '@nestjs/common';
+import { DataSource, EntitySubscriberInterface, EventSubscriber, InsertEvent } from 'typeorm';
+import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { GroupMemberEntity } from '../groups/entities/group-member.entity';
 import { GroupEntity } from '../groups/entities/group.entity';
+import { LedgerTargetType } from './constants/ledger-target-type.constant';
 import { LedgerService } from './ledger.service';
 import { LedgerEntryType } from './enums/ledger-entry-type.enum';
-import { AppendLedgerEntry } from './interfaces/append-ledger-entry.interface';
 
 /**
- * TypeORM Subscriber — tự động ghi nhật ký khi có biến động thành viên hoặc nhóm (G1-7.2).
+ * TypeORM Subscriber — tự động ghi nhật ký khi tạo nhóm mới (G1-7.2).
  *
- * Các sự kiện được theo dõi:
- *  - afterInsert(GroupMemberEntity) với role=MEMBER  → MEMBER_ADDED
- *  - afterInsert(GroupEntity)                        → GROUP_CREATED
- *  - afterUpdate(GroupMemberEntity) leftAt: null→set  → MEMBER_REMOVED
- *  - afterUpdate(GroupEntity) status: ACTIVE→ARCHIVED  → GROUP_ARCHIVED
- *  - afterUpdate(GroupEntity) status: ARCHIVED→ACTIVE  → GROUP_UNARCHIVED
+ * Chỉ còn xử lý GROUP_CREATED — sự kiện duy nhất mà actor luôn suy được
+ * chính xác 100% từ bản thân entity (`entity.createdBy`), không phụ thuộc
+ * ai gọi API.
  *
- * Dùng `event.databaseEntity` (giá trị trước khi update, TypeORM chỉ nạp khi
- * entity được load rồi save lại — đúng cách mọi service trong module groups
- * đang làm) để chỉ ghi log ở đúng lần chuyển trạng thái, không ghi lại ở mọi
- * lần save không liên quan (đổi tên nhóm, sửa avatar...).
+ * MEMBER_ADDED, MEMBER_REMOVED, GROUP_ARCHIVED, GROUP_UNARCHIVED đã CHUYỂN
+ * SANG gọi `ledgerService.appendSafe()` tường minh ngay tại groups.service.ts/
+ * ownership.service.ts. Lý do: entity được lưu xuống DB chỉ mang danh tính
+ * *đối tượng bị tác động* (thành viên được thêm/xóa, nhóm bị đổi trạng thái),
+ * không mang danh tính *người gọi API* — khi hai bên khác nhau (trưởng nhóm
+ * thêm/xóa người khác, trưởng nhóm mới archive sau khi đã nhận chuyển quyền),
+ * subscriber ghi nhầm actor thành đối tượng bị tác động. Chỉ tầng
+ * controller/service mới có danh tính người gọi thật, nên 4 sự kiện đó phải
+ * ghi tường minh tại đó.
  *
- * Không chạm vào groups/ — không vi phạm ràng buộc không sửa main.
+ * Không chạm vào groups/ cho GROUP_CREATED — không vi phạm ràng buộc không
+ * sửa main cho phần còn tự động được.
  */
 @Injectable()
 @EventSubscriber()
 export class LedgerSubscriber implements EntitySubscriberInterface {
-  private readonly logger = new Logger(LedgerSubscriber.name);
-
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly ledgerService: LedgerService
@@ -37,84 +37,17 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
     this.dataSource.subscribers.push(this);
   }
 
-  private append(payload: AppendLedgerEntry): void {
-    this.ledgerService.append(payload).catch((error: unknown) => {
-      this.logger.error(`Ghi nhật ký thất bại (action=${payload.action}, groupId=${payload.groupId})`, error);
-    });
-  }
-
-  // ── INSERT ────────────────────────────────────────────────────────────────
-
   afterInsert = (event: InsertEvent<unknown>): void => {
     const entity = event.entity;
 
-    if (entity instanceof GroupMemberEntity) {
-      // Chủ nhóm được tạo cùng lúc với nhóm → bỏ qua (GROUP_CREATED đã bao gồm)
-      if (entity.role === 'OWNER') return;
-
-      this.append({
-        groupId: entity.groupId,
-        actorUserId: entity.userId,
-        action: LedgerEntryType.MEMBER_ADDED,
-        targetType: 'group_member',
-        targetId: entity.id,
-        afterData: { memberId: entity.id, userId: entity.userId }
-      });
-      return;
-    }
-
     if (entity instanceof GroupEntity) {
-      this.append({
+      this.ledgerService.appendSafe({
         groupId: entity.id,
         actorUserId: entity.createdBy,
         action: LedgerEntryType.GROUP_CREATED,
-        targetType: 'group',
+        targetType: LedgerTargetType.GROUP,
         targetId: entity.id,
         afterData: { name: entity.name }
-      });
-    }
-  };
-
-  // ── UPDATE ────────────────────────────────────────────────────────────────
-
-  afterUpdate = (event: UpdateEvent<unknown>): void => {
-    const entity = event.entity;
-    if (!entity) return;
-
-    if (entity instanceof GroupMemberEntity) {
-      const previousLeftAt = (event.databaseEntity as GroupMemberEntity | undefined)?.leftAt ?? null;
-
-      // Chỉ ghi log ở đúng lần chuyển null → set, không ghi lại nếu đã rời từ trước
-      if (previousLeftAt === null && entity.leftAt !== null) {
-        this.append({
-          groupId: entity.groupId,
-          actorUserId: entity.userId,
-          action: LedgerEntryType.MEMBER_REMOVED,
-          targetType: 'group_member',
-          targetId: entity.id,
-          beforeData: { leftAt: null },
-          afterData: { leftAt: entity.leftAt }
-        });
-      }
-      return;
-    }
-
-    if (entity instanceof GroupEntity) {
-      const previousStatus = (event.databaseEntity as GroupEntity | undefined)?.status;
-
-      // Bỏ qua nếu status không đổi (ví dụ chỉ đổi tên/avatar)
-      if (previousStatus === undefined || previousStatus === entity.status) return;
-
-      const action = entity.status === 'ARCHIVED' ? LedgerEntryType.GROUP_ARCHIVED : LedgerEntryType.GROUP_UNARCHIVED;
-
-      this.append({
-        groupId: entity.id,
-        actorUserId: entity.createdBy,
-        action,
-        targetType: 'group',
-        targetId: entity.id,
-        beforeData: { status: previousStatus },
-        afterData: { status: entity.status }
       });
     }
   };

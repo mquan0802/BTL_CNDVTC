@@ -5,6 +5,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UserEntity } from '../auth/entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentMembership } from './decorators/current-membership.decorator';
+import { GroupMemberRole } from './constants/group-member-role.constant';
 import { RequireRole } from './decorators/require-role.decorator';
 import { AddMemberDto } from './dto/add-member.dto';
 import { CreateGroupDto } from './dto/create-group.dto';
@@ -77,7 +78,7 @@ export class GroupsController {
 
   @Patch(':id')
   @UseGuards(GroupMembershipGuard)
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Sửa thông tin nhóm',
     bodyType: UpdateGroupDto,
@@ -90,7 +91,7 @@ export class GroupsController {
 
   @Patch(':id/settings')
   @UseGuards(GroupMembershipGuard)
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Sửa cấu hình nhóm (duyệt yêu cầu vào nhóm hay tự động thêm)',
     bodyType: UpdateGroupSettingsDto,
@@ -103,7 +104,7 @@ export class GroupsController {
 
   @Post(':id/members')
   @UseGuards(GroupMembershipGuard)
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Thêm thành viên vào nhóm',
     bodyType: AddMemberDto,
@@ -112,12 +113,12 @@ export class GroupsController {
     params: [GROUP_ID_PARAM]
   })
   addMember(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: AddMemberDto) {
-    return this.groupsService.addMember(membership.groupId, dto.userId);
+    return this.groupsService.addMember(membership.groupId, dto.userId, membership.userId);
   }
 
   @Delete(':id/members/:memberId')
   @UseGuards(GroupMembershipGuard)
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @HttpCode(HttpStatus.NO_CONTENT)
   @SwaggerDoc({
     summary: 'Xóa thành viên khỏi nhóm',
@@ -125,30 +126,30 @@ export class GroupsController {
     params: [GROUP_ID_PARAM, MEMBER_ID_PARAM]
   })
   removeMember(@CurrentMembership() membership: GroupMemberEntity, @Param('memberId') memberId: string) {
-    return this.groupsService.removeMember(membership.groupId, memberId, membership.id);
+    return this.groupsService.removeMember(membership.groupId, memberId, membership.id, membership.userId);
   }
 
   @Post(':id/archive')
   @UseGuards(GroupMembershipGuard)
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Lưu trữ nhóm',
     responseType: GroupDetailResponseDto,
     params: [GROUP_ID_PARAM]
   })
   archiveGroup(@CurrentMembership() membership: GroupMemberEntity) {
-    return this.groupsService.archiveGroup(membership.groupId);
+    return this.groupsService.archiveGroup(membership.groupId, membership.userId);
   }
 
   @Post(':id/unarchive')
   @UseGuards(GroupMembershipGuard)
-  @RequireRole('OWNER')
+  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
     summary: 'Bỏ lưu trữ nhóm',
     responseType: GroupDetailResponseDto,
     params: [GROUP_ID_PARAM]
   })
   unarchiveGroup(@CurrentMembership() membership: GroupMemberEntity) {
-    return this.groupsService.unarchiveGroup(membership.groupId);
+    return this.groupsService.unarchiveGroup(membership.groupId, membership.userId);
   }
 }

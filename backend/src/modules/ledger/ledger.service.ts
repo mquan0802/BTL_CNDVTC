@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppendLedgerEntry } from './interfaces/append-ledger-entry.interface';
@@ -7,6 +7,8 @@ import { LedgerPageResponseDto } from './dto/ledger-entry-response.dto';
 
 @Injectable()
 export class LedgerService {
+  private readonly logger = new Logger(LedgerService.name);
+
   constructor(
     @InjectRepository(LedgerEntryEntity)
     private readonly repo: Repository<LedgerEntryEntity>
@@ -27,6 +29,20 @@ export class LedgerService {
       afterData: payload.afterData ?? null
     });
     return this.repo.save(entry);
+  }
+
+  /**
+   * Ghi nhật ký "cứ cố mà không chặn luồng chính". Ghi log là tác dụng phụ
+   * của thao tác nghiệp vụ, không phải điều kiện để thao tác đó thành công —
+   * nếu `append` lỗi (VD mất kết nối DB tạm thời), nghiệp vụ chính vẫn phải
+   * hoàn tất bình thường. Dùng ở mọi nơi gọi ledger từ code nghiệp vụ
+   * (groups, ownership...); subscriber tự động cũng gọi qua đây thay vì tự
+   * bắt lỗi riêng.
+   */
+  appendSafe(payload: AppendLedgerEntry): void {
+    this.append(payload).catch((error: unknown) => {
+      this.logger.error(`Ghi nhật ký thất bại (action=${payload.action}, groupId=${payload.groupId})`, error);
+    });
   }
 
   /**
