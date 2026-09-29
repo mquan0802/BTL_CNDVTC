@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/features/expenses/data/expenses_service.dart';
 import 'package:group_expense/features/groups/data/group_invites_service.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
 import 'package:group_expense/features/groups/presentation/group_detail_screen.dart';
+import 'package:group_expense/features/profile/data/profile_service.dart';
+import 'package:group_expense/features/profile/data/profile_storage.dart';
+import 'package:group_expense/features/profile/domain/user_profile.dart';
 
 class FakeGroupsService implements GroupsService {
   FakeGroupsService(this.detail);
@@ -12,6 +16,40 @@ class FakeGroupsService implements GroupsService {
 
   @override
   Future<GroupDetail> getDetail(String groupId) async => detail;
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class FakeExpensesService implements ExpensesService {
+  @override
+  Future<void> createExpense(String groupId, Map<String, dynamic> body) async {}
+
+  @override
+  Future<ExpensePage> listExpenses(String groupId, {String? cursor}) async {
+    return const ExpensePage(items: [], nextCursor: null);
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class FakeProfileStorage implements ProfileStorage {
+  @override
+  Future<UserProfile?> readProfile() async =>
+      const UserProfile(id: 'u1', name: 'Hoài', email: 'hoai@example.com');
+
+  @override
+  Future<void> saveProfile(UserProfile profile) async {}
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class FakeProfileService implements ProfileService {
+  @override
+  Future<Map<String, dynamic>> getOwnProfile() async =>
+      {'id': 'u1', 'displayName': 'Hoài', 'email': 'hoai@example.com', 'avatarUrl': null, 'isAdmin': false};
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -69,6 +107,9 @@ Future<void> _pumpScreen(
       overrides: [
         groupsServiceProvider.overrideWithValue(FakeGroupsService(detail)),
         groupInvitesServiceProvider.overrideWithValue(invites ?? FakeGroupInvitesService()),
+        expensesServiceProvider.overrideWithValue(FakeExpensesService()),
+        profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+        profileServiceProvider.overrideWithValue(FakeProfileService()),
       ],
       child: MaterialApp(home: GroupDetailScreen(groupId: detail.id)),
     ),
