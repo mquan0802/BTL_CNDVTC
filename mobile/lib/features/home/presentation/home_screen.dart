@@ -363,7 +363,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 gradient: const [Color(0xFF2E7D32), Color(0xFF43A047)],
                 textColor: colorScheme.onPrimary,
                 isHighlighted: true,
-                onTap: () {},
+                onTap: () => context.push(AppRoute.createExpense),
               ),
               const SizedBox(width: 12),
               _buildActionButton(

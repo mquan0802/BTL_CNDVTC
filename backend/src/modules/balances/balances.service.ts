@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { BusinessException } from 'src/common/exceptions/business.exception';
@@ -12,7 +12,6 @@ import {
 import { BalanceChecker } from 'src/modules/groups/interfaces/balance-checker.interface';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
-import { ExpenseShareEntity } from 'src/modules/expenses/entities/expense-share.entity';
 import { UsersService } from 'src/modules/users/users.service';
 import { SettlementBalanceViewEntity } from './entities/settlement-view.entity';
 import { GroupBalancesResponseDto, MemberBalanceDto, SettlementSuggestionsResponseDto } from './dto/balances.dto';
@@ -24,37 +23,13 @@ const BALANCE_ERRORS = {
 
 @Injectable()
 export class BalancesService implements BalanceChecker {
-  private readonly logger = new Logger(BalancesService.name);
-
-  private readonly cache: Map<string, { ts: number; value: Record<string, MoneyString> }> = new Map();
-  private readonly CACHE_TTL_MS = 30_000;
-
   constructor(
     @InjectRepository(ExpenseEntity) private readonly expenseRepo: Repository<ExpenseEntity>,
-    @InjectRepository(ExpenseShareEntity) private readonly shareRepo: Repository<ExpenseShareEntity>,
     @InjectRepository(SettlementBalanceViewEntity)
     private readonly settlementRepo: Repository<SettlementBalanceViewEntity>,
     @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
     private readonly usersService: UsersService
   ) {}
-
-  async getBalances(groupId: string): Promise<Record<string, MoneyString>> {
-    const fromCache = this.cache.get(groupId);
-    const now = Date.now();
-    if (fromCache && now - fromCache.ts < this.CACHE_TTL_MS) {
-      this.logger.verbose(`[Balances] Cache hit group=${groupId}`);
-      return fromCache.value;
-    }
-    this.logger.verbose(`[Balances] Cache compute group=${groupId}`);
-    const value = await this.computeBalancesRaw(groupId);
-    this.cache.set(groupId, { ts: now, value });
-    return value;
-  }
-
-  invalidateCache(groupId: string): void {
-    this.cache.delete(groupId);
-    this.logger.verbose(`[Balances] Cache invalidated group=${groupId}`);
-  }
 
   async assertAllZero(groupId: string): Promise<void> {
     const balances = await this.getBalances(groupId);
@@ -122,7 +97,8 @@ export class BalancesService implements BalanceChecker {
     return { suggestions };
   }
 
-  private async computeBalancesRaw(groupId: string): Promise<Record<string, MoneyString>> {
+  // Mục 6.1: số dư là hàm thuần, tính lại từ dữ liệu gốc mỗi lần gọi (chưa có cache).
+  async getBalances(groupId: string): Promise<Record<string, MoneyString>> {
     const statusFilter: ('ACTIVE' | 'LOCKED')[] = ['ACTIVE', 'LOCKED'];
     const nonDeletedExpenses = await this.expenseRepo.find({
       where: { groupId, status: In(statusFilter) },

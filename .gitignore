@@ -22,5 +22,5 @@ mobile/ios/Pods/
 mobile/ios/.symlinks/
 mobile/web/.dart_tool/
 node_modules/
-android/build/
+mobile/android/build/
 *.tsbuildinfo

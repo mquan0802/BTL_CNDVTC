@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
@@ -37,14 +38,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       // ── Bottom Navigation Shell ──
       ShellRoute(
         builder: (context, state, child) {
-          // Xác định tab hiện tại dựa vào path
+          // Xác định tab hiện tại dựa vào path — dùng startsWith vì các route
+          // con lồng trong shell (VD chi tiết nhóm '/groups/:id') vẫn phải
+          // sáng đúng tab 'Nhóm' chứ không chỉ khớp path gốc tuyệt đối.
           final location = state.matchedLocation;
           int currentIndex = 0;
-          if (location == AppRoute.groups) {
+          if (location.startsWith(AppRoute.groups)) {
             currentIndex = 1;
-          } else if (location == AppRoute.activity) {
+          } else if (location.startsWith(AppRoute.activity)) {
             currentIndex = 2;
-          } else if (location == AppRoute.profile) {
+          } else if (location.startsWith(AppRoute.profile)) {
             currentIndex = 3;
           }
 
@@ -92,6 +95,15 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'profile',
             builder: (context, state) => const ProfileScreen(),
           ),
+
+          // Chi tiết nhóm — lồng trong shell để footer không biến mất khi vào
+          // trang này; nút quay lại vẫn tự động hiện vì đây là route được đẩy
+          // vào Navigator lồng bên trong ShellRoute.
+          GoRoute(
+            path: '${AppRoute.groups}/:id',
+            name: 'group-detail',
+            builder: (context, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
+          ),
         ],
       ),
 
@@ -109,11 +121,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdminScreen(),
       ),
 
-      // ── Chi tiết nhóm (ngoài shell, có nút quay lại) ──
+      // ── Tạo khoản chi (ngoài shell, có nút quay lại) ──
+      // groupId tùy chọn: có sẵn khi mở từ trong một nhóm cụ thể (nút "Thêm
+      // khoản chi" / FAB), không có khi mở từ nút "Thêm chi tiêu" ở Trang chủ
+      // (người dùng tự chọn nhóm trong form).
       GoRoute(
-        path: '${AppRoute.groups}/:id',
-        name: 'group-detail',
-        builder: (context, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
+        path: AppRoute.createExpense,
+        name: 'create-expense',
+        builder: (context, state) => CreateExpenseScreen(
+          groupId: state.uri.queryParameters['groupId'],
+        ),
       ),
 
       // >>> Các route của từng tính năng được thêm vào đây <<<
@@ -137,4 +154,5 @@ class AppRoute {
   static const String profile = '/profile';
   static const String login = '/login';
   static const String admin = '/admin';
+  static const String createExpense = '/expenses/new';
 }

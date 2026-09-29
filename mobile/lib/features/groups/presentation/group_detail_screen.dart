@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/format/formatters.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../data/groups_service.dart';
@@ -72,6 +74,17 @@ class GroupDetailScreen extends ConsumerWidget {
     final groupAsync = ref.watch(_groupDetailProvider(groupId));
 
     return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        // heroTag: null — tắt Hero mặc định. FAB dùng chung 1 hero tag ngầm
+        // định cho MỌI FloatingActionButton trong app; khi go_router build
+        // lại các route trong ShellRoute (thay vì Navigator.push/pop kinh
+        // điển), "chuyến bay" Hero đó có thể không khớp lại đúng nơi, khiến
+        // FAB bị kẹt lại hiện đè lên cả các trang không liên quan (Trang chủ,
+        // Nhóm, Hoạt động, Profile) sau khi rời màn chi tiết nhóm.
+        heroTag: null,
+        onPressed: () => context.push('${AppRoute.createExpense}?groupId=$groupId'),
+        child: const Icon(Icons.add_rounded),
+      ),
       body: AsyncValueView(
         value: groupAsync,
         onRetry: () => ref.invalidate(_groupDetailProvider(groupId)),
@@ -131,7 +144,7 @@ class _GroupDetailBody extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: () => _comingSoon(context),
+                          onPressed: () => context.push('${AppRoute.createExpense}?groupId=${group.id}'),
                           icon: const Icon(Icons.add_rounded),
                           label: const Text('Thêm khoản chi'),
                         ),

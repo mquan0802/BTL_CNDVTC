@@ -42,12 +42,6 @@ export class ExpenseEntity {
   @Column({ type: 'integer', default: 1 })
   version: number;
 
-  @Column({ name: 'adjusts_expense_id', type: 'uuid', nullable: true })
-  adjustsExpenseId: string | null;
-
-  @Column({ name: 'adjustment_reason', type: 'text', nullable: true })
-  adjustmentReason: string | null;
-
   @Column({ name: 'spent_at', type: 'timestamptz' })
   spentAt: Date;
 

@@ -1,31 +1,31 @@
-import { HttpStatus, Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, DataSource, EntityManager, Repository } from 'typeorm';
+import { Brackets, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { computeShares, parseMoney, formatMoney, SplitInput, MoneyString } from 'src/common/money';
+import {
+  computeShares,
+  isValidMoneyString,
+  MoneyString,
+  parseMoney,
+  SplitInput,
+  SplitValidationError
+} from 'src/common/money';
 import { GroupsService } from 'src/modules/groups/groups.service';
+import { LedgerTargetType } from 'src/modules/ledger/constants/ledger-target-type.constant';
+import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
+import { LedgerService } from 'src/modules/ledger/ledger.service';
 import { ExpenseErrorCode } from './constants/expense-error-code.constant';
 import {
-  CreateAdjustmentDto,
   CreateExpenseDto,
   CreateExpenseSplitDto,
   ExpenseResponseDto,
   SplitTypeDto,
   UpdateExpenseDto
 } from './dto/expense.dto';
-import { ExpenseEntity, ExpenseStatus } from './entities/expense.entity';
+import { ExpenseCategoryEntity } from './entities/expense-category.entity';
+import { ExpenseEntity, SplitType } from './entities/expense.entity';
 import { ExpenseShareEntity } from './entities/expense-share.entity';
-import { LedgerEntryEntity } from './entities/ledger-entry.entity';
-
-export interface ExpenseForBalance {
-  id: string;
-  groupId: string;
-  paidByMemberId: string;
-  amount: MoneyString;
-  status: ExpenseStatus;
-  shares: { groupMemberId: string; amount: MoneyString }[];
-}
 
 interface ListCursor {
   spentAt: string;
@@ -39,135 +39,81 @@ export class ExpensesService {
   constructor(
     @InjectRepository(ExpenseEntity) private readonly expenseRepo: Repository<ExpenseEntity>,
     @InjectRepository(ExpenseShareEntity) private readonly shareRepo: Repository<ExpenseShareEntity>,
-    @InjectRepository(LedgerEntryEntity) private readonly ledgerRepo: Repository<LedgerEntryEntity>,
-    private readonly dataSource: DataSource,
-    private readonly groupsService: GroupsService
+    @InjectRepository(ExpenseCategoryEntity) private readonly categoryRepo: Repository<ExpenseCategoryEntity>,
+    private readonly groupsService: GroupsService,
+    private readonly ledgerService: LedgerService
   ) {}
 
   @Transactional()
   async createExpense(groupId: string, actorUserId: string, dto: CreateExpenseDto): Promise<ExpenseResponseDto> {
     await this.groupsService.assertGroupWritable(groupId);
+    await this.assertCategoryInGroup(groupId, dto.category);
 
-    const activeMembers = await this.groupsService.getActiveMembers(groupId);
-    const memberIds = new Set(activeMembers.map((m) => m.id));
-    const memberByUserId = new Map(activeMembers.map((m) => [m.userId, m]));
+    const memberIds = await this.activeMemberIds(groupId);
+    this.assertPayerIsMember(dto.paidByMemberId, memberIds);
+    const shares = this.computeSharesOrThrow(dto.amount, dto.paidByMemberId, this.toSplitInput(dto.split), memberIds);
 
-    if (!memberIds.has(dto.paidByMemberId)) {
-      throw new BusinessException(
-        ExpenseErrorCode.INVALID_PAID_BY,
-        'paidByMemberId không thuộc nhóm này hoặc người dùng đã rời nhóm'
-      );
-    }
-
-    const actorMembership = memberByUserId.get(actorUserId);
-    if (!actorMembership) {
-      throw new BusinessException(
-        'NOT_MEMBER',
-        'Bạn không phải thành viên đang hoạt động của nhóm này',
-        HttpStatus.FORBIDDEN
-      );
-    }
-
-    const splitInput = this.dtoToSplitInput(dto.split, dto.paidByMemberId);
-    this.validateSplitMembers(splitInput, memberIds);
-
-    const amountBig = parseMoney(dto.amount);
-    if (amountBig === 0n) {
-      throw new BusinessException(ExpenseErrorCode.INVALID_AMOUNT, 'Số tiền khoản chi phải lớn hơn 0');
-    }
-
-    const computedShares = computeShares(dto.amount, dto.paidByMemberId, splitInput);
-
-    const splitType = this.splitKindToSplitType(dto.split.kind);
-    const spentAt = new Date(dto.spentAt);
-
-    const expense = this.expenseRepo.create({
-      groupId,
-      title: dto.description,
-      description: dto.description,
-      categoryId: dto.category ?? null,
-      paidByMemberId: dto.paidByMemberId,
-      createdBy: actorUserId,
-      amount: dto.amount,
-      splitType,
-      receiptUrl: dto.receiptUrl ?? null,
-      status: 'ACTIVE',
-      version: 1,
-      adjustsExpenseId: null,
-      adjustmentReason: null,
-      spentAt
-    });
-    const savedExpense = await this.expenseRepo.save(expense);
-
-    const shareEntities = Object.entries(computedShares).map(([groupIdMember, amt]) =>
-      this.shareRepo.create({
-        expenseId: savedExpense.id,
-        groupMemberId: groupIdMember,
-        amount: amt
-      })
-    );
-    await this.shareRepo.save(shareEntities);
-
-    const afterData = this.expenseToLedgerData(savedExpense, shareEntities);
-    await this.ledgerRepo.save(
-      this.ledgerRepo.create({
+    const expense = await this.expenseRepo.save(
+      this.expenseRepo.create({
         groupId,
-        actorUserId,
-        action: 'EXPENSE_CREATED',
-        targetType: 'EXPENSE',
-        targetId: savedExpense.id,
-        beforeData: null,
-        afterData
+        title: dto.title,
+        description: dto.description ?? null,
+        categoryId: dto.category ?? null,
+        paidByMemberId: dto.paidByMemberId,
+        createdBy: actorUserId,
+        amount: dto.amount,
+        splitType: this.toSplitType(dto.split.kind),
+        receiptUrl: dto.receiptUrl ?? null,
+        status: 'ACTIVE',
+        version: 1,
+        spentAt: new Date(dto.spentAt)
       })
     );
+    const shareEntities = await this.saveShares(expense.id, shares);
 
-    this.dispatchNotificationAsync({
-      type: 'EXPENSE_CREATED',
+    await this.ledgerService.append({
       groupId,
-      expenseId: savedExpense.id,
-      paidByMemberId: dto.paidByMemberId,
-      createdByUserId: actorUserId,
-      amount: dto.amount
+      actorUserId,
+      action: LedgerEntryType.EXPENSE_CREATED,
+      targetType: LedgerTargetType.EXPENSE,
+      targetId: expense.id,
+      afterData: this.toLedgerData(expense, shareEntities)
     });
 
-    return this.toResponse(savedExpense, shareEntities, []);
+    this.dispatchNotificationAsync({ type: 'EXPENSE_CREATED', groupId, expenseId: expense.id });
+
+    return this.toResponse(expense, shareEntities);
   }
 
   async listExpenses(
     groupId: string,
-    limitRaw: string | undefined,
+    limit: number = 20,
     cursorRaw: string | undefined
   ): Promise<{ items: ExpenseResponseDto[]; nextCursor: string | null }> {
-    const limit = limitRaw ? Math.max(1, Math.min(100, Number(limitRaw))) : 20;
-    if (!Number.isInteger(limit)) {
-      throw new BusinessException('INVALID_LIMIT', 'limit phải là số nguyên');
-    }
+    // limit đã được CursorPaginationQueryDto kiểm tra (số nguyên 1-100) ở tầng controller.
 
+    // Tên thuộc tính (spentAt), không phải tên cột (spent_at): take() kèm join khiến
+    // TypeORM tự dựng truy vấn con theo orderBy, và nó chỉ hiểu tên thuộc tính.
     const qb = this.expenseRepo
       .createQueryBuilder('e')
       .leftJoinAndSelect('e.shares', 'shares')
-      .where('e.group_id = :groupId', { groupId })
-      .orderBy('e.spent_at', 'DESC')
+      .where('e.groupId = :groupId', { groupId })
+      .andWhere('e.status != :deleted', { deleted: 'DELETED' })
+      .orderBy('e.spentAt', 'DESC')
       .addOrderBy('e.id', 'DESC')
       .take(limit + 1);
 
     if (cursorRaw) {
-      try {
-        const cursor = JSON.parse(Buffer.from(cursorRaw, 'base64url').toString('utf8')) as ListCursor;
-        qb.andWhere(
-          new Brackets((q) => {
-            q.where('e.spent_at < :spentAt', { spentAt: new Date(cursor.spentAt) }).orWhere(
-              new Brackets((qq) => {
-                qq.where('e.spent_at = :spentAtEq', { spentAtEq: new Date(cursor.spentAt) }).andWhere('e.id < :id', {
-                  id: cursor.id
-                });
-              })
-            );
-          })
-        );
-      } catch {
-        throw new BusinessException('INVALID_CURSOR', 'cursor không hợp lệ');
-      }
+      const cursor = this.decodeCursor(cursorRaw);
+      qb.andWhere(
+        new Brackets((q) => {
+          q.where('e.spentAt < :spentAt', { spentAt: cursor.spentAt }).orWhere(
+            new Brackets((qq) => {
+              qq.where('e.spentAt = :spentAt', { spentAt: cursor.spentAt }).andWhere('e.id < :id', { id: cursor.id });
+            })
+          );
+        })
+      );
     }
 
     const rows = await qb.getMany();
@@ -181,570 +127,310 @@ export class ExpensesService {
       nextCursor = Buffer.from(JSON.stringify(cursorObj), 'utf8').toString('base64url');
     }
 
-    const responseItems = items.map((e) => this.toResponse(e, e.shares ?? [], []));
-
-    return { items: responseItems, nextCursor };
+    return { items: items.map((e) => this.toResponse(e, e.shares ?? [])), nextCursor };
   }
 
-  async getExpenseDetail(expenseId: string): Promise<ExpenseResponseDto> {
-    const expense = await this.expenseRepo.findOne({
-      where: { id: expenseId },
-      relations: ['shares']
-    });
-    if (!expense) {
-      throw new NotFoundException('Không tìm thấy khoản chi');
+  async getExpenseDetail(expenseId: string, userId: string): Promise<ExpenseResponseDto> {
+    const expense = await this.expenseRepo.findOne({ where: { id: expenseId }, relations: ['shares'] });
+    if (!expense || !(await this.groupsService.getMembership(expense.groupId, userId))) {
+      throw this.notFound();
     }
-
-    const adjustments: ExpenseEntity[] = [];
-    if (expense.status === 'LOCKED' || expense.status === 'ACTIVE') {
-      const related = await this.expenseRepo.find({
-        where: { adjustsExpenseId: expense.id },
-        relations: ['shares'],
-        order: { createdAt: 'ASC' }
-      });
-      adjustments.push(...related);
-    }
-
-    const adjustmentResponses = adjustments.map((a) => {
-      const resp = this.toResponse(a, a.shares ?? [], []);
-      return {
-        id: resp.id,
-        amount: resp.amount,
-        description: resp.description,
-        adjustment: resp.adjustment,
-        status: resp.status,
-        createdAt: resp.createdAt
-      };
-    });
-
-    const response = this.toResponse(expense, expense.shares ?? [], adjustmentResponses);
-    return response;
+    return this.toResponse(expense, expense.shares ?? []);
   }
 
   @Transactional()
   async updateExpense(expenseId: string, actorUserId: string, dto: UpdateExpenseDto): Promise<ExpenseResponseDto> {
-    const expense = await this.expenseRepo.findOne({
-      where: { id: expenseId },
-      relations: ['shares']
-    });
-    if (!expense) {
-      throw new NotFoundException('Không tìm thấy khoản chi');
-    }
+    const expense = await this.lockExpenseForWrite(expenseId, actorUserId);
 
-    if (expense.status === 'LOCKED') {
-      throw new BusinessException(
-        ExpenseErrorCode.EXPENSE_LOCKED,
-        'Khoản chi đã bị khóa — bạn không thể sửa trực tiếp. Hãy tạo khoản chi điều chỉnh thay thế.',
-        HttpStatus.BAD_REQUEST
-      );
-    }
     if (expense.status === 'DELETED') {
-      throw new BusinessException(
-        ExpenseErrorCode.EXPENSE_DELETED,
-        'Khoản chi đã bị xóa — không thể sửa',
-        HttpStatus.BAD_REQUEST
-      );
+      throw new BusinessException(ExpenseErrorCode.EXPENSE_DELETED, 'Khoản chi đã bị xóa — không thể sửa');
     }
-
-    if (expense.createdBy !== actorUserId) {
-      throw new BusinessException(
-        ExpenseErrorCode.NOT_CREATOR,
-        'Chỉ người nhập liệu mới sửa được khoản chi này',
-        HttpStatus.FORBIDDEN
-      );
-    }
-
+    this.assertCreator(expense, actorUserId, 'Chỉ người tạo mới sửa được khoản chi này');
     if (expense.version !== dto.version) {
       throw new BusinessException(
         ExpenseErrorCode.VERSION_CONFLICT,
-        'khoản chi vừa được người khác thay đổi, hãy xem lại',
+        'Khoản chi này đã thay đổi kể từ lúc bạn mở nó, hãy xem lại',
         HttpStatus.CONFLICT
       );
     }
 
+    // QT-05/QT-16: LOCKED chỉ cho sửa mô tả, danh mục, ảnh hóa đơn.
+    const touchesBalance = dto.amount !== undefined || dto.split !== undefined || dto.paidByMemberId !== undefined;
+    if (expense.status === 'LOCKED' && (touchesBalance || dto.spentAt !== undefined)) {
+      throw new BusinessException(
+        ExpenseErrorCode.EXPENSE_LOCKED,
+        'Khoản chi đã bị khóa — chỉ sửa được mô tả, danh mục và ảnh hóa đơn. Hãy tạo khoản chi mới để bù phần chênh lệch.'
+      );
+    }
+
     await this.groupsService.assertGroupWritable(expense.groupId);
 
-    const beforeData = this.expenseToLedgerData(expense, expense.shares ?? []);
+    let shareEntities = await this.shareRepo.find({ where: { expenseId: expense.id } });
+    const beforeData = this.toLedgerData(expense, shareEntities);
 
-    const groupId = expense.groupId;
-    const activeMembers = await this.groupsService.getActiveMembers(groupId);
-    const memberIds = new Set(activeMembers.map((m) => m.id));
-
+    if (dto.title !== undefined) {
+      expense.title = dto.title;
+    }
     if (dto.description !== undefined) {
-      expense.title = dto.description;
       expense.description = dto.description;
     }
-
-    if (dto.paidByMemberId !== undefined) {
-      if (!memberIds.has(dto.paidByMemberId)) {
-        throw new BusinessException(
-          ExpenseErrorCode.INVALID_PAID_BY,
-          'paidByMemberId mới không thuộc nhóm này hoặc người dùng đã rời nhóm'
-        );
-      }
-      expense.paidByMemberId = dto.paidByMemberId;
+    if (dto.category !== undefined) {
+      await this.assertCategoryInGroup(expense.groupId, dto.category);
+      expense.categoryId = dto.category ?? null;
     }
-
+    if (dto.receiptUrl !== undefined) {
+      expense.receiptUrl = dto.receiptUrl;
+    }
     if (dto.spentAt !== undefined) {
       expense.spentAt = new Date(dto.spentAt);
     }
 
-    if (dto.category !== undefined) {
-      expense.categoryId = dto.category ?? null;
-    }
+    if (touchesBalance) {
+      const memberIds = await this.activeMemberIds(expense.groupId);
+      const payer = dto.paidByMemberId ?? expense.paidByMemberId;
+      this.assertPayerIsMember(payer, memberIds);
 
-    if (dto.receiptUrl !== undefined) {
-      expense.receiptUrl = dto.receiptUrl;
-    }
+      const amount = dto.amount ?? expense.amount;
+      const splitInput = dto.split ? this.toSplitInput(dto.split) : this.currentSplitInput(expense, shareEntities);
+      const shares = this.computeSharesOrThrow(amount, payer, splitInput, memberIds);
 
-    let currentSharesChanged = false;
-    let shareEntities = expense.shares ?? [];
-
-    if (dto.amount !== undefined || dto.split !== undefined) {
-      const newAmount = dto.amount !== undefined ? dto.amount : expense.amount;
-      const newPayer = dto.paidByMemberId !== undefined ? dto.paidByMemberId : expense.paidByMemberId;
-
-      const amountBig = parseMoney(newAmount);
-      if (amountBig === 0n) {
-        throw new BusinessException(ExpenseErrorCode.INVALID_AMOUNT, 'Số tiền khoản chi phải lớn hơn 0');
+      expense.amount = amount;
+      expense.paidByMemberId = payer;
+      if (dto.split) {
+        expense.splitType = this.toSplitType(dto.split.kind);
       }
 
-      const splitDto = dto.split ?? this.buildSplitDtoFromCurrent(expense, shareEntities);
-
-      const splitInput = this.dtoToSplitInput(splitDto, newPayer);
-      this.validateSplitMembers(splitInput, memberIds);
-
-      const computedShares = computeShares(newAmount, newPayer, splitInput);
-
-      expense.amount = newAmount;
-      expense.splitType = this.splitKindToSplitType(splitDto.kind);
-
-      if (shareEntities.length > 0) {
-        await this.shareRepo.delete({ expenseId: expense.id });
-      }
-
-      shareEntities = Object.entries(computedShares).map(([gmId, amt]) =>
-        this.shareRepo.create({
-          expenseId: expense.id,
-          groupMemberId: gmId,
-          amount: amt
-        })
-      );
-      shareEntities = await this.shareRepo.save(shareEntities);
-      currentSharesChanged = true;
+      await this.shareRepo.delete({ expenseId: expense.id });
+      shareEntities = await this.saveShares(expense.id, shares);
     }
 
-    expense.version = expense.version + 1;
-    expense.updatedAt = new Date();
-    const savedExpense = await this.expenseRepo.save(expense);
-    if (!currentSharesChanged) {
-      shareEntities = expense.shares ?? [];
-    }
+    expense.version += 1;
+    const saved = await this.expenseRepo.save(expense);
 
-    const afterData = this.expenseToLedgerData(savedExpense, shareEntities);
-    await this.ledgerRepo.save(
-      this.ledgerRepo.create({
-        groupId,
-        actorUserId,
-        action: 'EXPENSE_UPDATED',
-        targetType: 'EXPENSE',
-        targetId: savedExpense.id,
-        beforeData,
-        afterData
-      })
-    );
-
-    this.dispatchNotificationAsync({
-      type: 'EXPENSE_UPDATED',
-      groupId,
-      expenseId: savedExpense.id,
-      createdByUserId: actorUserId,
-      amount: savedExpense.amount
+    await this.ledgerService.append({
+      groupId: saved.groupId,
+      actorUserId,
+      action: LedgerEntryType.EXPENSE_UPDATED,
+      targetType: LedgerTargetType.EXPENSE,
+      targetId: saved.id,
+      beforeData,
+      afterData: this.toLedgerData(saved, shareEntities)
     });
 
-    return this.toResponse(savedExpense, shareEntities, []);
+    this.dispatchNotificationAsync({ type: 'EXPENSE_UPDATED', groupId: saved.groupId, expenseId: saved.id });
+
+    return this.toResponse(saved, shareEntities);
   }
 
   @Transactional()
   async deleteExpense(expenseId: string, actorUserId: string): Promise<void> {
-    const expense = await this.expenseRepo.findOne({
-      where: { id: expenseId },
-      relations: ['shares']
-    });
-    if (!expense) {
-      throw new NotFoundException('Không tìm thấy khoản chi');
-    }
+    const expense = await this.lockExpenseForWrite(expenseId, actorUserId);
 
-    if (expense.status === 'LOCKED') {
-      throw new BusinessException(
-        ExpenseErrorCode.EXPENSE_LOCKED,
-        'Khoản chi đã bị khóa — không thể xóa trực tiếp. Hãy tạo khoản chi điều chỉnh bù lại thay thế.',
-        HttpStatus.BAD_REQUEST
-      );
-    }
     if (expense.status === 'DELETED') {
       return;
     }
-
-    if (expense.createdBy !== actorUserId) {
+    if (expense.status === 'LOCKED') {
       throw new BusinessException(
-        ExpenseErrorCode.NOT_CREATOR,
-        'Chỉ người nhập liệu mới xóa được khoản chi này',
-        HttpStatus.FORBIDDEN
+        ExpenseErrorCode.EXPENSE_LOCKED,
+        'Khoản chi đã bị khóa — không thể xóa. Hãy tạo khoản chi mới để bù phần chênh lệch.'
       );
     }
-
+    this.assertCreator(expense, actorUserId, 'Chỉ người tạo mới xóa được khoản chi này');
     await this.groupsService.assertGroupWritable(expense.groupId);
 
-    const beforeData = this.expenseToLedgerData(expense, expense.shares ?? []);
+    const shares = await this.shareRepo.find({ where: { expenseId: expense.id } });
+    const beforeData = this.toLedgerData(expense, shares);
+
     expense.status = 'DELETED';
-    expense.version = expense.version + 1;
-    expense.updatedAt = new Date();
+    expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
 
-    const afterData = this.expenseToLedgerData(saved, expense.shares ?? []);
-    await this.ledgerRepo.save(
-      this.ledgerRepo.create({
-        groupId: expense.groupId,
-        actorUserId,
-        action: 'EXPENSE_DELETED',
-        targetType: 'EXPENSE',
-        targetId: saved.id,
-        beforeData,
-        afterData
-      })
-    );
+    await this.ledgerService.append({
+      groupId: saved.groupId,
+      actorUserId,
+      action: LedgerEntryType.EXPENSE_DELETED,
+      targetType: LedgerTargetType.EXPENSE,
+      targetId: saved.id,
+      beforeData,
+      afterData: this.toLedgerData(saved, shares)
+    });
   }
 
-  @Transactional()
-  async createAdjustment(
-    expenseId: string,
-    actorUserId: string,
-    dto: CreateAdjustmentDto
-  ): Promise<ExpenseResponseDto> {
-    const originalExpense = await this.expenseRepo.findOne({
-      where: { id: expenseId },
-      relations: ['shares']
-    });
-    if (!originalExpense) {
-      throw new NotFoundException('Không tìm thấy khoản chi gốc');
-    }
-
-    if (originalExpense.status === 'DELETED') {
-      throw new BusinessException(
-        ExpenseErrorCode.EXPENSE_DELETED,
-        'Khoản chi gốc đã bị xóa, không thể điều chỉnh',
-        HttpStatus.BAD_REQUEST
-      );
-    }
-
-    if (originalExpense.createdBy !== actorUserId) {
-      throw new BusinessException(
-        ExpenseErrorCode.NOT_CREATOR,
-        'Chỉ người nhập liệu gốc mới tạo được khoản chi điều chỉnh cho khoản chi này',
-        HttpStatus.FORBIDDEN
-      );
-    }
-
-    await this.groupsService.assertGroupWritable(originalExpense.groupId);
-
-    const deltaBig = parseMoney(dto.delta, { allowNegative: true });
-    if (deltaBig === 0n) {
-      throw new BusinessException(
-        ExpenseErrorCode.ADJUSTMENT_DELTA_ZERO,
-        'delta phải khác 0 (dương để tăng, âm để giảm khoản chi gốc)'
-      );
-    }
-
-    const originalAmount = parseMoney(originalExpense.amount);
-    const newTotal = originalAmount + deltaBig;
-    if (newTotal < 0n) {
-      throw new BusinessException(ExpenseErrorCode.INVALID_AMOUNT, 'Tổng số tiền sau điều chỉnh không được âm');
-    }
-    const newTotalStr = formatMoney(newTotal);
-
-    const groupId = originalExpense.groupId;
-    const payerId = originalExpense.paidByMemberId;
-
-    const sharesOriginalMap = new Map<string, MoneyString>();
-    for (const sh of originalExpense.shares ?? []) {
-      sharesOriginalMap.set(sh.groupMemberId, sh.amount);
-    }
-
-    const originalShareSum = Array.from(sharesOriginalMap.values()).reduce((s, v) => s + parseMoney(v), 0n);
-
-    let computedShares: Record<string, MoneyString>;
-    if (deltaBig > 0n) {
-      const deltaTotal = deltaBig;
-      const extra: Record<string, MoneyString> = {};
-      for (const [mId, amtStr] of sharesOriginalMap.entries()) {
-        if (sharesOriginalMap.size === 1) {
-          extra[mId] = formatMoney(deltaTotal);
-          break;
-        }
-        const base = (parseMoney(amtStr) * deltaTotal) / originalShareSum;
-        extra[mId] = formatMoney(base);
-      }
-      let allocated = 0n;
-      for (const v of Object.values(extra)) allocated += parseMoney(v);
-      const remain = deltaTotal - allocated;
-      if (remain !== 0n) {
-        if (!(payerId in extra)) {
-          extra[payerId] = '0';
-        }
-        extra[payerId] = formatMoney(parseMoney(extra[payerId]) + remain);
-      }
-
-      computedShares = {};
-      for (const [mId, amtStr] of sharesOriginalMap.entries()) {
-        computedShares[mId] = formatMoney(parseMoney(amtStr) + parseMoney(extra[mId] ?? '0'));
-      }
-    } else {
-      const decreaseTotal = -deltaBig;
-      const decrease: Record<string, bigint> = {};
-      let allocatedDecrease = 0n;
-      for (const [mId, amtStr] of sharesOriginalMap.entries()) {
-        if (sharesOriginalMap.size === 1) {
-          decrease[mId] = decreaseTotal;
-          allocatedDecrease = decreaseTotal;
-          break;
-        }
-        const d = (parseMoney(amtStr) * decreaseTotal) / originalShareSum;
-        decrease[mId] = d;
-        allocatedDecrease += d;
-      }
-      const remainD = decreaseTotal - allocatedDecrease;
-      if (remainD !== 0n) {
-        if (!(payerId in decrease)) {
-          decrease[payerId] = 0n;
-        }
-        decrease[payerId] += remainD;
-      }
-
-      computedShares = {};
-      for (const [mId, amtStr] of sharesOriginalMap.entries()) {
-        const afterSub = parseMoney(amtStr) - (decrease[mId] ?? 0n);
-        if (afterSub < 0n) {
-          computedShares[mId] = '0';
-        } else {
-          computedShares[mId] = formatMoney(afterSub);
-        }
-      }
-    }
-
-    let totalShares = 0n;
-    for (const v of Object.values(computedShares)) totalShares += parseMoney(v);
-    if (totalShares !== newTotal) {
-      const diff = newTotal - totalShares;
-      if (!(payerId in computedShares)) {
-        computedShares[payerId] = '0';
-      }
-      computedShares[payerId] = formatMoney(parseMoney(computedShares[payerId]) + diff);
-    }
-
-    const now = new Date();
-    const adjExpense = this.expenseRepo.create({
-      groupId,
-      title: `Điều chỉnh: ${originalExpense.title}`,
-      description: `Điều chỉnh: ${originalExpense.title} — ${dto.reason}`,
-      categoryId: originalExpense.categoryId,
-      paidByMemberId: payerId,
-      createdBy: actorUserId,
-      amount: newTotalStr,
-      splitType: originalExpense.splitType,
-      receiptUrl: null,
-      status: originalExpense.status === 'LOCKED' ? 'LOCKED' : 'ACTIVE',
-      version: 1,
-      adjustsExpenseId: originalExpense.id,
-      adjustmentReason: dto.reason,
-      spentAt: now
-    });
-    const savedAdj = await this.expenseRepo.save(adjExpense);
-
-    const shareEntities = Object.entries(computedShares).map(([gmId, amt]) =>
-      this.shareRepo.create({
-        expenseId: savedAdj.id,
-        groupMemberId: gmId,
-        amount: amt
-      })
-    );
-    await this.shareRepo.save(shareEntities);
-
-    await this.ledgerRepo.save(
-      this.ledgerRepo.create({
-        groupId,
-        actorUserId,
-        action: 'EXPENSE_ADJUSTED',
-        targetType: 'EXPENSE',
-        targetId: savedAdj.id,
-        beforeData: { originalExpenseId: originalExpense.id, delta: dto.delta, reason: dto.reason },
-        afterData: this.expenseToLedgerData(savedAdj, shareEntities)
-      })
-    );
-
-    this.dispatchNotificationAsync({
-      type: 'EXPENSE_ADJUSTED',
-      groupId,
-      expenseId: savedAdj.id,
-      paidByMemberId: payerId,
-      createdByUserId: actorUserId,
-      amount: savedAdj.amount
-    });
-
-    return this.toResponse(savedAdj, shareEntities, []);
-  }
-
-  async getActiveExpensesForBalance(groupId: string): Promise<ExpenseForBalance[]> {
-    const expenses = await this.expenseRepo.find({
-      where: { groupId, status: 'ACTIVE' },
-      relations: ['shares']
-    });
-
-    return expenses.map((e) => ({
-      id: e.id,
-      groupId: e.groupId,
-      paidByMemberId: e.paidByMemberId,
-      amount: e.amount,
-      status: e.status,
-      shares: (e.shares ?? []).map((s) => ({
-        groupMemberId: s.groupMemberId,
-        amount: s.amount
-      }))
-    }));
-  }
-
-  async lockAllActiveExpenses(groupId: string, manager: EntityManager = this.dataSource.manager): Promise<number> {
-    const repo = manager.getRepository(ExpenseEntity);
-    const result = await repo
+  /**
+   * Mục 7.4: khi một thanh toán của nhóm chuyển sang hoàn tất, mọi khoản chi đang
+   * ACTIVE chuyển sang LOCKED. Module settlements gọi hàm này bên trong transaction
+   * xác nhận thanh toán, với `actorUserId` là người xác nhận.
+   */
+  async lockAllActiveExpenses(groupId: string, actorUserId: string): Promise<number> {
+    const result = await this.expenseRepo
       .createQueryBuilder()
       .update(ExpenseEntity)
-      .set({ status: 'LOCKED', updatedAt: new Date() })
+      .set({ status: 'LOCKED', version: () => 'version + 1' })
       .where('group_id = :groupId AND status = :status', { groupId, status: 'ACTIVE' })
       .returning('id')
       .execute();
 
-    const updatedCount = Array.isArray(result.raw) ? result.raw.length : (result.affected ?? 0);
-    const ids: string[] = Array.isArray(result.raw) ? result.raw.map((r: { id: string }) => r.id) : [];
-
-    if (ids.length > 0) {
-      const ledgerRepo = manager.getRepository(LedgerEntryEntity);
-      const action = 'EXPENSE_LOCKED' as const;
-      const targetType = 'EXPENSE' as const;
-      const entries = ids.map((id) => ({
-        groupId,
-        actorUserId: '00000000-0000-4000-8000-000000000000',
-        action,
-        targetType,
-        targetId: id,
-        beforeData: { statusBefore: 'ACTIVE' },
-        afterData: { statusAfter: 'LOCKED' },
-        createdAt: new Date()
-      }));
-      await ledgerRepo.save(ledgerRepo.create(entries));
-    }
-
-    return updatedCount;
-  }
-
-  private buildSplitDtoFromCurrent(expense: ExpenseEntity, shares: ExpenseShareEntity[]): CreateExpenseSplitDto {
-    switch (expense.splitType) {
-      case 'EQUAL':
-        return {
-          kind: SplitTypeDto.EQUAL,
-          participants: shares.map((s) => s.groupMemberId)
-        };
-      case 'EXACT': {
-        const amounts: Record<string, string> = {};
-        for (const s of shares) amounts[s.groupMemberId] = s.amount;
-        return { kind: SplitTypeDto.EXACT, amounts };
-      }
-      case 'PERCENTAGE': {
-        const total = parseMoney(expense.amount);
-        const percents: Record<string, number> = {};
-        for (const s of shares) {
-          const share = parseMoney(s.amount);
-          const pct = total === 0n ? 0 : Math.round(Number((share * 1000000n) / total)) / 10000;
-          percents[s.groupMemberId] = pct;
-        }
-        return { kind: SplitTypeDto.PERCENTAGE, percents };
-      }
-      case 'SHARE': {
-        const minimalShares: Record<string, number> = {};
-        for (const s of shares) {
-          const n = Number(s.amount);
-          minimalShares[s.groupMemberId] = Math.max(1, Math.round(n));
-        }
-        return { kind: SplitTypeDto.SHARE, shares: minimalShares };
-      }
-    }
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  private dtoToSplitInput(dto: CreateExpenseSplitDto, payerId: string): SplitInput {
-    switch (dto.kind) {
-      case SplitTypeDto.EQUAL: {
-        if (!dto.participants || dto.participants.length === 0) {
-          throw new BusinessException(ExpenseErrorCode.INVALID_SPLIT, 'Kiểu chia EQUAL cần danh sách participants');
-        }
-        return { kind: 'EQUAL', participants: dto.participants };
-      }
-      case SplitTypeDto.EXACT: {
-        if (!dto.amounts || Object.keys(dto.amounts).length === 0) {
-          throw new BusinessException(
-            ExpenseErrorCode.INVALID_SPLIT,
-            'Kiểu chia EXACT cần map amounts (group_member_id -> moneyString)'
-          );
-        }
-        return { kind: 'EXACT', amounts: dto.amounts };
-      }
-      case SplitTypeDto.PERCENTAGE: {
-        if (!dto.percents || Object.keys(dto.percents).length === 0) {
-          throw new BusinessException(
-            ExpenseErrorCode.INVALID_SPLIT,
-            'Kiểu chia PERCENTAGE cần map percents (group_member_id -> %)'
-          );
-        }
-        return { kind: 'PERCENTAGE', percents: dto.percents };
-      }
-      case SplitTypeDto.SHARE: {
-        if (!dto.shares || Object.keys(dto.shares).length === 0) {
-          throw new BusinessException(
-            ExpenseErrorCode.INVALID_SPLIT,
-            'Kiểu chia SHARE cần map shares (group_member_id -> số suất)'
-          );
-        }
-        return { kind: 'SHARES', shares: dto.shares };
-      }
-    }
-  }
-
-  private validateSplitMembers(input: SplitInput, validMemberIds: Set<string>): void {
-    let ids: string[] = [];
-    switch (input.kind) {
-      case 'EQUAL':
-        ids = input.participants;
-        break;
-      case 'EXACT':
-        ids = Object.keys(input.amounts);
-        break;
-      case 'PERCENTAGE':
-        ids = Object.keys(input.percents);
-        break;
-      case 'SHARES':
-        ids = Object.keys(input.shares);
-        break;
-    }
+    const ids = (result.raw as { id: string }[]).map((r) => r.id);
     for (const id of ids) {
-      if (!validMemberIds.has(id)) {
+      await this.ledgerService.append({
+        groupId,
+        actorUserId,
+        action: LedgerEntryType.EXPENSE_LOCKED,
+        targetType: LedgerTargetType.EXPENSE,
+        targetId: id,
+        beforeData: { status: 'ACTIVE' },
+        afterData: { status: 'LOCKED' }
+      });
+    }
+    return ids.length;
+  }
+
+  /**
+   * Khóa dòng (SELECT ... FOR UPDATE) để mọi kiểm tra version/trạng thái sau đó
+   * không bị request song song hoặc lệnh khóa khoản chi chen ngang (QT-05, QT-19).
+   * Không nạp kèm shares vì Postgres không cho FOR UPDATE trên phía nullable của LEFT JOIN.
+   */
+  private async lockExpenseForWrite(expenseId: string, userId: string): Promise<ExpenseEntity> {
+    const expense = await this.expenseRepo.findOne({
+      where: { id: expenseId },
+      lock: { mode: 'pessimistic_write' }
+    });
+    if (!expense || !(await this.groupsService.getMembership(expense.groupId, userId))) {
+      throw this.notFound();
+    }
+    return expense;
+  }
+
+  // Trả 404 cả khi khoản chi tồn tại nhưng người gọi không thuộc nhóm, để không lộ UUID hợp lệ.
+  private notFound(): BusinessException {
+    return new BusinessException(ExpenseErrorCode.EXPENSE_NOT_FOUND, 'Không tìm thấy khoản chi', HttpStatus.NOT_FOUND);
+  }
+
+  private assertCreator(expense: ExpenseEntity, actorUserId: string, message: string): void {
+    if (expense.createdBy !== actorUserId) {
+      throw new BusinessException(ExpenseErrorCode.NOT_CREATOR, message, HttpStatus.FORBIDDEN);
+    }
+  }
+
+  private async activeMemberIds(groupId: string): Promise<Set<string>> {
+    const members = await this.groupsService.getActiveMembers(groupId);
+    return new Set(members.map((m) => m.id));
+  }
+
+  private assertPayerIsMember(payerId: string, memberIds: Set<string>): void {
+    if (!memberIds.has(payerId)) {
+      throw new BusinessException(
+        ExpenseErrorCode.INVALID_PAID_BY,
+        'Người trả tiền không thuộc nhóm này hoặc đã rời nhóm'
+      );
+    }
+  }
+
+  private async assertCategoryInGroup(groupId: string, categoryId: string | null | undefined): Promise<void> {
+    if (!categoryId) return;
+    const exists = await this.categoryRepo.exists({ where: { id: categoryId, groupId } });
+    if (!exists) {
+      throw new BusinessException(ExpenseErrorCode.INVALID_CATEGORY, 'Danh mục không thuộc nhóm này');
+    }
+  }
+
+  private computeSharesOrThrow(
+    amount: MoneyString,
+    payerId: string,
+    input: SplitInput,
+    memberIds: Set<string>
+  ): Record<string, MoneyString> {
+    if (parseMoney(amount) === 0n) {
+      throw new BusinessException(ExpenseErrorCode.INVALID_AMOUNT, 'Số tiền khoản chi phải lớn hơn 0');
+    }
+    for (const id of this.splitMemberIds(input)) {
+      if (!memberIds.has(id)) {
         throw new BusinessException(
           ExpenseErrorCode.INVALID_SPLIT,
-          `group_member_id ${id} không thuộc nhóm này hoặc đã rời nhóm`
+          `Thành viên ${id} không thuộc nhóm này hoặc đã rời nhóm`
         );
       }
     }
+    try {
+      return computeShares(amount, payerId, input);
+    } catch (err) {
+      if (err instanceof SplitValidationError) {
+        throw new BusinessException(ExpenseErrorCode.INVALID_SPLIT, err.message);
+      }
+      throw err;
+    }
   }
 
-  private splitKindToSplitType(kind: SplitTypeDto): 'EQUAL' | 'EXACT' | 'PERCENTAGE' | 'SHARE' {
+  /** Kiểm tra kiểu dữ liệu từng giá trị trong split — DTO chỉ kiểm được "là object". */
+  private toSplitInput(split: CreateExpenseSplitDto): SplitInput {
+    const invalid = (message: string) => new BusinessException(ExpenseErrorCode.INVALID_SPLIT, message);
+
+    switch (split.kind) {
+      case SplitTypeDto.EQUAL: {
+        const participants = split.participants ?? [];
+        if (participants.length === 0) throw invalid('Kiểu chia EQUAL cần danh sách participants');
+        if (new Set(participants).size !== participants.length) throw invalid('participants bị trùng thành viên');
+        return { kind: 'EQUAL', participants };
+      }
+      case SplitTypeDto.EXACT: {
+        const amounts = split.amounts ?? {};
+        const values = Object.values(amounts);
+        if (values.length === 0) throw invalid('Kiểu chia EXACT cần map amounts');
+        if (!values.every((v) => typeof v === 'string' && isValidMoneyString(v))) {
+          throw invalid('Mỗi số tiền trong amounts phải là chuỗi số nguyên không âm');
+        }
+        return { kind: 'EXACT', amounts };
+      }
+      case SplitTypeDto.PERCENTAGE: {
+        const percents = split.percents ?? {};
+        const values = Object.values(percents);
+        if (values.length === 0) throw invalid('Kiểu chia PERCENTAGE cần map percents');
+        if (!values.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)) {
+          throw invalid('Mỗi phần trăm phải là số không âm');
+        }
+        return { kind: 'PERCENTAGE', percents };
+      }
+      case SplitTypeDto.SHARE: {
+        const shares = split.shares ?? {};
+        if (Object.keys(shares).length === 0) throw invalid('Kiểu chia SHARE cần map shares');
+        return { kind: 'SHARES', shares };
+      }
+    }
+  }
+
+  /**
+   * Dựng lại cách chia hiện tại khi người dùng đổi số tiền/người trả mà không gửi split.
+   * Chỉ EQUAL và EXACT dựng lại được chính xác từ phần chia đã lưu; PERCENTAGE và SHARE
+   * không lưu đầu vào gốc nên bắt buộc gửi lại split (không đoán, Mục 6.4).
+   */
+  private currentSplitInput(expense: ExpenseEntity, shares: ExpenseShareEntity[]): SplitInput {
+    switch (expense.splitType) {
+      case 'EQUAL':
+        return { kind: 'EQUAL', participants: shares.map((s) => s.groupMemberId) };
+      case 'EXACT':
+        return { kind: 'EXACT', amounts: Object.fromEntries(shares.map((s) => [s.groupMemberId, s.amount])) };
+      default:
+        throw new BusinessException(
+          ExpenseErrorCode.INVALID_SPLIT,
+          'Đổi số tiền hoặc người trả của khoản chi chia theo phần trăm/suất phải gửi kèm split mới'
+        );
+    }
+  }
+
+  private splitMemberIds(input: SplitInput): string[] {
+    switch (input.kind) {
+      case 'EQUAL':
+        return input.participants;
+      case 'EXACT':
+        return Object.keys(input.amounts);
+      case 'PERCENTAGE':
+        return Object.keys(input.percents);
+      case 'SHARES':
+        return Object.keys(input.shares);
+    }
+  }
+
+  private toSplitType(kind: SplitTypeDto): SplitType {
     switch (kind) {
       case SplitTypeDto.EQUAL:
         return 'EQUAL';
@@ -757,10 +443,30 @@ export class ExpensesService {
     }
   }
 
-  private expenseToLedgerData(e: ExpenseEntity, shares: ExpenseShareEntity[]): Record<string, unknown> {
+  private decodeCursor(raw: string): { spentAt: Date; id: string } {
+    try {
+      const cursor = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as ListCursor;
+      const spentAt = new Date(cursor.spentAt);
+      if (typeof cursor.id === 'string' && !Number.isNaN(spentAt.getTime())) {
+        return { spentAt, id: cursor.id };
+      }
+    } catch {
+      // rơi xuống lỗi chung bên dưới
+    }
+    throw new BusinessException('INVALID_CURSOR', 'cursor không hợp lệ');
+  }
+
+  private async saveShares(expenseId: string, shares: Record<string, MoneyString>): Promise<ExpenseShareEntity[]> {
+    return this.shareRepo.save(
+      Object.entries(shares).map(([groupMemberId, amount]) =>
+        this.shareRepo.create({ expenseId, groupMemberId, amount })
+      )
+    );
+  }
+
+  private toLedgerData(e: ExpenseEntity, shares: ExpenseShareEntity[]): Record<string, unknown> {
     return {
       id: e.id,
-      groupId: e.groupId,
       title: e.title,
       categoryId: e.categoryId,
       paidByMemberId: e.paidByMemberId,
@@ -769,18 +475,17 @@ export class ExpensesService {
       splitType: e.splitType,
       status: e.status,
       version: e.version,
-      adjustsExpenseId: e.adjustsExpenseId,
-      adjustmentReason: e.adjustmentReason,
       spentAt: e.spentAt.toISOString(),
       shares: shares.map((s) => ({ groupMemberId: s.groupMemberId, amount: s.amount }))
     };
   }
 
-  private toResponse(e: ExpenseEntity, shares: ExpenseShareEntity[], adjustments: unknown[]): ExpenseResponseDto {
-    const resp: ExpenseResponseDto = {
+  private toResponse(e: ExpenseEntity, shares: ExpenseShareEntity[]): ExpenseResponseDto {
+    return {
       id: e.id,
       groupId: e.groupId,
-      description: e.description ?? e.title,
+      title: e.title,
+      description: e.description,
       amount: e.amount,
       paidByMemberId: e.paidByMemberId,
       createdByUserId: e.createdBy,
@@ -790,35 +495,14 @@ export class ExpensesService {
       status: e.status,
       splitType: e.splitType as SplitTypeDto,
       version: e.version,
-      shares: shares.map((s) => ({
-        groupMemberId: s.groupMemberId,
-        amount: s.amount
-      })),
-      adjustment: {
-        adjustsExpenseId: e.adjustsExpenseId,
-        reason: e.adjustmentReason
-      },
+      shares: shares.map((s) => ({ groupMemberId: s.groupMemberId, amount: s.amount })),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt
     };
-    if (adjustments.length > 0) {
-      resp.adjustments = adjustments;
-    }
-    return resp;
   }
 
   private dispatchNotificationAsync(payload: Record<string, unknown>): void {
-    setTimeout(() => {
-      try {
-        this.logger.log(
-          `NOTIFICATION_DISPATCHED (placeholder): ${JSON.stringify({
-            type: payload.type,
-            groupId: payload.groupId
-          })}`
-        );
-      } catch (err) {
-        this.logger.warn('Notification dispatch (placeholder) failed silently: ' + err);
-      }
-    }, 0);
+    // TODO(notifications): thay bằng notification dispatcher thật khi module notifications xong.
+    setTimeout(() => this.logger.log(`NOTIFICATION_DISPATCHED (placeholder): ${JSON.stringify(payload)}`), 0);
   }
 }

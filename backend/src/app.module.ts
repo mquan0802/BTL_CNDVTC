@@ -1,36 +1,59 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { UsersModule } from './modules/users/users.module';
-import { AuthModule } from './modules/auth/auth.module';
-import { GroupsModule } from './modules/groups/groups.module';
-import { ExpensesModule } from './modules/expenses/expenses.module';
-import { BalancesModule } from './modules/balances/balances.module';
+import { APP_GUARD } from '@nestjs/core';
 
+import configuration from './config/configuration';
+import { envValidationSchema } from './config/env.validation';
+import { UuidParamsGuard } from './common/guards/uuid-params.guard';
+import { DatabaseModule } from './database/database.module';
+import { HealthModule } from './health/health.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { BalancesModule } from './modules/balances/balances.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
+import { FriendshipsModule } from './modules/friendships/friendships.module';
+import { GroupInvitesModule } from './modules/groups/invites/group-invites.module';
+import { GroupsModule } from './modules/groups/groups.module';
+import { LedgerModule } from './modules/ledger/ledger.module';
+import { OwnershipModule } from './modules/groups/ownership/ownership.module';
+import { UploadModule } from './modules/upload/upload.module';
+import { UsersModule } from './modules/users/users.module';
+import { SharedModule } from './shared/shared.module';
+
+/**
+ * Module gốc của ứng dụng.
+ *
+ * Ở đây chỉ khai báo hạ tầng dùng chung. Các module nghiệp vụ
+ * (auth, users, groups, expenses, settlements, payments, notifications...)
+ * do từng người phụ trách tự tạo và thêm vào mảng `imports` bên dưới.
+ */
 @Module({
   imports: [
     ConfigModule.forRoot({
-      isGlobal: true
+      isGlobal: true,
+      load: [configuration],
+      validationSchema: envValidationSchema,
+      validationOptions: {
+        abortEarly: false
+      }
     }),
-    TypeOrmModule.forRootAsync({
-      useFactory: () => ({
-        type: 'postgres',
-        host: process.env.DB_HOST || 'localhost',
-        port: parseInt(process.env.DB_PORT || '5432', 10),
-        username: process.env.DB_USERNAME || 'postgres',
-        password: process.env.DB_PASSWORD || 'postgres',
-        database: process.env.DB_NAME || 'btl_mobile',
-        entities: [__dirname + '/**/*.entity{.ts,.js}'],
-        synchronize: process.env.NODE_ENV !== 'production'
-      })
-    }),
-    UsersModule,
+    SharedModule,
+    DatabaseModule,
+    HealthModule,
     AuthModule,
+    UploadModule,
+    UsersModule,
     GroupsModule,
+    GroupInvitesModule,
+    OwnershipModule,
+    FriendshipsModule,
+    AdminModule,
+    LedgerModule,
     ExpensesModule,
     BalancesModule
+
+    // >>> Các module nghiệp vụ được thêm vào đây <<<
   ],
-  controllers: [],
-  providers: []
+  providers: [{ provide: APP_GUARD, useClass: UuidParamsGuard }]
 })
 export class AppModule {}

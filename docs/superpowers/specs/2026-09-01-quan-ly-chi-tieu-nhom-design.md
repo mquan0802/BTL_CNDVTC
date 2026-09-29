@@ -58,7 +58,7 @@ Việc giới hạn quản trị viên ở mức chỉ-đọc là có chủ đí
 
 | # | Quyết định | Lý do |
 |---|---|---|
-| **QĐ-1** | **Công nợ cấn trừ trong phạm vi từng nhóm**, không cấn trừ xuyên nhóm | Mỗi nhóm là một sổ khép kín, luôn thỏa mãn `Σ số dư = 0`. Dễ chứng minh đúng, dễ kiểm thử, dễ giải thích cho người dùng. Cấn trừ xuyên nhóm buộc mỗi lần trả tiền phải phân bổ ngược vào nhiều nhóm — phức tạp không tương xứng giá trị |
+| **QĐ-1** | **Sổ nợ cấn trừ trong phạm vi từng nhóm**; ngoài ra có thêm **tổng nợ song phương cộng dồn xuyên nhóm giữa hai người bạn — chỉ để hiển thị và nhắc nợ**, không phải một sổ nợ thứ hai | Mỗi nhóm vẫn là một sổ khép kín, luôn thỏa mãn `Σ số dư = 0`: dễ chứng minh đúng, dễ kiểm thử, dễ giải thích. Mọi `SETTLEMENT` vẫn thuộc đúng một nhóm và chỉ đổi số dư của nhóm đó, nên không có chuyện một lần trả tiền phải phân bổ ngược vào nhiều nhóm. Con số xuyên nhóm ở Mục 7.15 là một view tính lại mỗi lần gọi, chỉ cộng dồn tương tác **trực tiếp** giữa đúng hai người qua các nhóm chung; nó không được lưu, không suy ra qua bên thứ ba, và không dùng để quyết định ai trả ai — kế hoạch thanh toán vẫn do Mục 6.5 sinh ra trong từng nhóm |
 | **QĐ-2** | **Số dư ròng là nguồn sự thật**, không lưu quan hệ nợ theo từng cặp | Thanh toán tối ưu sinh ra giao dịch giữa hai người vốn không nợ nhau trực tiếp (A nợ B, B nợ C, A sẽ trả C dù A nợ B). Mô hình nợ theo cặp mâu thuẫn với chính tính năng này |
 | **QĐ-3** | **Khoản chi bị khóa sau khi phát sinh thanh toán**; sửa sai bằng khoản chi mới, không sửa bản ghi cũ | Nếu sửa được khoản chi sau khi người khác đã chuyển tiền dựa trên số dư cũ, hệ thống tạo ra tranh chấp mới. Ghi thêm chứ không ghi đè là cách kế toán chuẩn giải quyết việc này, và nó không cần thực thể nào mới: sai ở đâu thì tạo một **khoản chi mới** ghi rõ trong mô tả rằng nó bù cho khoản nào. Không có loại bút toán điều chỉnh riêng, không có tham chiếu ngược, và **không có số tiền âm ở bất kỳ đâu** |
 | **QĐ-4** | **Mọi thành viên nhóm phải là tài khoản đã đăng ký** | Đơn giản hóa mô hình dữ liệu và luồng xác thực. Đánh đổi: người chưa cài ứng dụng không thể tham gia nhóm — bù lại bằng luồng mời qua QR và deep link thật mượt  |
@@ -144,6 +144,8 @@ Chia 100.000đ cho 3 người không ra số nguyên. Quy tắc cố định: ch
 > 100.000 ÷ 3 → người trả chịu **33.334**, hai người còn lại chịu **33.333**. Tổng đúng bằng 100.000.
 
 Lý do dồn cho người trả: họ là người chủ động chi, việc chịu thêm vài đồng lẻ dễ được chấp nhận hơn là một quy tắc ngẫu nhiên.
+
+**Trường hợp trả hộ (Mục 7.4): người trả không nằm trong danh sách chia.** Khi đó người trả không có phần chia nào để nhận phần dư — phần dư dồn cho **người đầu tiên trong danh sách chia**, theo đúng thứ tự dữ liệu gửi lên (cố định, không ngẫu nhiên, để cùng một yêu cầu luôn cho cùng một kết quả). Người này không hề trả tiền nhưng lại gánh thêm 1 vài đồng do làm tròn, nên **giao diện hiển thị khoản chi phải chú thích rõ khoản chênh lệch này** (ví dụ ghi chú nhỏ cạnh phần chia của người đó) để tránh gây hiểu lầm là tính sai.
 
 ### 6.4 Bốn kiểu chia tiền
 
@@ -881,7 +883,7 @@ Các nội dung sau nằm ngoài phạm vi triển khai nhưng nên được tr�
 - Nhận diện hóa đơn từ ảnh hoặc giọng nói, dùng AI tự động tạo khoản chi.
 - Trợ lý AI giải đáp thắc mắc về hệ thống và gợi ý kế hoạch chi tiêu cho nhóm.
 - Hỗ trợ thành viên chưa có tài khoản (tách khái niệm thành viên khỏi tài khoản, liên kết sau khi họ đăng ký).
-- Cấn trừ công nợ xuyên nhóm theo cặp người dùng.
+- Cấn trừ công nợ xuyên nhóm *có hiệu lực thanh toán*: một lần trả tiền tự phân bổ ngược vào số dư của nhiều nhóm. Trong phạm vi hiện tại, con số xuyên nhóm ở Mục 7.15 chỉ để hiển thị và nhắc nợ.
 - Đa tiền tệ với tỷ giá tại thời điểm chi.
 - Tích hợp ví điện tử và cổng thanh toán thật.
 - Tách `notifications` thành service độc lập khi lượng thông báo tăng.

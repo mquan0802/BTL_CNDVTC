@@ -11,7 +11,6 @@ import {
   IsString,
   IsUrl,
   IsUUID,
-  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -126,7 +125,7 @@ export class CreateExpenseSplitDto {
 
 export class CreateExpenseDto {
   @ApiProperty({
-    description: 'Tên / mô tả ngắn khoản chi',
+    description: 'Tên ngắn của khoản chi',
     example: 'Ăn trưa',
     minLength: 1,
     maxLength: 200
@@ -135,7 +134,17 @@ export class CreateExpenseDto {
   @IsString()
   @MinLength(1)
   @MaxLength(200)
-  description: string;
+  title: string;
+
+  @ApiPropertyOptional({
+    description: 'Mô tả/ghi chú chi tiết hơn cho khoản chi (khác với title)',
+    example: 'Ăn với 3 người bạn ở quán X'
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
 
   @ApiProperty({
     description: 'Tổng số tiền (MoneyString: nguyên dương, không phần thập phân)',
@@ -190,7 +199,7 @@ export class UpdateExpenseSplitDto extends CreateExpenseSplitDto {}
 
 export class UpdateExpenseDto {
   @ApiPropertyOptional({
-    description: 'Tên / mô tả ngắn khoản chi',
+    description: 'Tên ngắn của khoản chi',
     example: 'Ăn trưa 2 người',
     minLength: 1,
     maxLength: 200
@@ -200,6 +209,16 @@ export class UpdateExpenseDto {
   @IsString()
   @MinLength(1)
   @MaxLength(200)
+  title?: string;
+
+  @ApiPropertyOptional({
+    description: 'Mô tả/ghi chú chi tiết hơn cho khoản chi (khác với title)',
+    example: 'Ăn với 3 người bạn ở quán X'
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(1000)
   description?: string;
 
   @ApiPropertyOptional({
@@ -263,44 +282,12 @@ export class UpdateExpenseDto {
   version: number;
 }
 
-export class CreateAdjustmentDto {
-  @ApiProperty({
-    description: 'Độ thay đổi của khoản chi gốc (MoneyString, cho phép âm để giảm, dương để tăng). Không được là 0.',
-    example: '-15000'
-  })
-  @IsString()
-  @Matches(/^(0|-?[1-9]\d*)$/, {
-    message: 'delta must be a valid integer MoneyString (allow negative, no leading zeros except "0")'
-  })
-  delta: string;
-
-  @ApiProperty({
-    description: 'Lý do điều chỉnh',
-    example: 'Sai giá tiền, sửa lại cho đúng',
-    minLength: 1,
-    maxLength: 500
-  })
-  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @MinLength(1)
-  @MaxLength(500)
-  reason: string;
-}
-
 export class ExpenseShareResponseDto {
   @ApiProperty()
   groupMemberId: string;
 
   @ApiProperty({ description: 'Số tiền phần chia (MoneyString)' })
   amount: string;
-}
-
-export class ExpenseAdjustmentInfoDto {
-  @ApiProperty({ description: 'ID của khoản chi gốc mà khoản chi này điều chỉnh (nếu là adjustment)' })
-  adjustsExpenseId: string | null;
-
-  @ApiProperty({ description: 'Lý do điều chỉnh (nếu là adjustment)' })
-  reason: string | null;
 }
 
 export class ExpenseResponseDto {
@@ -311,7 +298,10 @@ export class ExpenseResponseDto {
   groupId: string;
 
   @ApiProperty()
-  description: string;
+  title: string;
+
+  @ApiProperty({ nullable: true })
+  description: string | null;
 
   @ApiProperty({ description: 'Tổng số tiền (MoneyString)' })
   amount: string;
@@ -342,17 +332,6 @@ export class ExpenseResponseDto {
 
   @ApiProperty({ type: [ExpenseShareResponseDto] })
   shares: ExpenseShareResponseDto[];
-
-  @ApiProperty({ type: ExpenseAdjustmentInfoDto })
-  adjustment: ExpenseAdjustmentInfoDto;
-
-  @ApiProperty({
-    description:
-      'Danh sách các khoản chi điều chỉnh liên quan đến khoản chi gốc này (chỉ trả về khi GET /expenses/:id)',
-    type: () => [Object],
-    required: false
-  })
-  adjustments?: unknown[];
 
   @ApiProperty()
   createdAt: Date;

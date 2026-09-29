@@ -24,6 +24,6 @@ import { GroupsService } from './groups.service';
   ],
   controllers: [GroupsController],
   providers: [GroupsService, GroupMembershipGuard],
-  exports: [GroupsService, GroupMembershipGuard, BalancesModule]
+  exports: [GroupsService, GroupMembershipGuard]
 })
 export class GroupsModule {}

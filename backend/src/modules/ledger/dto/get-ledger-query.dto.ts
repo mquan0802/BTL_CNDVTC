@@ -2,14 +2,9 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsOptional, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
-export class GetLedgerQueryDto {
-  @ApiPropertyOptional({ description: 'Số bản ghi mỗi trang (mặc định 20)', example: 20 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  limit?: number = 20;
+import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 
+export class GetLedgerQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ description: 'Số bản ghi bỏ qua (mặc định 0)', example: 0 })
   @IsOptional()
   @Type(() => Number)

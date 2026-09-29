@@ -52,8 +52,21 @@ export type SplitInput =
   | { kind: 'SHARES'; shares: Record<string, number> };
 
 /**
+ * QT-04: Phần dư chia dư khi chia nguyên được cộng vào payerId. Khi payerId không nằm
+ * trong danh sách chia (trả hộ), payerId không có phần chia nào — dồn phần dư cho
+ * người **đầu tiên** trong danh sách chia (cố định theo thứ tự dữ liệu gửi lên, không
+ * phải ngẫu nhiên, để cùng một yêu cầu luôn cho cùng một kết quả). Người nhận trong
+ * trường hợp này là ai đó không hề trả tiền, nên giao diện hiển thị khoản chi **phải**
+ * chú thích rõ khoản 1 đồng chênh lệch này để tránh gây hiểu lầm.
+ */
+function applyRemainder(result: Record<string, bigint>, payerId: string, remainder: bigint): void {
+  if (remainder === 0n) return;
+  const recipient = payerId in result ? payerId : Object.keys(result)[0];
+  result[recipient] = (result[recipient] ?? 0n) + remainder;
+}
+
+/**
  * Tính phần chia cho từng thành viên.
- * QT-04: Phần dư chia dư khi chia nguyên được cộng vào payerId.
  */
 export function computeShares(totalStr: MoneyString, payerId: string, input: SplitInput): Record<string, MoneyString> {
   const total = parseMoney(totalStr);
@@ -77,12 +90,7 @@ export function computeShares(totalStr: MoneyString, payerId: string, input: Spl
         result[p] = baseShare;
       }
 
-      if (remainder > 0n) {
-        if (!(payerId in result)) {
-          throw new SplitValidationError(`payerId ${payerId} không nằm trong danh sách chia tiền`);
-        }
-        result[payerId] += remainder;
-      }
+      applyRemainder(result, payerId, remainder);
       break;
     }
 
@@ -124,12 +132,7 @@ export function computeShares(totalStr: MoneyString, payerId: string, input: Spl
       }
 
       const remainder = total - allocated;
-      if (remainder !== 0n) {
-        if (!(payerId in result)) {
-          throw new SplitValidationError(`payerId ${payerId} không nằm trong danh sách chia tiền`);
-        }
-        result[payerId] += remainder;
-      }
+      applyRemainder(result, payerId, remainder);
       break;
     }
 
@@ -156,12 +159,7 @@ export function computeShares(totalStr: MoneyString, payerId: string, input: Spl
       }
 
       const remainder = total - allocated;
-      if (remainder !== 0n) {
-        if (!(payerId in result)) {
-          throw new SplitValidationError(`payerId ${payerId} không nằm trong danh sách chia tiền`);
-        }
-        result[payerId] += remainder;
-      }
+      applyRemainder(result, payerId, remainder);
       break;
     }
   }

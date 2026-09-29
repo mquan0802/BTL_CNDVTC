@@ -28,7 +28,7 @@ export class BalancesController {
   @SwaggerDoc({
     summary: 'Lấy số dư chi tiết của các thành viên trong nhóm',
     description:
-      'Số dư được tính lại hàm thuần từ dữ liệu gốc (khoản chi chưa xóa + thanh toán đã hoàn tất) mỗi khi gọi (có cache 30s). QT-02: tổng `sumCheck` luôn bằng 0. historicalOnly=true: người dùng đã rời nhóm nhưng còn lịch sử.',
+      'Số dư được tính lại hàm thuần từ dữ liệu gốc (khoản chi chưa xóa + thanh toán đã hoàn tất) mỗi khi gọi. QT-02: tổng `sumCheck` luôn bằng 0. historicalOnly=true: người dùng đã rời nhóm nhưng còn lịch sử.',
     responseType: GroupBalancesResponseDto,
     params: [GROUP_ID_PARAM]
   })

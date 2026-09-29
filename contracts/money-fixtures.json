@@ -67,6 +67,33 @@
       }
     },
     {
+      "description": "Trả hộ: payer 'u1' không nằm trong danh sách chia, phần dư dồn cho người đầu tiên trong danh sách (u2), không phải payer (QT-04)",
+      "total": "100000",
+      "payerId": "u1",
+      "input": {
+        "kind": "EQUAL",
+        "participants": ["u2", "u3", "u4"]
+      },
+      "expected": {
+        "u2": "33334",
+        "u3": "33333",
+        "u4": "33333"
+      }
+    },
+    {
+      "description": "Trả hộ chia hết: payer 'u1' không nằm trong danh sách chia và không có phần chia nào",
+      "total": "90000",
+      "payerId": "u1",
+      "input": {
+        "kind": "EQUAL",
+        "participants": ["u2", "u3"]
+      },
+      "expected": {
+        "u2": "45000",
+        "u3": "45000"
+      }
+    },
+    {
       "description": "Chia exact số tiền khớp tổng",
       "total": "150000",
       "payerId": "u1",

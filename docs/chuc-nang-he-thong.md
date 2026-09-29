@@ -1,7 +1,7 @@
 # Tài liệu chức năng hệ thống
 
 **Ứng dụng:** Quản lý chi tiêu, chia tiền và theo dõi công nợ nhóm
-**Cập nhật lần cuối:** 2026-09-26
+**Cập nhật lần cuối:** 2026-09-29
 
 Tài liệu mô tả những chức năng người dùng **đã dùng được** trong ứng dụng: chức năng làm gì, dùng thế nào, và cần lưu ý điều gì. Chức năng chưa hoàn thành không nằm ở đây mà ở mục [Sắp ra mắt](#sắp-ra-mắt).
 
@@ -19,6 +19,12 @@ Tài liệu mô tả những chức năng người dùng **đã dùng được**
 | [CN-HS-02](#cn-hs-02--chỉnh-sửa-hồ-sơ-và-ảnh-đại-diện) | Chỉnh sửa hồ sơ và ảnh đại diện | Hồ sơ | Hoạt động một phần |
 | [CN-GD-01](#cn-gd-01--chế-độ-sáng--tối) | Chế độ sáng / tối | Giao diện | Hoạt động |
 | [CN-BB-01](#cn-bb-01--chia-sẻ-liên-kết-kết-bạn) | Chia sẻ liên kết kết bạn | Bạn bè | Hoạt động một phần |
+| [CN-NH-01](#cn-nh-01--xem-chi-tiết-nhóm) | Xem chi tiết nhóm | Nhóm | Hoạt động một phần |
+| [CN-NH-02](#cn-nh-02--nhật-ký-hoạt-động-nhóm) | Nhật ký hoạt động nhóm | Nhóm | Hoạt động |
+| [CN-NH-03](#cn-nh-03--thêm-thành-viên-vào-nhóm) | Thêm thành viên vào nhóm | Nhóm | Hoạt động một phần |
+| [CN-NH-04](#cn-nh-04--chuyển-quyền-trưởng-nhóm) | Chuyển quyền trưởng nhóm | Nhóm | Hoạt động |
+| [CN-NH-05](#cn-nh-05--cấu-hình-duyệt-thành-viên--rời-nhóm) | Cấu hình duyệt thành viên & rời nhóm | Nhóm | Hoạt động một phần |
+| [CN-NH-06](#cn-nh-06--chia-sẻ-liên-kết--mã-qr-mời-vào-nhóm) | Chia sẻ liên kết & mã QR mời vào nhóm | Nhóm | Hoạt động một phần |
 | [CN-QT-01](#cn-qt-01--cấu-hình-kênh-chia-sẻ) | Cấu hình kênh chia sẻ | Quản trị | Hoạt động một phần |
 | [CN-HT-01](#cn-ht-01--chế-độ-bảo-trì) | Chế độ bảo trì | Hệ thống | Hoạt động |
 
@@ -221,6 +227,141 @@ Mỗi tài khoản có một liên kết kết bạn cố định, không hết 
 
 ---
 
+## Nhóm
+
+### CN-NH-01 · Xem chi tiết nhóm
+
+| | |
+|---|---|
+| **Màn hình** | Trang chủ → mục **Nhóm gần đây** → chọn một nhóm |
+| **Trạng thái** | Hoạt động một phần |
+| **Phát hành** | 2026-09 |
+
+**Mô tả**
+Xem tên nhóm, danh sách thành viên và các tab của một nhóm cụ thể (Khoản chi, Số dư, Thống kê, Nhật ký).
+
+**Cách sử dụng**
+1. Ở **Trang chủ**, chạm một nhóm trong mục **Nhóm gần đây**.
+2. Màn **chi tiết nhóm** hiện ra với ảnh/tên nhóm, hàng thành viên và 4 tab.
+
+**Lưu ý**
+- Chưa vào được màn này từ tab **Nhóm** ở thanh điều hướng dưới cùng — tab đó vẫn là màn giữ chỗ, chưa hiện danh sách nhóm thật. Đường duy nhất hiện nay là qua **Trang chủ**.
+- Tab **Khoản chi** đang hiện dữ liệu minh họa cố định, chưa nối với khoản chi thật. Tab **Số dư** và **Thống kê** mới chỉ ghi "Sắp ra mắt".
+- Nút **Thêm khoản chi**, **Giải quyết nợ** trên màn này chưa hoạt động.
+
+---
+
+### CN-NH-02 · Nhật ký hoạt động nhóm
+
+| | |
+|---|---|
+| **Màn hình** | Chi tiết nhóm → tab **Nhật ký** |
+| **Trạng thái** | Hoạt động |
+| **Phát hành** | 2026-09 |
+
+**Mô tả**
+Xem dòng thời gian các sự kiện đã xảy ra trong nhóm: tạo nhóm, thành viên tham gia/rời nhóm, chuyển quyền trưởng nhóm, lưu trữ/bỏ lưu trữ nhóm, và các thao tác khoản chi/thanh toán khi các module đó hoạt động.
+
+**Cách sử dụng**
+1. Vào **chi tiết nhóm** ([CN-NH-01](#cn-nh-01--xem-chi-tiết-nhóm)).
+2. Chọn tab **Nhật ký**. Danh sách sự kiện hiện theo thứ tự mới nhất trước, kèm tên người thực hiện, mô tả và thời gian.
+
+**Lưu ý**
+- Chỉ tải sẵn 20 sự kiện gần nhất; chưa có nút xem thêm cho các sự kiện cũ hơn.
+- Sự kiện không nhận diện được (loại hành động mới, chưa có giao diện riêng) sẽ hiện tiêu đề chung chung kèm mô tả "đã thực hiện một thay đổi".
+
+---
+
+### CN-NH-03 · Thêm thành viên vào nhóm
+
+| | |
+|---|---|
+| **Màn hình** | Chi tiết nhóm → biểu tượng **Cấu hình nhóm** → **Thêm thành viên** |
+| **Trạng thái** | Hoạt động một phần |
+| **Phát hành** | 2026-09 |
+
+**Mô tả**
+Trưởng nhóm thêm thẳng bạn bè đã kết bạn vào nhóm, không cần gửi liên kết mời.
+
+**Cách sử dụng**
+1. Ở màn chi tiết nhóm, bấm biểu tượng **bánh răng** trên góc phải.
+2. Bấm **Thêm thành viên**.
+3. Trong danh sách bạn bè chưa ở nhóm, bấm **Thêm** ở người muốn mời.
+
+**Lưu ý**
+- Chỉ hiện được với tài khoản đang là trưởng nhóm.
+- Chỉ chọn được trong danh sách bạn bè đã kết bạn, chưa có ô tìm theo tên/số điện thoại người lạ.
+- Thêm xong không cần người kia xác nhận — vào nhóm ngay lập tức, khác với cách mời bằng liên kết/mã QR ([CN-NH-06](#cn-nh-06--chia-sẻ-liên-kết--mã-qr-mời-vào-nhóm)).
+
+---
+
+### CN-NH-04 · Chuyển quyền trưởng nhóm
+
+| | |
+|---|---|
+| **Màn hình** | Chi tiết nhóm → biểu tượng **Cấu hình nhóm** → **Chuyển quyền trưởng nhóm** |
+| **Trạng thái** | Hoạt động |
+| **Phát hành** | 2026-09 |
+
+**Mô tả**
+Trưởng nhóm chuyển vai trò trưởng nhóm cho một thành viên khác; người chuyển trở thành thành viên thường.
+
+**Cách sử dụng**
+1. Ở màn chi tiết nhóm, bấm biểu tượng **bánh răng** → **Chuyển quyền trưởng nhóm**.
+2. Tìm và chọn thành viên muốn chuyển quyền, bấm **Tiếp tục chuyển quyền**.
+3. Đọc cảnh báo trong hộp xác nhận, bấm **Chuyển quyền** để hoàn tất hoặc **Hủy** để dừng lại.
+
+**Lưu ý**
+- Chỉ trưởng nhóm hiện tại mới thấy mục này, và nhóm phải có ít nhất một thành viên khác.
+- Sau khi chuyển, không tự hoàn tác được — phải nhờ trưởng nhóm mới chuyển lại.
+
+---
+
+### CN-NH-05 · Cấu hình duyệt thành viên & rời nhóm
+
+| | |
+|---|---|
+| **Màn hình** | Chi tiết nhóm → biểu tượng **Cấu hình nhóm** |
+| **Trạng thái** | Hoạt động một phần |
+| **Phát hành** | 2026-09 |
+
+**Mô tả**
+Trưởng nhóm bật/tắt yêu cầu "cần duyệt" khi có người vào nhóm qua liên kết/mã QR. Mọi thành viên rời được nhóm mình đang tham gia.
+
+**Cách sử dụng**
+1. Ở màn chi tiết nhóm, bấm biểu tượng **bánh răng**.
+2. Gạt công tắc **Cần duyệt yêu cầu vào nhóm** (chỉ trưởng nhóm thấy được).
+3. Bấm **Rời nhóm**, xác nhận trong hộp thoại để rời khỏi nhóm.
+
+**Lưu ý**
+- Trưởng nhóm phải chuyển quyền cho người khác trước khi rời nhóm, nếu nhóm còn thành viên khác.
+- Bật **Cần duyệt yêu cầu vào nhóm** mới chỉ đổi cấu hình phía máy chủ — màn hình danh sách yêu cầu chờ duyệt để trưởng nhóm chấp nhận/từ chối chưa được xây trên ứng dụng di động.
+
+---
+
+### CN-NH-06 · Chia sẻ liên kết & mã QR mời vào nhóm
+
+| | |
+|---|---|
+| **Màn hình** | Chi tiết nhóm → biểu tượng **Cấu hình nhóm** → **Link nhóm** |
+| **Trạng thái** | Hoạt động một phần |
+| **Phát hành** | 2026-09 |
+
+**Mô tả**
+Trưởng nhóm lấy liên kết sâu (deep link) của nhóm để chia sẻ, hoặc tạo mã QR có hạn dùng riêng để mời người khác vào nhóm.
+
+**Cách sử dụng**
+1. Ở màn chi tiết nhóm, bấm biểu tượng **bánh răng** → **Link nhóm**.
+2. Bấm **Sao chép** hoặc **Chia sẻ** để gửi liên kết sâu của nhóm. Bấm **Tạo lại link** nếu muốn liên kết cũ mất hiệu lực.
+3. Ở mục **Mã QR** (chỉ trưởng nhóm thấy), bấm **Tạo mã mới**, chọn hạn dùng (tối đa 30 ngày), rồi chia sẻ mã QR hiện ra.
+4. Bấm **Thu hồi** ở một mã QR đang dùng để vô hiệu hóa mã đó ngay.
+
+**Lưu ý**
+- Đây là bước **tạo và chia sẻ** liên kết/mã QR phía trưởng nhóm; màn hình xem trước và tham gia nhóm khi có người **mở** liên kết hoặc quét mã QR đó chưa được xây trên ứng dụng di động, dù máy chủ đã sẵn sàng.
+- Liên kết sâu không có hạn dùng và không tự đổi trừ khi bấm **Tạo lại link**. Mã QR luôn có hạn dùng và không sửa lại được sau khi tạo, chỉ thu hồi.
+
+---
+
 ## Quản trị
 
 ### CN-QT-01 · Cấu hình kênh chia sẻ
@@ -276,14 +417,15 @@ Các phần dưới đây đã có trên màn hình nhưng **chưa hoạt độn
 
 | Phần | Hiện trạng |
 |---|---|
-| Trang chủ | Số dư và danh sách nhóm đang là dữ liệu minh họa. Các nút **Thêm chi tiêu**, **Tạo nhóm**, **Thanh toán** chưa hoạt động |
-| Tab Nhóm | Đang phát triển. Phía máy chủ đã hỗ trợ tạo nhóm, thêm/xóa thành viên, lưu trữ nhóm |
+| Trang chủ | Số dư đang là dữ liệu minh họa. Nút **Thêm chi tiêu**, **Thanh toán** chưa hoạt động; nút **Tạo nhóm** hiện chưa bấm được (giao diện có, chưa nối hành động), dù máy chủ đã hỗ trợ tạo nhóm |
+| Tab Nhóm (thanh điều hướng dưới cùng) | Vẫn là màn giữ chỗ, chưa hiện danh sách nhóm thật — xem nhóm phải vào từ Trang chủ (xem [CN-NH-01](#cn-nh-01--xem-chi-tiết-nhóm)) |
 | Tab Hoạt động | Đang phát triển |
 | Ghi khoản chi và chia tiền | Đang phát triển |
 | Số dư và gợi ý thanh toán | Đang phát triển |
 | Danh sách bạn bè, gửi/nhận/chấp nhận lời mời kết bạn trong ứng dụng | Máy chủ đã sẵn sàng, chưa có giao diện |
 | Mở liên kết kết bạn để xem trước và thêm bạn (người nhận liên kết) | Chưa bắt đầu |
-| Mời vào nhóm bằng deep link (trưởng nhóm duyệt) và mã QR (vào thẳng, có hạn, thu hồi được) | Máy chủ đã sẵn sàng, chưa có giao diện |
+| Mở liên kết sâu hoặc quét mã QR nhóm để xem trước và tham gia (phía người được mời) | Máy chủ đã sẵn sàng, chưa có giao diện |
+| Danh sách yêu cầu vào nhóm chờ trưởng nhóm duyệt/từ chối | Máy chủ đã sẵn sàng, chưa có giao diện |
 | Thông báo | Chưa bắt đầu |
 
 ---

@@ -58,6 +58,17 @@ String formatMoney(BigInt value) {
   return value.toString();
 }
 
+/// QT-04: phần dư dồn cho payerId. Khi payerId không nằm trong danh sách chia (trả
+/// hộ), payerId không có phần chia nào — dồn phần dư cho người **đầu tiên** trong
+/// danh sách chia (cố định theo thứ tự dữ liệu gửi lên, không phải ngẫu nhiên). Người
+/// nhận trong trường hợp này không hề trả tiền, nên giao diện hiển thị khoản chi
+/// **phải** chú thích rõ khoản 1 đồng chênh lệch này để tránh gây hiểu lầm.
+void _applyRemainder(Map<String, BigInt> result, String payerId, BigInt remainder) {
+  if (remainder == BigInt.zero) return;
+  final recipient = result.containsKey(payerId) ? payerId : result.keys.first;
+  result[recipient] = (result[recipient] ?? BigInt.zero) + remainder;
+}
+
 /// Tính toán phần chia của các thành viên
 Map<String, String> computeShares(
   String totalStr,
@@ -84,12 +95,7 @@ Map<String, String> computeShares(
         result[p] = baseShare;
       }
 
-      if (remainder > BigInt.zero) {
-        if (!result.containsKey(payerId)) {
-          throw SplitValidationError('payerId $payerId không nằm trong danh sách chia tiền');
-        }
-        result[payerId] = result[payerId]! + remainder;
-      }
+      _applyRemainder(result, payerId, remainder);
 
     case ExactSplit(:final amounts):
       var sum = BigInt.zero;
@@ -125,12 +131,7 @@ Map<String, String> computeShares(
       }
 
       final remainder = total - allocated;
-      if (remainder != BigInt.zero) {
-        if (!result.containsKey(payerId)) {
-          throw SplitValidationError('payerId $payerId không nằm trong danh sách chia tiền');
-        }
-        result[payerId] = result[payerId]! + remainder;
-      }
+      _applyRemainder(result, payerId, remainder);
 
     case SharesSplit(:final shares):
       int totalShares = 0;
@@ -149,12 +150,7 @@ Map<String, String> computeShares(
       }
 
       final remainder = total - allocated;
-      if (remainder != BigInt.zero) {
-        if (!result.containsKey(payerId)) {
-          throw SplitValidationError('payerId $payerId không nằm trong danh sách chia tiền');
-        }
-        result[payerId] = result[payerId]! + remainder;
-      }
+      _applyRemainder(result, payerId, remainder);
   }
 
   return result.map((k, v) => MapEntry(k, formatMoney(v)));
