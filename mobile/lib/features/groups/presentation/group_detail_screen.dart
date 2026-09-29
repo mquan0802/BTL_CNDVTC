@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../expenses/data/expenses_service.dart';
+import '../../expenses/domain/debt_label.dart';
+import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/groups_service.dart';
 import 'group_settings_sheet.dart';
 import 'ledger_tab.dart';
@@ -18,51 +22,11 @@ final _groupDetailProvider = FutureProvider.autoDispose.family<GroupDetail, Stri
 /// thành viên nên tô màu ổn định theo vị trí trong danh sách.
 const _avatarColors = [Color(0xFFEC407A), Color(0xFF5C6BC0), Color(0xFFFFA726), Color(0xFF26A69A), Color(0xFF8D6E63)];
 
-/// Khoản chi mẫu — chưa có module chi tiêu ở backend nên fix cứng để dựng
-/// giao diện trước (TODO(expenses): thay bằng GET /groups/:id/expenses thật).
-class _FakeTransaction {
-  const _FakeTransaction(this.icon, this.title, this.paidBy, this.time, this.peopleCount, this.amount, this.yourShare);
-  final IconData icon;
-  final String title;
-  final String paidBy;
-  final String time;
-  final int peopleCount;
-  final String amount;
-  final String yourShare;
-}
-
+// Thẻ tổng chi tiêu (_SummaryCard) chưa có API tổng hợp riêng, vẫn dùng số
+// liệu minh họa tạm — khác với danh sách khoản chi bên dưới đã là dữ liệu
+// thật (TODO(balances): thay bằng API tổng hợp khi tab Số dư được xây).
 const _fakeTotalAmount = '4850000';
 const _fakeLatestExpenseTime = 'Hôm qua, 19:30';
-
-const _fakeTransactions = [
-  _FakeTransaction(
-    Icons.ramen_dining_rounded,
-    'Lẩu Haidilao',
-    'Nguyễn T.Hoài',
-    'Hôm qua, 19:30',
-    4,
-    '-950000',
-    'Bạn nợ: 237.500 đ',
-  ),
-  _FakeTransaction(
-    Icons.hotel_rounded,
-    'Homestay The Wildernest',
-    'T',
-    '2 ngày trước',
-    4,
-    '-2400000',
-    'Bạn nợ: 600.000 đ',
-  ),
-  _FakeTransaction(
-    Icons.moped_rounded,
-    'Thuê xe máy 2 ngày',
-    'TÚ',
-    '2 ngày trước',
-    2,
-    '-500000',
-    'Bạn nợ: 250.000 đ',
-  ),
-];
 
 class GroupDetailScreen extends ConsumerWidget {
   const GroupDetailScreen({required this.groupId, super.key});
@@ -180,7 +144,7 @@ class _GroupDetailBody extends ConsumerWidget {
             Expanded(
               child: TabBarView(
                 children: [
-                  _TransactionsTab(onFilterTap: () => _comingSoon(context)),
+                  _TransactionsTab(group: group, onFilterTap: () => _comingSoon(context)),
                   const Center(child: Text('Sắp ra mắt')),
                   const Center(child: Text('Sắp ra mắt')),
                   LedgerTab(group: group),
@@ -359,15 +323,113 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
-class _TransactionsTab extends StatelessWidget {
-  const _TransactionsTab({required this.onFilterTap});
+class _TransactionsTab extends ConsumerStatefulWidget {
+  const _TransactionsTab({required this.group, required this.onFilterTap});
 
+  final GroupDetail group;
   final VoidCallback onFilterTap;
+
+  @override
+  ConsumerState<_TransactionsTab> createState() => _TransactionsTabState();
+}
+
+class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
+  final _scrollController = ScrollController();
+  final List<ExpenseSummary> _items = [];
+
+  String? _nextCursor;
+  bool _isLoadingFirstPage = true;
+  bool _isLoadingMore = false;
+  Object? _firstPageError;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_maybeLoadMore);
+    _loadFirstPage();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadFirstPage() async {
+    setState(() {
+      _isLoadingFirstPage = true;
+      _firstPageError = null;
+    });
+    try {
+      final page = await ref.read(expensesServiceProvider).listExpenses(widget.group.id);
+      if (!mounted) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(page.items);
+        _nextCursor = page.nextCursor;
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _firstPageError = e);
+    } finally {
+      if (mounted) setState(() => _isLoadingFirstPage = false);
+    }
+  }
+
+  void _maybeLoadMore() {
+    if (_nextCursor == null || _isLoadingMore) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      _loadNextPage();
+    }
+  }
+
+  Future<void> _loadNextPage() async {
+    setState(() => _isLoadingMore = true);
+    try {
+      final page = await ref.read(expensesServiceProvider).listExpenses(widget.group.id, cursor: _nextCursor);
+      if (!mounted) return;
+      setState(() {
+        _items.addAll(page.items);
+        _nextCursor = page.nextCursor;
+      });
+    } on Object catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không tải thêm được khoản chi')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingMore = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
+    if (_isLoadingFirstPage) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_firstPageError != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(AppFailure.fromDio(_firstPageError!).message ?? 'Không tải được danh sách khoản chi'),
+            const SizedBox(height: 8),
+            TextButton(onPressed: _loadFirstPage, child: const Text('Thử lại')),
+          ],
+        ),
+      );
+    }
+
+    final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
+    final myMemberId =
+        widget.group.members.where((m) => m.userId == myUserId).map((m) => m.id).firstOrNullSafe();
+
     return ListView(
+      controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
         Row(
@@ -378,59 +440,101 @@ class _TransactionsTab extends StatelessWidget {
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: colorScheme.onSurfaceVariant),
             ),
             TextButton.icon(
-              onPressed: onFilterTap,
+              onPressed: widget.onFilterTap,
               icon: const Icon(Icons.tune_rounded, size: 16),
               label: const Text('Lọc & Tìm'),
             ),
           ],
         ),
-        for (final tx in _fakeTransactions)
+        if (_items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text('Chưa có khoản chi nào trong nhóm', style: TextStyle(color: colorScheme.onSurfaceVariant)),
+          )
+        else
+          for (final item in _items) _ExpenseRow(group: widget.group, item: item, myMemberId: myMemberId),
+        if (_isLoadingMore)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
+      ],
+    );
+  }
+}
+
+extension _FirstOrNull<T> on Iterable<T> {
+  T? firstOrNullSafe() => isEmpty ? null : first;
+}
+
+class _ExpenseRow extends StatelessWidget {
+  const _ExpenseRow({required this.group, required this.item, required this.myMemberId});
+
+  final GroupDetail group;
+  final ExpenseSummary item;
+  final String? myMemberId;
+
+  String _memberName(String memberId) {
+    final matches = group.members.where((m) => m.id == memberId);
+    return matches.isEmpty ? 'Một thành viên' : matches.first.displayName;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    final myShareEntry = item.shares.where((s) => s.groupMemberId == myMemberId);
+    final myShare = myShareEntry.isEmpty ? null : myShareEntry.first.amount;
+    final debtLabel = myMemberId == null
+        ? null
+        : debtLabelForMe(amIPayer: item.paidByMemberId == myMemberId, amount: item.amount, myShare: myShare);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+            child: Icon(Icons.receipt_long_rounded, color: colorScheme.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-                  child: Icon(tx.icon, color: colorScheme.primary),
+                Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(
+                  'Đã trả bởi ${_memberName(item.paidByMemberId)} · ${formatActivityTime(item.spentAt)}',
+                  style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(tx.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Đã trả bởi ${tx.paidBy} · ${tx.time}',
-                        style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
-                      ),
-                      Text(
-                        'Chia ${tx.peopleCount} người',
-                        style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    MoneyText(tx.amount, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 2),
-                    Text(tx.yourShare, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
-                  ],
+                Text(
+                  'Chia ${item.shares.length} người',
+                  style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
           ),
-      ],
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              MoneyText('-${item.amount}', style: const TextStyle(fontWeight: FontWeight.bold)),
+              if (debtLabel != null) ...[
+                const SizedBox(height: 2),
+                Text(debtLabel, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
+              ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
