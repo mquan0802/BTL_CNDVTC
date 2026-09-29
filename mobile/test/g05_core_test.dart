@@ -20,6 +20,11 @@ void main() {
     expect(formatVndForDisplay('9007199254740993'), '9.007.199.254.740.993 đ');
   });
 
+  test('formatVndForDisplay đặt dấu trừ trước số, không lẫn vào nhóm nghìn', () {
+    expect(formatVndForDisplay('-100000'), '-100.000 đ');
+    expect(formatVndForDisplay('-1'), '-1 đ');
+  });
+
   testWidgets('MoneyText and AsyncValueView render shared states', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

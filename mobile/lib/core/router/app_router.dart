@@ -121,15 +121,18 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdminScreen(),
       ),
 
-      // ── Tạo khoản chi (ngoài shell, có nút quay lại) ──
+      // ── Tạo/sửa khoản chi (ngoài shell, có nút quay lại) ──
       // groupId tùy chọn: có sẵn khi mở từ trong một nhóm cụ thể (nút "Thêm
-      // khoản chi" / FAB), không có khi mở từ nút "Thêm chi tiêu" ở Trang chủ
-      // (người dùng tự chọn nhóm trong form).
+      // khoản chi" / FAB / sửa 1 dòng), không có khi mở từ nút "Thêm chi
+      // tiêu" ở Trang chủ (người dùng tự chọn nhóm trong form). expenseId có
+      // sẵn khi mở để SỬA — luôn đi kèm groupId vì luôn mở từ 1 dòng trong
+      // danh sách khoản chi của 1 nhóm cụ thể.
       GoRoute(
         path: AppRoute.createExpense,
         name: 'create-expense',
         builder: (context, state) => CreateExpenseScreen(
           groupId: state.uri.queryParameters['groupId'],
+          expenseId: state.uri.queryParameters['expenseId'],
         ),
       ),
 

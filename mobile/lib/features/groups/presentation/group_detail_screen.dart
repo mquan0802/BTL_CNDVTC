@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/error/app_failure.dart';
@@ -17,6 +18,16 @@ import 'ledger_tab.dart';
 final _groupDetailProvider = FutureProvider.autoDispose.family<GroupDetail, String>(
   (ref, groupId) => ref.watch(groupsServiceProvider).getDetail(groupId),
 );
+
+/// Kênh báo "vừa tạo/sửa xong 1 khoản chi" từ màn tạo/sửa (ngoài shell) về lại
+/// tab Khoản chi — mang thẳng dữ liệu trả về từ API tạo/sửa, để tab chèn/cập
+/// nhật ngay trong danh sách đang có, không cần gọi lại API danh sách.
+final _expenseChangeEventProvider = StateProvider.family<ExpenseChangeResult?, String>((ref, groupId) => null);
+
+/// Tổng số khoản chi của nhóm — `_TransactionsTab` ghi vào đây sau khi tải
+/// trang đầu, để nhãn tab "Khoản chi" hiện được số lượng dù TabBar được dựng
+/// ở `_GroupDetailBody`, không nằm trong cùng widget với danh sách.
+final _expenseTotalProvider = StateProvider.family<int?, String>((ref, groupId) => null);
 
 /// Màu vòng lặp cho avatar chữ cái đầu — không có ảnh đại diện thật cho mọi
 /// thành viên nên tô màu ổn định theo vị trí trong danh sách.
@@ -46,7 +57,11 @@ class GroupDetailScreen extends ConsumerWidget {
         // FAB bị kẹt lại hiện đè lên cả các trang không liên quan (Trang chủ,
         // Nhóm, Hoạt động, Profile) sau khi rời màn chi tiết nhóm.
         heroTag: null,
-        onPressed: () => context.push('${AppRoute.createExpense}?groupId=$groupId'),
+        onPressed: () => context.push('${AppRoute.createExpense}?groupId=$groupId').then((result) {
+          if (result is ExpenseChangeResult) {
+            ref.read(_expenseChangeEventProvider(groupId).notifier).state = result;
+          }
+        }),
         child: const Icon(Icons.add_rounded),
       ),
       body: AsyncValueView(
@@ -66,6 +81,7 @@ class _GroupDetailBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
+    final expenseTotal = ref.watch(_expenseTotalProvider(group.id));
 
     return DefaultTabController(
       length: 4,
@@ -108,7 +124,11 @@ class _GroupDetailBody extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: () => context.push('${AppRoute.createExpense}?groupId=${group.id}'),
+                          onPressed: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
+                            if (result is ExpenseChangeResult) {
+                              ref.read(_expenseChangeEventProvider(group.id).notifier).state = result;
+                            }
+                          }),
                           icon: const Icon(Icons.add_rounded),
                           label: const Text('Thêm khoản chi'),
                         ),
@@ -131,11 +151,11 @@ class _GroupDetailBody extends ConsumerWidget {
                     labelColor: colorScheme.primary,
                     unselectedLabelColor: colorScheme.onSurfaceVariant,
                     indicatorColor: colorScheme.primary,
-                    tabs: const [
-                      Tab(text: 'Khoản chi'),
-                      Tab(text: 'Số dư'),
-                      Tab(text: 'Thống kê'),
-                      Tab(text: 'Nhật ký'),
+                    tabs: [
+                      Tab(text: expenseTotal != null ? 'Khoản chi ($expenseTotal)' : 'Khoản chi'),
+                      const Tab(text: 'Số dư'),
+                      const Tab(text: 'Thống kê'),
+                      const Tab(text: 'Nhật ký'),
                     ],
                   ),
                 ],
@@ -369,6 +389,7 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
           ..addAll(page.items);
         _nextCursor = page.nextCursor;
       });
+      ref.read(_expenseTotalProvider(widget.group.id).notifier).state = page.total;
     } on Object catch (e) {
       if (mounted) setState(() => _firstPageError = e);
     } finally {
@@ -407,6 +428,29 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
+    // Nơi tạo/sửa khoản chi (nút "Thêm khoản chi", FAB, nút sửa từng dòng) báo
+    // về qua kênh này kèm luôn dữ liệu khoản chi vừa đổi — chèn/cập nhật thẳng
+    // vào `_items`, không gọi lại API danh sách (nhanh hơn, không có độ trễ
+    // mạng, không cần người dùng tự load lại trang).
+    ref.listen(_expenseChangeEventProvider(widget.group.id), (previous, next) {
+      if (next == null) return;
+      setState(() {
+        final index = _items.indexWhere((e) => e.id == next.summary.id);
+        if (index != -1) {
+          _items[index] = next.summary;
+        } else {
+          _items.insert(0, next.summary);
+          final total = ref.read(_expenseTotalProvider(widget.group.id));
+          if (total != null) {
+            ref.read(_expenseTotalProvider(widget.group.id).notifier).state = total + 1;
+          }
+        }
+      });
+      // Tiêu thụ xong thì dọn lại null, để không chèn trùng nếu tab này build
+      // lại vì lý do khác (VD xoay màn hình) trước khi có thay đổi mới.
+      ref.read(_expenseChangeEventProvider(widget.group.id).notifier).state = null;
+    });
 
     if (_isLoadingFirstPage) {
       return const Center(child: CircularProgressIndicator());
@@ -452,7 +496,17 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
             child: Text('Chưa có khoản chi nào trong nhóm', style: TextStyle(color: colorScheme.onSurfaceVariant)),
           )
         else
-          for (final item in _items) _ExpenseRow(group: widget.group, item: item, myMemberId: myMemberId),
+          for (final item in _items)
+            _ExpenseRow(
+              group: widget.group,
+              item: item,
+              myMemberId: myMemberId,
+              myUserId: myUserId,
+              onEdited: (updated) => setState(() {
+                final index = _items.indexWhere((e) => e.id == updated.id);
+                if (index != -1) _items[index] = updated;
+              }),
+            ),
         if (_isLoadingMore)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
@@ -468,11 +522,22 @@ extension _FirstOrNull<T> on Iterable<T> {
 }
 
 class _ExpenseRow extends StatelessWidget {
-  const _ExpenseRow({required this.group, required this.item, required this.myMemberId});
+  const _ExpenseRow({
+    required this.group,
+    required this.item,
+    required this.myMemberId,
+    required this.myUserId,
+    required this.onEdited,
+  });
 
   final GroupDetail group;
   final ExpenseSummary item;
   final String? myMemberId;
+  final String? myUserId;
+
+  /// Gọi lại khi màn sửa đóng lại và có thay đổi thật, kèm khoản chi sau khi
+  /// sửa — để tab cập nhật thẳng dòng này, không cần gọi lại API danh sách.
+  final ValueChanged<ExpenseSummary> onEdited;
 
   String _memberName(String memberId) {
     final matches = group.members.where((m) => m.id == memberId);
@@ -510,7 +575,14 @@ class _ExpenseRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                    _StatusChip(status: item.status),
+                  ],
+                ),
                 const SizedBox(height: 2),
                 Text(
                   'Đã trả bởi ${_memberName(item.paidByMemberId)} · ${formatActivityTime(item.spentAt)}',
@@ -526,12 +598,64 @@ class _ExpenseRow extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              MoneyText('-${item.amount}', style: const TextStyle(fontWeight: FontWeight.bold)),
-              if (debtLabel != null) ...[
-                const SizedBox(height: 2),
+              Row(
+                children: [
+                  MoneyText('-${item.amount}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  // QT-06: chỉ người tạo mới sửa được — ẩn hẳn ở client thay vì
+                  // để người khác bấm rồi mới nhận lỗi 403 từ server.
+                  if (myUserId != null && item.createdByUserId == myUserId)
+                    IconButton(
+                      tooltip: 'Sửa khoản chi',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      onPressed: () => context
+                          .push('${AppRoute.createExpense}?groupId=${group.id}&expenseId=${item.id}')
+                          .then((result) {
+                            if (result is ExpenseChangeResult) onEdited(result.summary);
+                          }),
+                    ),
+                ],
+              ),
+              if (debtLabel != null)
                 Text(debtLabel, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
-              ],
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isLocked = status == 'LOCKED';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: isLocked ? colorScheme.surfaceContainerHighest : colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isLocked) ...[
+            Icon(Icons.lock_outline_rounded, size: 10, color: colorScheme.onSurfaceVariant),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            isLocked ? 'Đã khóa' : 'Đang mở',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: isLocked ? colorScheme.onSurfaceVariant : colorScheme.onPrimaryContainer,
+            ),
           ),
         ],
       ),

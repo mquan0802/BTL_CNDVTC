@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Brackets, Not, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import {
@@ -89,8 +89,12 @@ export class ExpensesService {
     groupId: string,
     limit: number = 20,
     cursorRaw: string | undefined
-  ): Promise<{ items: ExpenseResponseDto[]; nextCursor: string | null }> {
+  ): Promise<{ items: ExpenseResponseDto[]; nextCursor: string | null; total: number }> {
     // limit đã được CursorPaginationQueryDto kiểm tra (số nguyên 1-100) ở tầng controller.
+
+    const total = await this.expenseRepo.count({
+      where: { groupId, status: Not('DELETED') }
+    });
 
     // Tên thuộc tính (spentAt), không phải tên cột (spent_at): take() kèm join khiến
     // TypeORM tự dựng truy vấn con theo orderBy, và nó chỉ hiểu tên thuộc tính.
@@ -127,7 +131,7 @@ export class ExpensesService {
       nextCursor = Buffer.from(JSON.stringify(cursorObj), 'utf8').toString('base64url');
     }
 
-    return { items: items.map((e) => this.toResponse(e, e.shares ?? [])), nextCursor };
+    return { items: items.map((e) => this.toResponse(e, e.shares ?? [])), nextCursor, total };
   }
 
   async getExpenseDetail(expenseId: string, userId: string): Promise<ExpenseResponseDto> {

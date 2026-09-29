@@ -350,4 +350,7 @@ export class ExpenseListPageDto {
     example: 'NEXT_CURSOR_STRING'
   })
   nextCursor: string | null;
+
+  @ApiProperty({ description: 'Tổng số khoản chi của nhóm (không tính đã xóa)', example: 12 })
+  total: number;
 }

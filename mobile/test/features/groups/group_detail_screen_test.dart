@@ -23,11 +23,13 @@ class FakeGroupsService implements GroupsService {
 
 class FakeExpensesService implements ExpensesService {
   @override
-  Future<void> createExpense(String groupId, Map<String, dynamic> body) async {}
+  Future<ExpenseSummary> createExpense(String groupId, Map<String, dynamic> body) async {
+    throw UnimplementedError();
+  }
 
   @override
   Future<ExpensePage> listExpenses(String groupId, {String? cursor}) async {
-    return const ExpensePage(items: [], nextCursor: null);
+    return const ExpensePage(items: [], nextCursor: null, total: 0);
   }
 
   @override

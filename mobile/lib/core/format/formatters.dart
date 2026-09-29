@@ -1,6 +1,7 @@
 String formatVndForDisplay(String moneyString) {
   final value = BigInt.parse(moneyString);
-  final digits = value.toString();
+  final isNegative = value.isNegative;
+  final digits = value.abs().toString();
   final groups = <String>[];
 
   for (var end = digits.length; end > 0; end -= 3) {
@@ -8,7 +9,7 @@ String formatVndForDisplay(String moneyString) {
     groups.insert(0, digits.substring(start, end));
   }
 
-  return '${groups.join('.')} đ';
+  return '${isNegative ? '-' : ''}${groups.join('.')} đ';
 }
 
 String formatDateForDisplay(DateTime value) {
