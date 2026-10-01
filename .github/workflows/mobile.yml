@@ -155,9 +155,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Install CocoaPods dependencies
-        run: cd ios && pod install
-
       - name: Create .env file for build
         run: |
           if [ -n "${{ secrets.API_BASE_URL }}" ]; then
@@ -166,8 +163,7 @@ jobs:
             cp .env.example .env
           fi
 
-      # Build iOS không ký (không cần Apple Developer Account)
-      # Chứng minh app tương thích iOS và build thành công
+      # flutter build ios tự chạy pod install
       - name: Build iOS (no codesign)
         run: flutter build ios --release --no-codesign --dart-define-from-file=.env
 
