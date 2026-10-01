@@ -1,9 +1,10 @@
 # ──────────────────────────────────────────────────────────────────
-# CI/CD — Mobile (Flutter / Android)
+# CI/CD — Mobile (Flutter / Android + iOS)
 # Trigger: push/PR vào main hoặc thay đổi trong mobile/
 # Jobs:
-#   1. ci    — analyze, test
-#   2. build — build APK & AAB, upload artifacts
+#   1. ci        — analyze, test
+#   2. build     — build APK & AAB (Android), upload artifacts
+#   3. build-ios — build iOS (no-codesign), upload artifacts
 # ──────────────────────────────────────────────────────────────────
 name: Mobile CI/CD
 
@@ -61,7 +62,7 @@ jobs:
       - name: Run tests
         run: flutter test
 
-  # ── Build: APK & AAB ──────────────────────────────────────────
+  # ── Build: APK & AAB (Android) ─────────────────────────────────
   build:
     name: Build Android
     needs: ci
@@ -131,6 +132,52 @@ jobs:
           path: mobile/build/app/outputs/bundle/release/app-release.aab
           retention-days: 14
 
+  # ── Build: iOS ─────────────────────────────────────────────────
+  build-ios:
+    name: Build iOS
+    needs: ci
+    runs-on: macos-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Install CocoaPods dependencies
+        run: cd ios && pod install
+
+      - name: Create .env file for build
+        run: |
+          if [ -n "${{ secrets.API_BASE_URL }}" ]; then
+            echo "API_BASE_URL=${{ secrets.API_BASE_URL }}" > .env
+          else
+            cp .env.example .env
+          fi
+
+      # Build iOS không ký (không cần Apple Developer Account)
+      # Chứng minh app tương thích iOS và build thành công
+      - name: Build iOS (no codesign)
+        run: flutter build ios --release --no-codesign --dart-define-from-file=.env
+
+      - name: Upload iOS build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-release-build
+          path: mobile/build/ios/iphoneos/Runner.app
+          retention-days: 14
+
   # ── Deploy: Firebase App Distribution ───────────────────────────
   deploy:
     name: Deploy to Firebase
@@ -155,3 +202,4 @@ jobs:
           serviceCredentialsFileContent: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           file: ./apk/app-release.apk
           releaseNotes: "Build ${{ github.run_number }} from commit ${{ github.sha }}"
+
