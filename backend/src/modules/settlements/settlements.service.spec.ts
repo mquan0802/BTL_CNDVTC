@@ -1,3 +1,4 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
@@ -200,6 +201,216 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
       await expect(
         service.createRequest(memberOf(A), { toMemberId: B.memberId, amount: '10000' })
       ).rejects.toMatchObject({ errorCode: 'PENDING_REQUEST_EXISTS' });
+    });
+  });
+});
+
+describe('SettlementsService — chuyển trạng thái', () => {
+  // Mỗi test dựng getMembership trả đúng thành viên theo userId.
+  function withMemberships(groups: { getMembership: jest.Mock }) {
+    const byUser: Record<string, GroupMemberEntity> = {
+      [A.userId]: memberOf(A),
+      [B.userId]: memberOf(B),
+      [C.userId]: memberOf(C)
+    };
+    groups.getMembership.mockImplementation((_groupId: string, userId: string) =>
+      Promise.resolve(byUser[userId] ?? null)
+    );
+  }
+
+  it('dòng bị khóa ghi (pessimistic_write) khi chuyển trạng thái', async () => {
+    const { service, repo, groups } = await buildService();
+    withMemberships(groups);
+    repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', createdByMemberId: A.memberId }));
+
+    await service.markPaid('settlement-1', B.userId);
+
+    expect(repo.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'settlement-1' }, lock: { mode: 'pessimistic_write' } })
+    );
+  });
+
+  describe('markPaid', () => {
+    it('người trả: PENDING → AWAITING_CONFIRMATION, ghi SETTLEMENT_MARKED_PAID', async () => {
+      const { service, repo, groups, ledger } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', createdByMemberId: A.memberId }));
+
+      const result = await service.markPaid('settlement-1', B.userId);
+
+      expect(result.status).toBe('AWAITING_CONFIRMATION');
+      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+        expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_MARKED_PAID, actorUserId: B.userId })
+      );
+    });
+
+    it('người nhận bấm thì 403; người ngoài nhóm thì 404', async () => {
+      const { service, repo, groups } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', createdByMemberId: A.memberId }));
+
+      await expect(service.markPaid('settlement-1', A.userId)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.markPaid('settlement-1', 'outsider')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('sai trạng thái thì INVALID_TRANSITION (409)', async () => {
+      const { service, repo, groups } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      await expect(service.markPaid('settlement-1', B.userId)).rejects.toMatchObject({
+        errorCode: 'INVALID_TRANSITION'
+      });
+    });
+  });
+
+  describe('decline', () => {
+    it('người trả từ chối yêu cầu PENDING → REJECTED', async () => {
+      const { service, repo, groups, ledger } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', createdByMemberId: A.memberId }));
+
+      const result = await service.decline('settlement-1', B.userId);
+
+      expect(result.status).toBe('REJECTED');
+      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+        expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_DECLINED })
+      );
+    });
+
+    it('người nhận từ chối dòng AWAITING_CONFIRMATION → REJECTED; người trả thì 403', async () => {
+      const { service, repo, groups } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      await expect(service.decline('settlement-1', B.userId)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.decline('settlement-1', A.userId)).resolves.toMatchObject({ status: 'REJECTED' });
+    });
+  });
+
+  describe('cancel', () => {
+    it('chỉ người tạo hủy được; người khác 403', async () => {
+      const { service, repo, groups, ledger } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', createdByMemberId: A.memberId }));
+
+      await expect(service.cancel('settlement-1', B.userId)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.cancel('settlement-1', A.userId)).resolves.toMatchObject({ status: 'CANCELLED' });
+      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+        expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_CANCELLED })
+      );
+    });
+
+    it('đã COMPLETED thì không hủy được', async () => {
+      const { service, repo, groups } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'COMPLETED' }));
+
+      await expect(service.cancel('settlement-1', B.userId)).rejects.toMatchObject({
+        errorCode: 'INVALID_TRANSITION'
+      });
+    });
+  });
+
+  describe('confirm', () => {
+    it('người nhận xác nhận → COMPLETED, khóa mọi khoản chi ACTIVE, ghi SETTLEMENT_CONFIRMED', async () => {
+      const { service, repo, groups, expenses, ledger } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      const result = await service.confirm('settlement-1', A.userId);
+
+      expect(result.status).toBe('COMPLETED');
+      expect(result.confirmedAt).toBeInstanceOf(Date);
+      expect(expenses.lockAllActiveExpenses).toHaveBeenCalledWith(GROUP_ID, A.userId);
+      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+        expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_CONFIRMED, actorUserId: A.userId })
+      );
+    });
+
+    it('người thứ ba (là thành viên nhóm) bấm confirm → 403, không khóa gì', async () => {
+      const { service, repo, groups, expenses } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      await expect(service.confirm('settlement-1', C.userId)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(expenses.lockAllActiveExpenses).not.toHaveBeenCalled();
+    });
+
+    it('người trả tự confirm → 403', async () => {
+      const { service, repo, groups } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      await expect(service.confirm('settlement-1', B.userId)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('completeSettlement', () => {
+    it('nhận cả PENDING (webhook) và ghi đè amount bằng số thực nhận, số dự kiến vào before_data (QT-13)', async () => {
+      const { service, repo, ledger } = await buildService();
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', amount: '30000' }));
+
+      const result = await service.completeSettlement('settlement-1', '28000', B.userId);
+
+      expect(result).toMatchObject({ status: 'COMPLETED', amount: '28000' });
+      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: LedgerEntryType.SETTLEMENT_CONFIRMED,
+          beforeData: expect.objectContaining({ status: 'PENDING', amount: '30000' }) as unknown,
+          afterData: expect.objectContaining({ status: 'COMPLETED', amount: '28000' }) as unknown
+        })
+      );
+    });
+
+    it('từ chối khi đã ở trạng thái cuối', async () => {
+      const { service, repo } = await buildService();
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'COMPLETED' }));
+
+      await expect(service.completeSettlement('settlement-1', '30000', B.userId)).rejects.toMatchObject({
+        errorCode: 'INVALID_TRANSITION'
+      });
+    });
+
+    it('từ chối số tiền thực nhận bằng 0', async () => {
+      const { service, repo } = await buildService();
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      await expect(service.completeSettlement('settlement-1', '0', B.userId)).rejects.toMatchObject({
+        errorCode: 'INVALID_SETTLEMENT_AMOUNT'
+      });
+    });
+
+    it('khóa khoản chi lỗi thì lỗi lan ra và không ghi nhật ký SETTLEMENT_CONFIRMED', async () => {
+      const { service, repo, expenses, ledger } = await buildService();
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+      expenses.lockAllActiveExpenses.mockRejectedValue(new Error('boom'));
+
+      await expect(service.completeSettlement('settlement-1', '30000', B.userId)).rejects.toThrow('boom');
+      expect(ledger.appendAfterCommit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('list / get', () => {
+    it('list lọc theo nhóm và trạng thái', async () => {
+      const { service, repo } = await buildService();
+      repo.find.mockResolvedValue([]);
+
+      await service.list(memberOf(A), 'PENDING');
+
+      expect(repo.find).toHaveBeenCalledWith({
+        where: { groupId: GROUP_ID, status: 'PENDING' },
+        order: { createdAt: 'DESC' }
+      });
+    });
+
+    it('get: người ngoài nhóm nhận 404', async () => {
+      const { service, repo, groups } = await buildService();
+      withMemberships(groups);
+      repo.findOne.mockResolvedValue(makeSettlement());
+
+      await expect(service.get('settlement-1', 'outsider')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.get('settlement-1', C.userId)).resolves.toMatchObject({ id: 'settlement-1' });
     });
   });
 });
