@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "805779049689-30fkcbvdt44sfui8rdoddp3bcqkvhmso.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "vn.edu.hvnh.group_expense",
+            "certificate_hash": "78b554a97efdaaf2be0dbd219a0d9488462c19e8"
+          }
+        },
+        {
           "client_id": "805779049689-cvvumtmaifarak2tnt15v4vnc4vuhv83.apps.googleusercontent.com",
           "client_type": 3
         }
