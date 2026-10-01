@@ -37,6 +37,28 @@ services:
       timeout: 5s
       retries: 5
 
+  # Postgres dùng một lần cho kiểm thử tích hợp: chỉ chạy với `--profile test`,
+  # dữ liệu nằm trong RAM (tmpfs) nên biến mất khi container dừng. Cố ý KHÔNG đọc
+  # DB_* của app để không bao giờ trỏ nhầm vào DB dev/đã deploy.
+  postgres_test:
+    image: postgres:17-alpine
+    container_name: btl_postgres_test
+    profiles: ['test']
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: group_expense_test
+      LANG: en_US.utf8
+    ports:
+      - '5433:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d group_expense_test']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
 volumes:
   postgres_data:
   redis_data:
