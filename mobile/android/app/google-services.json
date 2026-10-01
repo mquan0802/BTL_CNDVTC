@@ -37,6 +37,13 @@
             {
               "client_id": "805779049689-cvvumtmaifarak2tnt15v4vnc4vuhv83.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "805779049689-iqvaloit6gonprr4kbo8csm4jflko93h.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "vn.edu.hvnh.groupExpense"
+              }
             }
           ]
         }

@@ -48,14 +48,23 @@ export class GroupsService {
       return [];
     }
 
-    const groupIds = memberships.map((m) => m.groupId);
+    // Về lý thuyết mỗi người chỉ có 1 bản ghi thành viên đang hoạt động/nhóm
+    // (addMember/join-request đều kiểm tra trước khi thêm), nhưng dữ liệu cũ
+    // hoặc race-condition hiếm gặp vẫn có thể để lại 2 bản ghi trỏ cùng 1
+    // nhóm — nếu lọt xuống client, 2 `GroupSummary` cùng `id` làm crash mọi
+    // dropdown chọn nhóm (Flutter không chấp nhận dropdown có 2 item trùng
+    // value). Dedupe ngay tại đây vì mọi nơi liệt kê nhóm của 1 người đều đi
+    // qua hàm này.
+    const membershipByGroupId = new Map(memberships.map((m) => [m.groupId, m]));
+    const groupIds = [...membershipByGroupId.keys()];
     const groups = await this.groupRepo.findBy({ id: In(groupIds) });
     const groupsById = new Map(groups.map((g) => [g.id, g]));
     const settingsByGroupId = await this.getSettingsMap(groupIds);
 
-    return memberships.flatMap((membership) => {
-      const group = groupsById.get(membership.groupId);
-      const settings = settingsByGroupId.get(membership.groupId);
+    return groupIds.flatMap((groupId) => {
+      const group = groupsById.get(groupId);
+      const settings = settingsByGroupId.get(groupId);
+      const membership = membershipByGroupId.get(groupId);
       return group && settings ? [this.toSummary(group, membership.role, settings)] : [];
     });
   }

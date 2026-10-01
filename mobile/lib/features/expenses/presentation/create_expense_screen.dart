@@ -10,6 +10,8 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/money/money.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/safe_dropdown_form_field.dart';
+import '../../../core/widgets/shimmer.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/expenses_service.dart';
@@ -91,10 +93,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           ? AsyncValueView(
               value: ref.watch(_groupDetailForExpenseProvider(widget.groupId!)),
               onRetry: () => ref.invalidate(_groupDetailForExpenseProvider(widget.groupId!)),
+              loading: (context) => _formSkeleton(),
               data: (group) => _isEditing
                   ? AsyncValueView(
                       value: ref.watch(_expenseDetailProvider(widget.expenseId!)),
                       onRetry: () => ref.invalidate(_expenseDetailProvider(widget.expenseId!)),
+                      loading: (context) => _formSkeleton(),
                       data: (detail) => _buildForm(context, group: group, detail: detail),
                     )
                   : _buildForm(context, group: group, detail: null),
@@ -102,8 +106,26 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           : AsyncValueView(
               value: ref.watch(_myGroupsForExpenseProvider),
               onRetry: () => ref.invalidate(_myGroupsForExpenseProvider),
+              loading: (context) => _formSkeleton(),
               data: (groups) => _buildGroupPickerThenForm(context, groups),
             ),
+    );
+  }
+
+  /// Khung form đang tải — vài cặp "nhãn + ô nhập" giống hệt form thật, dùng
+  /// chung cho cả 3 chỗ chờ dữ liệu (chọn nhóm, chi tiết nhóm, sửa khoản chi).
+  Widget _formSkeleton() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: const [
+        SkeletonFormField(labelWidth: 90),
+        SizedBox(height: 20),
+        SkeletonFormField(labelWidth: 110),
+        SizedBox(height: 20),
+        SkeletonFormField(labelWidth: 70),
+        SizedBox(height: 20),
+        SkeletonFormField(labelWidth: 100),
+      ],
     );
   }
 
@@ -119,7 +141,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         children: [
           const Text('Thuộc nhóm', style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
+          SafeDropdownFormField<String>(
             initialValue: _selectedGroupId,
             decoration: const InputDecoration(border: OutlineInputBorder()),
             hint: const Text('Chọn nhóm'),
@@ -134,6 +156,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               child: AsyncValueView(
                 value: ref.watch(_groupDetailForExpenseProvider(_selectedGroupId!)),
                 onRetry: () => ref.invalidate(_groupDetailForExpenseProvider(_selectedGroupId!)),
+                loading: (context) => _formSkeleton(),
                 data: (group) => _buildForm(context, group: group, detail: null),
               ),
             ),
@@ -259,7 +282,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             const SizedBox(height: 16),
             const Text('Người trả tiền', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
+            SafeDropdownFormField<String>(
               initialValue: _selectedPayerMemberId,
               decoration: const InputDecoration(border: OutlineInputBorder()),
               items: [

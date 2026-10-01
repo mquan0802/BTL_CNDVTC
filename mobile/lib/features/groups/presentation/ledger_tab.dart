@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/format/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/shimmer.dart';
 import '../data/groups_service.dart';
 import '../data/ledger_service.dart';
 
@@ -128,6 +129,10 @@ class LedgerTab extends ConsumerWidget {
       value: ledgerAsync,
       onRetry: () => ref.invalidate(_ledgerProvider(group.id)),
       empty: (page) => page.items.isEmpty,
+      loading: (context) => ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        children: [for (var i = 0; i < 5; i++) const SkeletonListTile()],
+      ),
       data: (page) => _LedgerList(group: group, page: page),
     );
   }

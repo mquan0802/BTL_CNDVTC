@@ -113,6 +113,11 @@ class GroupsService {
 
   final Dio _dio;
 
+  Future<GroupDetail> createGroup(String name) async {
+    final response = await _dio.post<Map<String, dynamic>>('/groups', data: {'name': name});
+    return GroupDetail.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
   Future<List<GroupSummary>> listMyGroups() async {
     final response = await _dio.get<Map<String, dynamic>>('/groups');
     final data = response.data!['data'];

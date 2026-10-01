@@ -8,6 +8,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/shimmer.dart';
 import '../../expenses/data/expenses_service.dart';
 import '../../expenses/domain/debt_label.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
@@ -47,8 +48,39 @@ class GroupDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final groupAsync = ref.watch(_groupDetailProvider(groupId));
+    final group = groupAsync.value;
 
     return Scaffold(
+      // AppBar nằm ở Scaffold ngoài (không phải SliverAppBar bên trong 1
+      // NestedScrollView) để nó luôn đứng yên — trước đây dùng
+      // NestedScrollView, các tab Khoản chi/Nhật ký cuộn danh sách của mình
+      // sẽ kéo theo cả phần đầu (tên nhóm, thành viên, thẻ tổng, 2 nút, tab
+      // bar) làm mất tầm nhìn. Giờ chỉ TabBarView bên trong mới cuộn.
+      appBar: AppBar(
+        title: Text(group?.name ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          if (group != null)
+            IconButton(
+              tooltip: 'Cấu hình nhóm',
+              icon: const Icon(Icons.settings_rounded),
+              onPressed: () => showGroupSettingsSheet(
+                context,
+                group,
+                onGroupChanged: () => ref.invalidate(_groupDetailProvider(groupId)),
+                onGroupLeft: () => Navigator.of(context).pop(),
+              ),
+            ),
+        ],
+        bottom: group == null
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: _MembersRow(group: group),
+                ),
+              ),
+      ),
       floatingActionButton: FloatingActionButton(
         // heroTag: null — tắt Hero mặc định. FAB dùng chung 1 hero tag ngầm
         // định cho MỌI FloatingActionButton trong app; khi go_router build
@@ -67,7 +99,49 @@ class GroupDetailScreen extends ConsumerWidget {
       body: AsyncValueView(
         value: groupAsync,
         onRetry: () => ref.invalidate(_groupDetailProvider(groupId)),
+        loading: (context) => const _GroupDetailSkeleton(),
         data: (group) => _GroupDetailBody(group: group),
+      ),
+    );
+  }
+}
+
+/// Khung màn Chi tiết nhóm khi chưa có dữ liệu — khớp bố cục thật (thẻ tổng,
+/// 2 nút, thanh tab, danh sách) để không bị "nhảy" bố cục lúc data về.
+class _GroupDetailSkeleton extends StatelessWidget {
+  const _GroupDetailSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        children: [
+          const Shimmer(child: SkeletonBox(width: double.infinity, height: 150, borderRadius: 20)),
+          const SizedBox(height: 16),
+          const Shimmer(
+            child: Row(
+              children: [
+                Expanded(child: SkeletonBox(width: double.infinity, height: 40, borderRadius: 12)),
+                SizedBox(width: 12),
+                Expanded(child: SkeletonBox(width: double.infinity, height: 40, borderRadius: 12)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Shimmer(
+            child: Row(
+              children: [
+                for (final w in [70.0, 60.0, 70.0, 70.0]) ...[
+                  SkeletonBox(width: w, height: 16),
+                  const SizedBox(width: 20),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < 3; i++) const SkeletonListTile(trailingWidth: 60),
+        ],
       ),
     );
   }
@@ -85,94 +159,66 @@ class _GroupDetailBody extends ConsumerWidget {
 
     return DefaultTabController(
       length: 4,
-      child: NestedScrollView(
-        headerSliverBuilder: (context, innerBoxIsScrolled) => [
-          SliverAppBar(
-            pinned: true,
-            floating: true,
-            title: Text(group.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-            actions: [
-              IconButton(
-                tooltip: 'Cấu hình nhóm',
-                icon: const Icon(Icons.settings_rounded),
-                onPressed: () => showGroupSettingsSheet(
-                  context,
-                  group,
-                  onGroupChanged: () => ref.invalidate(_groupDetailProvider(group.id)),
-                  onGroupLeft: () => Navigator.of(context).pop(),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            child: Column(
+              children: [
+                _SummaryCard(colorScheme: colorScheme, memberCount: group.members.length),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
+                          if (result is ExpenseChangeResult) {
+                            ref.read(_expenseChangeEventProvider(group.id).notifier).state = result;
+                          }
+                        }),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Thêm khoản chi'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _comingSoon(context),
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                        label: const Text('Giải quyết nợ'),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(48),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: _MembersRow(group: group),
-              ),
+                const SizedBox(height: 8),
+                TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  labelColor: colorScheme.primary,
+                  unselectedLabelColor: colorScheme.onSurfaceVariant,
+                  indicatorColor: colorScheme.primary,
+                  tabs: [
+                    Tab(text: expenseTotal != null ? 'Khoản chi ($expenseTotal)' : 'Khoản chi'),
+                    const Tab(text: 'Số dư'),
+                    const Tab(text: 'Thống kê'),
+                    const Tab(text: 'Nhật ký'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _TransactionsTab(group: group, onFilterTap: () => _comingSoon(context)),
+                const Center(child: Text('Sắp ra mắt')),
+                const Center(child: Text('Sắp ra mắt')),
+                LedgerTab(group: group),
+              ],
             ),
           ),
         ],
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: Column(
-                children: [
-                  _SummaryCard(colorScheme: colorScheme, memberCount: group.members.length),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
-                            if (result is ExpenseChangeResult) {
-                              ref.read(_expenseChangeEventProvider(group.id).notifier).state = result;
-                            }
-                          }),
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('Thêm khoản chi'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _comingSoon(context),
-                          icon: const Icon(Icons.swap_horiz_rounded),
-                          label: const Text('Giải quyết nợ'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  TabBar(
-                    isScrollable: true,
-                    tabAlignment: TabAlignment.start,
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    labelColor: colorScheme.primary,
-                    unselectedLabelColor: colorScheme.onSurfaceVariant,
-                    indicatorColor: colorScheme.primary,
-                    tabs: [
-                      Tab(text: expenseTotal != null ? 'Khoản chi ($expenseTotal)' : 'Khoản chi'),
-                      const Tab(text: 'Số dư'),
-                      const Tab(text: 'Thống kê'),
-                      const Tab(text: 'Nhật ký'),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _TransactionsTab(group: group, onFilterTap: () => _comingSoon(context)),
-                  const Center(child: Text('Sắp ra mắt')),
-                  const Center(child: Text('Sắp ra mắt')),
-                  LedgerTab(group: group),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -453,7 +499,10 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
     });
 
     if (_isLoadingFirstPage) {
-      return const Center(child: CircularProgressIndicator());
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        children: [for (var i = 0; i < 4; i++) const SkeletonListTile(trailingWidth: 60)],
+      );
     }
     if (_firstPageError != null) {
       return Center(

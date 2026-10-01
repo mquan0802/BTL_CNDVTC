@@ -20,8 +20,9 @@ class AppConfig {
   }
 
   /// Thời gian chờ kết nối và chờ phản hồi, tính bằng mili giây.
-  static const Duration connectTimeout = Duration(seconds: 10);
-  static const Duration receiveTimeout = Duration(seconds: 15);
+  /// Đặt 45 giây để hỗ trợ Render miễn phí khi máy chủ cần khởi động lại (cold start).
+  static const Duration connectTimeout = Duration(seconds: 45);
+  static const Duration receiveTimeout = Duration(seconds: 45);
 
   /// Bật ghi log chi tiết cho tầng mạng. Nên tắt khi build bản phát hành.
   static const bool enableNetworkLog = bool.fromEnvironment(

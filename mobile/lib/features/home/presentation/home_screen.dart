@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/error/app_failure.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/shimmer.dart';
 import '../../groups/data/groups_service.dart';
+import '../../groups/presentation/create_group_screen.dart';
 
 final _myGroupsProvider = FutureProvider.autoDispose<List<GroupSummary>>(
   (ref) => ref.watch(groupsServiceProvider).listMyGroups(),
@@ -377,7 +379,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 textColor: colorScheme.onSurface,
                 iconColor: colorScheme.onSurface,
                 isHighlighted: false,
-                onTap: () {},
+                onTap: () => showCreateGroupSheet(context).then((result) {
+                  if (result == null) return;
+                  ref.invalidate(_myGroupsProvider);
+                  if (!mounted) return;
+                  context.push('${AppRoute.groups}/${result.id}');
+                }),
               ),
               const SizedBox(width: 12),
               _buildActionButton(
@@ -497,9 +504,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           const SizedBox(height: 14),
 
           groupsAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: CircularProgressIndicator()),
+            loading: () => Column(
+              children: [
+                for (var i = 0; i < 3; i++) ...[
+                  _buildGroupCardSkeleton(context),
+                  const SizedBox(height: 12),
+                ],
+              ],
             ),
             error: (err, _) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
@@ -528,6 +539,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Khung thẻ nhóm khi chưa có dữ liệu — khớp layout `_buildGroupCard` để
+  /// không bị "nhảy" bố cục lúc data về.
+  Widget _buildGroupCardSkeleton(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: const Shimmer(
+        child: Row(
+          children: [
+            SkeletonBox(width: 48, height: 48, borderRadius: 14),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(width: 120, height: 14),
+                  SizedBox(height: 8),
+                  SkeletonBox(width: 70, height: 10),
+                ],
+              ),
+            ),
+            SkeletonBox(width: 20, height: 20, borderRadius: 10),
+          ],
+        ),
       ),
     );
   }

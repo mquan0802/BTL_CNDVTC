@@ -17,10 +17,7 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
@@ -56,7 +53,6 @@ class DefaultFirebaseOptions {
     projectId: 'planning-with-ai-5540e',
     storageBucket: 'planning-with-ai-5540e.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyC9FumEqu6mCjFhTbcoev9S2JbY8S7O9GI',
     appId: '1:805779049689:ios:734e4897eba0244133c2c8',
@@ -66,5 +62,13 @@ class DefaultFirebaseOptions {
     androidClientId: '805779049689-30fkcbvdt44sfui8rdoddp3bcqkvhmso.apps.googleusercontent.com',
     iosClientId: '805779049689-iqvaloit6gonprr4kbo8csm4jflko93h.apps.googleusercontent.com',
     iosBundleId: 'vn.edu.hvnh.groupExpense',
+  );
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyBBWbQlFIq-125gnfbLcbCQfdwnbK3BXqA',
+    appId: '1:805779049689:web:65a93c5a6326502a33c2c8',
+    messagingSenderId: '805779049689',
+    projectId: 'planning-with-ai-5540e',
+    authDomain: 'planning-with-ai-5540e.firebaseapp.com',
+    storageBucket: 'planning-with-ai-5540e.firebasestorage.app',
   );
 }
