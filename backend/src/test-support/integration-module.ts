@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Provider } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
@@ -42,7 +43,7 @@ const ENTITIES = [
  * BalancesService, LedgerService đều là bản thật. Chỉ GroupsService và UsersService
  * được thay bằng bản tối giản (GroupsService thật kéo theo cả cây module nhóm).
  */
-export async function createIntegrationModule(): Promise<TestingModule> {
+export async function createIntegrationModule(opts?: { providers?: Provider[] }): Promise<TestingModule> {
   configureTransactionalContext();
 
   const moduleRef = await Test.createTestingModule({
@@ -58,6 +59,7 @@ export async function createIntegrationModule(): Promise<TestingModule> {
       ExpensesService,
       BalancesService,
       LedgerService,
+      ...(opts?.providers ?? []),
       {
         provide: GroupsService,
         inject: [getRepositoryToken(GroupMemberEntity)],

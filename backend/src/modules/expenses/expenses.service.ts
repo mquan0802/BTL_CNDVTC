@@ -12,6 +12,7 @@ import {
   SplitInput,
   SplitValidationError
 } from 'src/common/money';
+import { decodeSpentAtCursor, encodeSpentAtCursor } from 'src/common/pagination/spent-at-cursor';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { LedgerTargetType } from 'src/modules/ledger/constants/ledger-target-type.constant';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
@@ -27,11 +28,6 @@ import {
 import { ExpenseCategoryEntity } from './entities/expense-category.entity';
 import { ExpenseEntity, SplitType } from './entities/expense.entity';
 import { ExpenseShareEntity } from './entities/expense-share.entity';
-
-interface ListCursor {
-  spentAt: string;
-  id: string;
-}
 
 @Injectable()
 export class ExpensesService {
@@ -109,7 +105,7 @@ export class ExpensesService {
       .take(limit + 1);
 
     if (cursorRaw) {
-      const cursor = this.decodeCursor(cursorRaw);
+      const cursor = decodeSpentAtCursor(cursorRaw);
       qb.andWhere(
         new Brackets((q) => {
           q.where('e.spentAt < :spentAt', { spentAt: cursor.spentAt }).orWhere(
@@ -128,8 +124,7 @@ export class ExpensesService {
     let nextCursor: string | null = null;
     if (hasMore) {
       const last = items[items.length - 1];
-      const cursorObj: ListCursor = { spentAt: last.spentAt.toISOString(), id: last.id };
-      nextCursor = Buffer.from(JSON.stringify(cursorObj), 'utf8').toString('base64url');
+      nextCursor = encodeSpentAtCursor(last.spentAt, last.id);
     }
 
     return { items: items.map((e) => this.toResponse(e, e.shares ?? [])), nextCursor, total };
@@ -457,19 +452,6 @@ export class ExpensesService {
       case SplitTypeDto.SHARE:
         return 'SHARE';
     }
-  }
-
-  private decodeCursor(raw: string): { spentAt: Date; id: string } {
-    try {
-      const cursor = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as ListCursor;
-      const spentAt = new Date(cursor.spentAt);
-      if (typeof cursor.id === 'string' && !Number.isNaN(spentAt.getTime())) {
-        return { spentAt, id: cursor.id };
-      }
-    } catch {
-      // rơi xuống lỗi chung bên dưới
-    }
-    throw new BusinessException('INVALID_CURSOR', 'cursor không hợp lệ');
   }
 
   private async saveShares(expenseId: string, shares: Record<string, MoneyString>): Promise<ExpenseShareEntity[]> {

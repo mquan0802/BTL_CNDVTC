@@ -11,6 +11,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BalancesModule } from './modules/balances/balances.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
+import { ExpenseSearchModule } from './modules/expenses/search/expense-search.module';
 import { FriendshipsModule } from './modules/friendships/friendships.module';
 import { GroupInvitesModule } from './modules/groups/invites/group-invites.module';
 import { GroupsModule } from './modules/groups/groups.module';
@@ -51,6 +52,7 @@ import { SharedModule } from './shared/shared.module';
     AdminModule,
     LedgerModule,
     ExpensesModule,
+    ExpenseSearchModule,
     BalancesModule,
     SettlementsModule
 
