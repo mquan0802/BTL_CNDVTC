@@ -489,7 +489,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ),
               ),
               GestureDetector(
-                onTap: () {},
+                onTap: () => context.go(AppRoute.groups),
                 child: const Text(
                   'Xem tất cả',
                   style: TextStyle(

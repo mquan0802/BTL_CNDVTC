@@ -1,0 +1,381 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/format/formatters.dart';
+import '../../../core/router/app_router.dart';
+import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/empty_state_view.dart';
+import '../../../core/widgets/shimmer.dart';
+import '../../expenses/data/expenses_service.dart';
+import '../../friends/data/friends_service.dart';
+import '../../profile/presentation/user_profile_notifier.dart';
+import '../data/groups_service.dart';
+import 'create_group_screen.dart';
+
+final _myGroupsProvider = FutureProvider.autoDispose<List<GroupSummary>>(
+  (ref) => ref.watch(groupsServiceProvider).listMyGroups(),
+);
+
+final _friendsProvider = FutureProvider.autoDispose<List<Friend>>(
+  (ref) => ref.watch(friendsServiceProvider).getFriends(),
+);
+
+/// Số khoản chi + tổng chi + số dư của tôi trong 1 nhóm. Danh sách `/groups`
+/// chưa trả về số liệu tổng hợp nên mỗi thẻ tự gọi 3 API.
+// ponytail: N+1 request theo số nhóm, gộp vào response `/groups` nếu danh sách nhóm dài.
+final _groupStatsProvider =
+    FutureProvider.autoDispose.family<({int expenseCount, String totalSpent, String myBalance}), String>(
+  (ref, groupId) async {
+    final myUserId = (await ref.watch(userProfileNotifierProvider.future)).id;
+    final expenses = ref.watch(expensesServiceProvider);
+    final (page, totalSpent, balance) = await (
+      expenses.listExpenses(groupId),
+      expenses.getTotalSpent(groupId),
+      ref.watch(groupsServiceProvider).getMyBalance(groupId, myUserId),
+    ).wait;
+    return (expenseCount: page.total, totalSpent: totalSpent, myBalance: balance);
+  },
+);
+
+/// Cùng bộ màu avatar chữ cái với màn chi tiết nhóm: (nền, chữ).
+const _avatarPalette = [
+  (Color(0xFFE8F5E9), Color(0xFF2E7D32)),
+  (Color(0xFFFFF3E0), Color(0xFFEF6C00)),
+  (Color(0xFFE3F2FD), Color(0xFF1565C0)),
+  (Color(0xFFE0F2F1), Color(0xFF00897B)),
+  (Color(0xFFF3E5F5), Color(0xFF8E24AA)),
+];
+
+const _green = Color(0xFF2E7D32);
+const _red = Color(0xFFEF4444);
+
+class MyGroupsScreen extends ConsumerWidget {
+  const MyGroupsScreen({super.key});
+
+  Future<void> _createGroup(BuildContext context, WidgetRef ref) async {
+    final result = await showCreateGroupSheet(context);
+    if (result == null) return;
+    ref.invalidate(_myGroupsProvider);
+    if (context.mounted) context.push('${AppRoute.groups}/${result.id}');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final groupCount = ref.watch(_myGroupsProvider).value?.length;
+    final friendCount = ref.watch(_friendsProvider).value?.length;
+
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: colorScheme.surfaceContainerLowest,
+        floatingActionButton: FloatingActionButton(
+          heroTag: 'my-groups-fab',
+          backgroundColor: _green,
+          foregroundColor: Colors.white,
+          shape: const CircleBorder(),
+          onPressed: () => _createGroup(context, ref),
+          child: const Icon(Icons.add_rounded, size: 30),
+        ),
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Nhóm của tôi',
+                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Bạn đang tham gia ${groupCount ?? '…'} nhóm chi tiêu',
+                            style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _green,
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                      onPressed: () => _createGroup(context, ref),
+                      icon: const Icon(Icons.add_rounded, size: 20),
+                      label: const Text('Tạo nhóm', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Container(
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                  child: TabBar(
+                    indicator: BoxDecoration(
+                      color: colorScheme.surface,
+                      borderRadius: BorderRadius.circular(25),
+                      boxShadow: [
+                        BoxShadow(color: colorScheme.shadow.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1)),
+                      ],
+                    ),
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicatorPadding: const EdgeInsets.all(3),
+                    dividerColor: Colors.transparent,
+                    labelColor: colorScheme.onSurface,
+                    unselectedLabelColor: colorScheme.onSurfaceVariant,
+                    labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    tabs: [
+                      _CountTab(label: 'Nhóm của tôi', count: groupCount),
+                      _CountTab(label: 'Bạn bè', count: friendCount),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Expanded(child: TabBarView(children: [_GroupsTab(), _FriendsTab()])),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CountTab extends StatelessWidget {
+  const _CountTab({required this.label, required this.count});
+
+  final String label;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Tab(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          if (count != null) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Tab Nhóm ──────────────────────────────────────────────────────────────
+
+class _GroupsTab extends ConsumerWidget {
+  const _GroupsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AsyncValueView<List<GroupSummary>>(
+      value: ref.watch(_myGroupsProvider),
+      onRetry: () => ref.invalidate(_myGroupsProvider),
+      loading: (_) => ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        children: const [SkeletonListTile(), SkeletonListTile(), SkeletonListTile()],
+      ),
+      data: (groups) => groups.isEmpty
+          ? const EmptyStateView(message: 'Bạn chưa tham gia nhóm nào', icon: Icons.group_outlined)
+          : RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(_groupStatsProvider);
+                return ref.refresh(_myGroupsProvider.future);
+              },
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+                itemCount: groups.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                itemBuilder: (context, i) => _GroupCard(group: groups[i], palette: _avatarPalette[i % _avatarPalette.length]),
+              ),
+            ),
+    );
+  }
+}
+
+class _GroupCard extends ConsumerWidget {
+  const _GroupCard({required this.group, required this.palette});
+
+  final GroupSummary group;
+  final (Color, Color) palette;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final stats = ref.watch(_groupStatsProvider(group.id)).value;
+    final initial = group.name.isEmpty ? '?' : group.name[0].toUpperCase();
+    final role = group.myRole == 'OWNER' ? 'Chủ nhóm' : 'Thành viên';
+    void open() => context.push('${AppRoute.groups}/${group.id}');
+
+    return Material(
+      color: colorScheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: open,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(color: palette.$1, borderRadius: BorderRadius.circular(14)),
+                      alignment: Alignment.center,
+                      child: Text(initial, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: palette.$2)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            group.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            stats == null ? role : '$role · ${stats.expenseCount} khoản chi',
+                            style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    stats == null
+                        ? const Shimmer(child: SkeletonBox(width: 70, height: 16))
+                        : _BalanceLabel(balance: stats.myBalance),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.receipt_long_outlined, size: 15, color: colorScheme.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: stats == null
+                          ? const Shimmer(child: SkeletonBox(width: 90, height: 12))
+                          : Text(
+                              'Tổng chi: ${formatVndForDisplay(stats.totalSpent)}',
+                              style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                            ),
+                    ),
+                    Text('Xem chi tiết', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colorScheme.onSurface)),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BalanceLabel extends StatelessWidget {
+  const _BalanceLabel({required this.balance});
+
+  final String balance;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = BigInt.parse(balance);
+    final (color, label, sign) = value > BigInt.zero
+        ? (_green, 'Bạn cần nhận', '+')
+        : value < BigInt.zero
+            ? (_red, 'Bạn nợ', '')
+            : (Theme.of(context).colorScheme.onSurfaceVariant, 'Đã cân bằng', '');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text('$sign${formatVndForDisplay(balance)}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
+        const SizedBox(height: 4),
+        Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ],
+    );
+  }
+}
+
+// ─── Tab Bạn bè ────────────────────────────────────────────────────────────
+
+class _FriendsTab extends ConsumerWidget {
+  const _FriendsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return AsyncValueView<List<Friend>>(
+      value: ref.watch(_friendsProvider),
+      onRetry: () => ref.invalidate(_friendsProvider),
+      loading: (_) => ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        children: const [SkeletonListTile(), SkeletonListTile(), SkeletonListTile()],
+      ),
+      empty: (friends) => friends.isEmpty,
+      data: (friends) => ListView.separated(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+        itemCount: friends.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (context, i) {
+          final friend = friends[i];
+          final palette = _avatarPalette[i % _avatarPalette.length];
+          return ListTile(
+            tileColor: colorScheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+            ),
+            leading: CircleAvatar(
+              backgroundColor: palette.$1,
+              foregroundImage: friend.avatarUrl == null ? null : NetworkImage(friend.avatarUrl!),
+              child: Text(
+                friend.displayName.isEmpty ? '?' : friend.displayName[0].toUpperCase(),
+                style: TextStyle(fontWeight: FontWeight.bold, color: palette.$2),
+              ),
+            ),
+            title: Text(friend.displayName, style: const TextStyle(fontWeight: FontWeight.w600)),
+          );
+        },
+      ),
+    );
+  }
+}

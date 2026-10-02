@@ -20,7 +20,13 @@ import { JwtAuthGuard } from 'src/modules/auth/guards/jwt-auth.guard';
 import { CurrentMembership } from 'src/modules/groups/decorators/current-membership.decorator';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupMembershipGuard } from 'src/modules/groups/guards/group-membership.guard';
-import { CreateExpenseDto, ExpenseListPageDto, ExpenseResponseDto, UpdateExpenseDto } from './dto/expense.dto';
+import {
+  CreateExpenseDto,
+  ExpenseListPageDto,
+  ExpenseResponseDto,
+  ExpenseTotalSpentDto,
+  UpdateExpenseDto
+} from './dto/expense.dto';
 import { ExpensesService } from './expenses.service';
 
 const GROUP_ID_PARAM = {
@@ -76,6 +82,18 @@ export class ExpensesController {
   })
   listExpenses(@CurrentMembership() membership: GroupMemberEntity, @Query() query: CursorPaginationQueryDto) {
     return this.expensesService.listExpenses(membership.groupId, query.limit, query.cursor);
+  }
+
+  @Get('groups/:id/expenses/total')
+  @UseGuards(GroupMembershipGuard)
+  @SwaggerDoc({
+    summary: 'Tổng chi tiêu của nhóm',
+    description: 'Tổng MoneyString các khoản chi ACTIVE + LOCKED (không tính đã xóa), dùng cho thẻ tổng quan nhóm.',
+    responseType: ExpenseTotalSpentDto,
+    params: [GROUP_ID_PARAM]
+  })
+  getTotalSpent(@CurrentMembership() membership: GroupMemberEntity) {
+    return this.expensesService.getTotalSpent(membership.groupId).then((total) => ({ total }));
   }
 
   @Get('expenses/:id')

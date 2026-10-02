@@ -130,6 +130,17 @@ class GroupsService {
     return GroupDetail.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
 
+  /// Số dư (MoneyString) của [userId] trong nhóm — dương = được nhận, âm = đang nợ.
+  Future<String> getMyBalance(String groupId, String userId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/groups/$groupId/balances');
+    final balances = (response.data!['data'] as Map<String, dynamic>)['balances'] as List<dynamic>;
+    for (final b in balances.whereType<Map<String, dynamic>>()) {
+      final user = b['user'] as Map<String, dynamic>?;
+      if (user?['userId'] == userId) return b['balance'] as String;
+    }
+    return '0';
+  }
+
   /// `joinApproval`: 'REQUIRED' = trưởng nhóm duyệt, 'AUTO' = tự động thêm.
   Future<String> updateSettings(String groupId, {required String joinApproval}) async {
     final response = await _dio.patch<Map<String, dynamic>>(

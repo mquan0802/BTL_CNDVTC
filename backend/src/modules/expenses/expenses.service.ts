@@ -5,6 +5,7 @@ import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import {
   computeShares,
+  formatMoney,
   isValidMoneyString,
   MoneyString,
   parseMoney,
@@ -132,6 +133,17 @@ export class ExpensesService {
     }
 
     return { items: items.map((e) => this.toResponse(e, e.shares ?? [])), nextCursor, total };
+  }
+
+  /// Tổng chi tiêu của nhóm (ACTIVE + LOCKED) — dùng cho thẻ tổng quan nhóm.
+  // ponytail: cộng dồn ở app (bigint) thay vì SUM() trong SQL, tránh lệ thuộc kiểu numeric của driver.
+  async getTotalSpent(groupId: string): Promise<MoneyString> {
+    const rows = await this.expenseRepo.find({
+      where: { groupId, status: Not('DELETED') },
+      select: ['amount']
+    });
+    const total = rows.reduce((sum, r) => sum + parseMoney(r.amount), 0n);
+    return formatMoney(total);
   }
 
   async getExpenseDetail(expenseId: string, userId: string): Promise<ExpenseResponseDto> {

@@ -168,6 +168,12 @@ class ExpensesService {
     return ExpensePage.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
 
+  /// Tổng chi tiêu (MoneyString) của nhóm — ACTIVE + LOCKED, không tính đã xóa.
+  Future<String> getTotalSpent(String groupId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/groups/$groupId/expenses/total');
+    return (response.data!['data'] as Map<String, dynamic>)['total'] as String;
+  }
+
   /// Chi tiết một khoản chi — dùng để điền sẵn màn sửa.
   Future<ExpenseDetail> getExpense(String expenseId) async {
     final response = await _dio.get<Map<String, dynamic>>('/expenses/$expenseId');

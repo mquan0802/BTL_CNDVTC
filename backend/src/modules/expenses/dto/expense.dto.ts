@@ -354,3 +354,8 @@ export class ExpenseListPageDto {
   @ApiProperty({ description: 'Tổng số khoản chi của nhóm (không tính đã xóa)', example: 12 })
   total: number;
 }
+
+export class ExpenseTotalSpentDto {
+  @ApiProperty({ description: 'Tổng chi tiêu MoneyString của nhóm (ACTIVE + LOCKED)', example: '4850000' })
+  total: string;
+}

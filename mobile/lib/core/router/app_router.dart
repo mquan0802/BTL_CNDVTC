@@ -6,6 +6,7 @@ import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
+import '../../features/groups/presentation/my_groups_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../auth/auth_service.dart';
@@ -77,10 +78,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoute.groups,
             name: 'groups',
-            builder: (context, state) => const TabPlaceholder(
-              title: 'Nhóm',
-              icon: Icons.group_rounded,
-            ),
+            builder: (context, state) => const MyGroupsScreen(),
           ),
           GoRoute(
             path: AppRoute.activity,
