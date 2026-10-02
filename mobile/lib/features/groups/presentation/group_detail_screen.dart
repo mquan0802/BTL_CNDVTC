@@ -6,12 +6,16 @@ import 'package:go_router/go_router.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/utils/debouncer.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../../expenses/data/expenses_service.dart';
 import '../../expenses/domain/debt_label.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
+import '../../search/data/expense_search_service.dart';
+import '../../search/presentation/expense_filter_sheet.dart';
 import '../data/groups_service.dart';
 import 'group_settings_sheet.dart';
 import 'ledger_tab.dart';
@@ -211,7 +215,7 @@ class _GroupDetailBody extends ConsumerWidget {
           Expanded(
             child: TabBarView(
               children: [
-                _TransactionsTab(group: group, onFilterTap: () => _comingSoon(context)),
+                _TransactionsTab(group: group),
                 const Center(child: Text('Sắp ra mắt')),
                 const Center(child: Text('Sắp ra mắt')),
                 LedgerTab(group: group),
@@ -390,52 +394,64 @@ class _SummaryCard extends StatelessWidget {
 }
 
 class _TransactionsTab extends ConsumerStatefulWidget {
-  const _TransactionsTab({required this.group, required this.onFilterTap});
+  const _TransactionsTab({required this.group});
 
   final GroupDetail group;
-  final VoidCallback onFilterTap;
 
   @override
   ConsumerState<_TransactionsTab> createState() => _TransactionsTabState();
 }
 
 class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
+  final _searchController = TextEditingController();
   final _scrollController = ScrollController();
-  final List<ExpenseSummary> _items = [];
+  final _debouncer = Debouncer();
 
+  ExpenseSearchFilter _filter = const ExpenseSearchFilter();
+  final List<ExpenseSummary> _items = [];
   String? _nextCursor;
+  String _totalAmount = '0';
+  int _totalCount = 0;
   bool _isLoadingFirstPage = true;
   bool _isLoadingMore = false;
   Object? _firstPageError;
+
+  /// true khi dải chip filter còn nội dung chưa cuộn tới — điều khiển việc
+  /// hiện/ẩn dải mờ ở mép phải để báo cho người dùng biết còn chip nữa.
+  bool _chipsCanScrollMore = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_maybeLoadMore);
-    _loadFirstPage();
+    _search();
   }
 
   @override
   void dispose() {
+    _searchController.dispose();
     _scrollController.dispose();
+    _debouncer.dispose();
     super.dispose();
   }
 
-  Future<void> _loadFirstPage() async {
+  Future<void> _search() async {
     setState(() {
       _isLoadingFirstPage = true;
       _firstPageError = null;
     });
     try {
-      final page = await ref.read(expensesServiceProvider).listExpenses(widget.group.id);
+      final result = await ref.read(expenseSearchServiceProvider).search(widget.group.id, _filter);
       if (!mounted) return;
       setState(() {
         _items
           ..clear()
-          ..addAll(page.items);
-        _nextCursor = page.nextCursor;
+          ..addAll(result.items);
+        _nextCursor = result.nextCursor;
+        _totalAmount = result.totalAmount;
+        _totalCount = result.totalCount;
       });
-      ref.read(_expenseTotalProvider(widget.group.id).notifier).state = page.total;
+      ref.read(_expenseTotalProvider(widget.group.id).notifier).state = result.totalCount;
     } on Object catch (e) {
       if (mounted) setState(() => _firstPageError = e);
     } finally {
@@ -454,11 +470,13 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
   Future<void> _loadNextPage() async {
     setState(() => _isLoadingMore = true);
     try {
-      final page = await ref.read(expensesServiceProvider).listExpenses(widget.group.id, cursor: _nextCursor);
+      final result = await ref
+          .read(expenseSearchServiceProvider)
+          .search(widget.group.id, _filter, cursor: _nextCursor);
       if (!mounted) return;
       setState(() {
-        _items.addAll(page.items);
-        _nextCursor = page.nextCursor;
+        _items.addAll(result.items);
+        _nextCursor = result.nextCursor;
       });
     } on Object catch (e) {
       if (mounted) {
@@ -469,6 +487,101 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
     } finally {
       if (mounted) setState(() => _isLoadingMore = false);
     }
+  }
+
+  void _onQueryChanged(String value) {
+    _debouncer.run(() {
+      setState(() => _filter = _withQ(_filter, value.trim().isEmpty ? null : value.trim()));
+      _search();
+    });
+  }
+
+  Future<void> _openFilterSheet() async {
+    final next = await showExpenseFilterSheet(context, initial: _filter, members: widget.group.members);
+    if (next == null) return;
+    setState(() => _filter = next);
+    _search();
+  }
+
+  void _removeChip(String kind) {
+    setState(() {
+      switch (kind) {
+        case 'q':
+          _searchController.clear();
+          _filter = _withQ(_filter, null);
+        case 'statuses':
+          _filter = ExpenseSearchFilter(
+            from: _filter.from,
+            to: _filter.to,
+            paidByMemberIds: _filter.paidByMemberIds,
+            sharedByMemberIds: _filter.sharedByMemberIds,
+            q: _filter.q,
+          );
+        case 'paidBy':
+          _filter = ExpenseSearchFilter(
+            from: _filter.from,
+            to: _filter.to,
+            sharedByMemberIds: _filter.sharedByMemberIds,
+            statuses: _filter.statuses,
+            q: _filter.q,
+          );
+        case 'sharedBy':
+          _filter = ExpenseSearchFilter(
+            from: _filter.from,
+            to: _filter.to,
+            paidByMemberIds: _filter.paidByMemberIds,
+            statuses: _filter.statuses,
+            q: _filter.q,
+          );
+        case 'dateRange':
+          _filter = ExpenseSearchFilter(
+            paidByMemberIds: _filter.paidByMemberIds,
+            sharedByMemberIds: _filter.sharedByMemberIds,
+            statuses: _filter.statuses,
+            q: _filter.q,
+          );
+      }
+    });
+    _search();
+  }
+
+  void _clearAllFilters() {
+    _searchController.clear();
+    setState(() => _filter = const ExpenseSearchFilter());
+    _search();
+  }
+
+  ExpenseSearchFilter _withQ(ExpenseSearchFilter base, String? q) {
+    return ExpenseSearchFilter(
+      from: base.from,
+      to: base.to,
+      paidByMemberIds: base.paidByMemberIds,
+      sharedByMemberIds: base.sharedByMemberIds,
+      statuses: base.statuses,
+      q: q,
+    );
+  }
+
+  String _memberName(String memberId) {
+    final matches = widget.group.members.where((m) => m.id == memberId);
+    return matches.isEmpty ? 'một thành viên' : matches.first.displayName;
+  }
+
+  List<(String kind, String label)> get _activeChips {
+    final chips = <(String, String)>[];
+    if (_filter.q != null && _filter.q!.isNotEmpty) chips.add(('q', 'Từ khóa: ${_filter.q}'));
+    if (_filter.from != null || _filter.to != null) chips.add(('dateRange', 'Khoảng ngày'));
+    if (_filter.statuses != null && _filter.statuses!.isNotEmpty) {
+      final label = _filter.statuses!.map((s) => s == 'LOCKED' ? 'Đã khóa' : 'Đang mở').join(', ');
+      chips.add(('statuses', 'Trạng thái: $label'));
+    }
+    if (_filter.paidByMemberIds.isNotEmpty) {
+      chips.add(('paidBy', 'Người trả: ${_filter.paidByMemberIds.map(_memberName).join(', ')}'));
+    }
+    if (_filter.sharedByMemberIds.isNotEmpty) {
+      chips.add(('sharedBy', 'Phải chịu: ${_filter.sharedByMemberIds.map(_memberName).join(', ')}'));
+    }
+    return chips;
   }
 
   @override
@@ -487,10 +600,8 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
           _items[index] = next.summary;
         } else {
           _items.insert(0, next.summary);
-          final total = ref.read(_expenseTotalProvider(widget.group.id));
-          if (total != null) {
-            ref.read(_expenseTotalProvider(widget.group.id).notifier).state = total + 1;
-          }
+          _totalCount += 1;
+          ref.read(_expenseTotalProvider(widget.group.id).notifier).state = _totalCount;
         }
       });
       // Tiêu thụ xong thì dọn lại null, để không chèn trùng nếu tab này build
@@ -498,6 +609,115 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
       ref.read(_expenseChangeEventProvider(widget.group.id).notifier).state = null;
     });
 
+    final chips = _activeChips;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('expense-search-field'),
+                  controller: _searchController,
+                  onChanged: _onQueryChanged,
+                  decoration: const InputDecoration(
+                    hintText: 'Tìm theo mô tả...',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const Key('expense-search-filter-button'),
+                tooltip: 'Bộ lọc',
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: _openFilterSheet,
+              ),
+            ],
+          ),
+        ),
+        if (chips.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
+            child: SizedBox(
+              height: 40,
+              child: Row(
+                children: [
+                  // "Xóa tất cả" nằm NGOÀI vùng cuộn ngang bên dưới — luôn ở vị
+                  // trí cố định, không bị kéo mất khi dải chip dài.
+                  Expanded(
+                    child: NotificationListener<ScrollMetricsNotification>(
+                      onNotification: (notification) {
+                        final canScrollMore = notification.metrics.extentAfter > 0;
+                        if (canScrollMore != _chipsCanScrollMore) {
+                          // Đổi state ngay trong lúc layout sẽ lỗi "setState
+                          // during build" — dời sang post-frame.
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) setState(() => _chipsCanScrollMore = canScrollMore);
+                          });
+                        }
+                        return false;
+                      },
+                      child: ShaderMask(
+                        shaderCallback: (bounds) => const LinearGradient(
+                          colors: [Colors.black, Colors.black, Colors.transparent],
+                          stops: [0.0, 0.82, 1.0],
+                        ).createShader(bounds),
+                        // dst = bỏ qua gradient, hiện nguyên vẹn — chỉ làm mờ
+                        // mép phải khi THẬT SỰ còn chip chưa cuộn tới.
+                        blendMode: _chipsCanScrollMore ? BlendMode.dstIn : BlendMode.dst,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final chip in chips) ...[
+                                Chip(
+                                  key: Key('chip-${chip.$1}'),
+                                  // maxWidth chặn 1 chip tự nó đã dài hơn cả
+                                  // vùng cuộn khi filter liệt kê nhiều người.
+                                  label: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 220),
+                                    child: Text(chip.$2, overflow: TextOverflow.ellipsis),
+                                  ),
+                                  onDeleted: () => _removeChip(chip.$1),
+                                  deleteIcon: const Icon(Icons.close, size: 16),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('expense-filter-clear-all'),
+                    onPressed: _clearAllFilters,
+                    child: const Text('Xóa tất cả'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Tổng cộng ($_totalCount)', style: TextStyle(color: colorScheme.onSurfaceVariant)),
+              MoneyText(_totalAmount, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(child: _buildList()),
+      ],
+    );
+  }
+
+  Widget _buildList() {
     if (_isLoadingFirstPage) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -511,9 +731,15 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
           children: [
             Text(AppFailure.fromDio(_firstPageError!).message ?? 'Không tải được danh sách khoản chi'),
             const SizedBox(height: 8),
-            TextButton(onPressed: _loadFirstPage, child: const Text('Thử lại')),
+            TextButton(onPressed: _search, child: const Text('Thử lại')),
           ],
         ),
+      );
+    }
+    if (_items.isEmpty) {
+      return EmptyStateView(
+        message: _filter.isEmpty ? 'Nhóm chưa có khoản chi nào' : 'Không tìm thấy khoản chi nào khớp',
+        icon: _filter.isEmpty ? Icons.inbox_outlined : Icons.search_off_rounded,
       );
     }
 
@@ -525,37 +751,17 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'GẦN ĐÂY',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: colorScheme.onSurfaceVariant),
-            ),
-            TextButton.icon(
-              onPressed: widget.onFilterTap,
-              icon: const Icon(Icons.tune_rounded, size: 16),
-              label: const Text('Lọc & Tìm'),
-            ),
-          ],
-        ),
-        if (_items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text('Chưa có khoản chi nào trong nhóm', style: TextStyle(color: colorScheme.onSurfaceVariant)),
-          )
-        else
-          for (final item in _items)
-            _ExpenseRow(
-              group: widget.group,
-              item: item,
-              myMemberId: myMemberId,
-              myUserId: myUserId,
-              onEdited: (updated) => setState(() {
-                final index = _items.indexWhere((e) => e.id == updated.id);
-                if (index != -1) _items[index] = updated;
-              }),
-            ),
+        for (final item in _items)
+          _ExpenseRow(
+            group: widget.group,
+            item: item,
+            myMemberId: myMemberId,
+            myUserId: myUserId,
+            onEdited: (updated) => setState(() {
+              final index = _items.indexWhere((e) => e.id == updated.id);
+              if (index != -1) _items[index] = updated;
+            }),
+          ),
         if (_isLoadingMore)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
