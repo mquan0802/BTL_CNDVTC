@@ -71,7 +71,7 @@ export class ExpensesService {
     );
     const shareEntities = await this.saveShares(expense.id, shares);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_CREATED,
@@ -211,7 +211,7 @@ export class ExpensesService {
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_UPDATED,
@@ -249,7 +249,7 @@ export class ExpensesService {
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_DELETED,
@@ -276,7 +276,7 @@ export class ExpensesService {
 
     const ids = (result.raw as { id: string }[]).map((r) => r.id);
     for (const id of ids) {
-      await this.ledgerService.append({
+      this.ledgerService.appendAfterCommit({
         groupId,
         actorUserId,
         action: LedgerEntryType.EXPENSE_LOCKED,

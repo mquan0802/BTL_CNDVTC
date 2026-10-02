@@ -1,0 +1,137 @@
+import { randomUUID } from 'node:crypto';
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
+import { DataSource, IsNull, Repository } from 'typeorm';
+import { configureTransactionalContext, createTransactionalDataSource } from 'src/database/transactional.config';
+import { BalancesService } from 'src/modules/balances/balances.service';
+import { SettlementBalanceViewEntity } from 'src/modules/balances/entities/settlement-view.entity';
+import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
+import { ExpenseShareEntity } from 'src/modules/expenses/entities/expense-share.entity';
+import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
+import { CreateExpenseDto, ExpenseResponseDto } from 'src/modules/expenses/dto/expense.dto';
+import { ExpensesService } from 'src/modules/expenses/expenses.service';
+import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
+import { GroupsService } from 'src/modules/groups/groups.service';
+import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
+import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { SettlementEntity } from 'src/modules/settlements/entities/settlement.entity';
+import { SettlementsService } from 'src/modules/settlements/settlements.service';
+import { UsersService } from 'src/modules/users/users.service';
+
+/** Chỉ đọc TEST_DB_*, tuyệt đối không đọc DB_* của app (đang trỏ DB đã deploy). */
+const TEST_DB = {
+  host: process.env.TEST_DB_HOST ?? 'localhost',
+  port: parseInt(process.env.TEST_DB_PORT ?? '5433', 10),
+  username: process.env.TEST_DB_USERNAME ?? 'postgres',
+  password: process.env.TEST_DB_PASSWORD ?? 'postgres',
+  database: process.env.TEST_DB_NAME ?? 'group_expense_test'
+};
+
+const ENTITIES = [
+  SettlementEntity,
+  SettlementBalanceViewEntity,
+  ExpenseEntity,
+  ExpenseShareEntity,
+  ExpenseCategoryEntity,
+  GroupMemberEntity,
+  LedgerEntryEntity
+];
+
+/**
+ * Dựng module Nest thật nối vào Postgres test: SettlementsService, ExpensesService,
+ * BalancesService, LedgerService đều là bản thật. Chỉ GroupsService và UsersService
+ * được thay bằng bản tối giản (GroupsService thật kéo theo cả cây module nhóm).
+ */
+export async function createIntegrationModule(): Promise<TestingModule> {
+  configureTransactionalContext();
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      TypeOrmModule.forRootAsync({
+        useFactory: () => ({ type: 'postgres' as const, ...TEST_DB, entities: ENTITIES, synchronize: false }),
+        dataSourceFactory: createTransactionalDataSource
+      }),
+      TypeOrmModule.forFeature(ENTITIES)
+    ],
+    providers: [
+      SettlementsService,
+      ExpensesService,
+      BalancesService,
+      LedgerService,
+      {
+        provide: GroupsService,
+        inject: [getRepositoryToken(GroupMemberEntity)],
+        useFactory: (members: Repository<GroupMemberEntity>) => ({
+          assertGroupWritable: () => Promise.resolve(),
+          getMembership: (groupId: string, userId: string) =>
+            members.findOne({ where: { groupId, userId, leftAt: IsNull() } }),
+          getActiveMembers: (groupId: string) => members.find({ where: { groupId, leftAt: IsNull() } })
+        })
+      },
+      { provide: UsersService, useValue: { findByIds: () => Promise.resolve([]) } }
+    ]
+  }).compile();
+
+  return moduleRef;
+}
+
+export async function membershipOf(ds: DataSource, groupId: string, userId: string): Promise<GroupMemberEntity> {
+  return ds.getRepository(GroupMemberEntity).findOneByOrFail({ groupId, userId });
+}
+
+/** Tạo user + nhóm + thành viên bằng SQL thô. Id ngẫu nhiên nên các test không đụng nhau. */
+export async function seedGroup(
+  ds: DataSource,
+  memberCount = 3
+): Promise<{ groupId: string; userIds: string[]; memberIds: string[] }> {
+  const userIds: string[] = [];
+  for (let i = 0; i < memberCount; i++) {
+    const [row] = await ds.query<{ id: string }[]>(`INSERT INTO users (email, username) VALUES ($1, $2) RETURNING id`, [
+      `u-${randomUUID()}@test.local`,
+      `user${i}`
+    ]);
+    userIds.push(row.id);
+  }
+  const [group] = await ds.query<{ id: string }[]>(
+    `INSERT INTO groups (name, created_by) VALUES ($1, $2) RETURNING id`,
+    ['Nhóm test', userIds[0]]
+  );
+  const memberIds: string[] = [];
+  for (const [i, userId] of userIds.entries()) {
+    const [member] = await ds.query<{ id: string }[]>(
+      `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, $3) RETURNING id`,
+      [group.id, userId, i === 0 ? 'OWNER' : 'MEMBER']
+    );
+    memberIds.push(member.id);
+  }
+  return { groupId: group.id, userIds, memberIds };
+}
+
+/** Tạo khoản chi chia đều qua ExpensesService thật. */
+export function seedExpense(
+  expenses: ExpensesService,
+  p: { groupId: string; payerUserId: string; payerMemberId: string; participantMemberIds: string[]; amount: string }
+): Promise<ExpenseResponseDto> {
+  const dto = {
+    title: 'Chi test',
+    amount: p.amount,
+    paidByMemberId: p.payerMemberId,
+    spentAt: new Date().toISOString(),
+    split: { kind: 'EQUAL', participants: p.participantMemberIds }
+  } as CreateExpenseDto;
+  return expenses.createExpense(p.groupId, p.payerUserId, dto);
+}
+
+/** Thử lại assertion tới khi qua hoặc hết giờ — dùng cho việc ghi nhật ký chạy sau commit. */
+export async function eventually(assertion: () => Promise<void>, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      await assertion();
+      return;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+}

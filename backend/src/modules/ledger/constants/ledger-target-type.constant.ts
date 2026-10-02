@@ -2,7 +2,8 @@
 export const LedgerTargetType = {
   GROUP: 'group',
   GROUP_MEMBER: 'group_member',
-  EXPENSE: 'expense'
+  EXPENSE: 'expense',
+  SETTLEMENT: 'settlement'
 } as const;
 
 export type LedgerTargetType = (typeof LedgerTargetType)[keyof typeof LedgerTargetType];

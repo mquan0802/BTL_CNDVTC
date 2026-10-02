@@ -1,0 +1,325 @@
+import { ForbiddenException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
+import { Transactional } from 'typeorm-transactional';
+import { BusinessException } from 'src/common/exceptions/business.exception';
+import { formatMoney, MoneyString, parseMoney } from 'src/common/money';
+import { BalancesService } from 'src/modules/balances/balances.service';
+import { ExpensesService } from 'src/modules/expenses/expenses.service';
+import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
+import { GroupsService } from 'src/modules/groups/groups.service';
+import { LedgerTargetType } from 'src/modules/ledger/constants/ledger-target-type.constant';
+import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
+import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { SettlementErrorCode } from './constants/settlement-error-code.constant';
+import { CreateSettlementDto } from './dto/create-settlement.dto';
+import { SettlementEntity } from './entities/settlement.entity';
+import {
+  evaluateTransition,
+  maxPayableAmount,
+  rolesOf,
+  SettlementAction,
+  SettlementStatus,
+  TransitionResult
+} from './settlement-rules';
+
+type CreateKind = 'manual' | 'request';
+
+@Injectable()
+export class SettlementsService {
+  constructor(
+    @InjectRepository(SettlementEntity) private readonly repo: Repository<SettlementEntity>,
+    private readonly groupsService: GroupsService,
+    private readonly balancesService: BalancesService,
+    private readonly expensesService: ExpensesService,
+    private readonly ledgerService: LedgerService
+  ) {}
+
+  /** Người trả bấm "Tôi đã chuyển" — tạo thẳng dòng AWAITING_CONFIRMATION. */
+  @Transactional()
+  createManual(membership: GroupMemberEntity, dto: CreateSettlementDto): Promise<SettlementEntity> {
+    return this.create(membership, dto, 'manual');
+  }
+
+  /** Chủ nợ tạo yêu cầu thanh toán — dòng PENDING, đối phương là người nợ. */
+  @Transactional()
+  createRequest(membership: GroupMemberEntity, dto: CreateSettlementDto): Promise<SettlementEntity> {
+    return this.create(membership, dto, 'request');
+  }
+
+  private async create(
+    membership: GroupMemberEntity,
+    dto: CreateSettlementDto,
+    kind: CreateKind
+  ): Promise<SettlementEntity> {
+    const { groupId } = membership;
+    await this.groupsService.assertGroupWritable(groupId);
+
+    const amount = this.parsePositiveAmount(dto.amount);
+    await this.assertCounterparty(membership, dto.toMemberId);
+
+    const payerMemberId = kind === 'manual' ? membership.id : dto.toMemberId;
+    const payeeMemberId = kind === 'manual' ? dto.toMemberId : membership.id;
+
+    if (kind === 'request') {
+      await this.assertNoPendingRequest(groupId, payerMemberId, payeeMemberId);
+    }
+    await this.assertWithinLimit(groupId, payerMemberId, payeeMemberId, amount);
+
+    const saved = await this.saveNewSettlement(
+      this.repo.create({
+        groupId,
+        payerMemberId,
+        payeeMemberId,
+        amount: dto.amount,
+        paymentMethod: 'MANUAL',
+        status: kind === 'manual' ? 'AWAITING_CONFIRMATION' : 'PENDING',
+        createdByMemberId: membership.id,
+        confirmedAt: null
+      })
+    );
+
+    this.ledgerService.appendAfterCommit({
+      groupId,
+      actorUserId: membership.userId,
+      action: kind === 'manual' ? LedgerEntryType.SETTLEMENT_CREATED : LedgerEntryType.SETTLEMENT_REQUESTED,
+      targetType: LedgerTargetType.SETTLEMENT,
+      targetId: saved.id,
+      afterData: this.toLedgerData(saved)
+    });
+
+    return saved;
+  }
+
+  /** Người trả của một yêu cầu PENDING bấm "Tôi đã chuyển". */
+  @Transactional()
+  markPaid(settlementId: string, actorUserId: string): Promise<SettlementEntity> {
+    return this.applyTransition(settlementId, actorUserId, 'MARK_PAID', LedgerEntryType.SETTLEMENT_MARKED_PAID);
+  }
+
+  @Transactional()
+  decline(settlementId: string, actorUserId: string): Promise<SettlementEntity> {
+    return this.applyTransition(settlementId, actorUserId, 'DECLINE', LedgerEntryType.SETTLEMENT_DECLINED);
+  }
+
+  @Transactional()
+  cancel(settlementId: string, actorUserId: string): Promise<SettlementEntity> {
+    return this.applyTransition(settlementId, actorUserId, 'CANCEL', LedgerEntryType.SETTLEMENT_CANCELLED);
+  }
+
+  /** Người nhận bấm "Xác nhận đã nhận" — kiểm quyền rồi hoàn tất, cùng một transaction. */
+  @Transactional()
+  async confirm(settlementId: string, actorUserId: string): Promise<SettlementEntity> {
+    const { settlement, membership } = await this.loadForWrite(settlementId, actorUserId);
+    await this.groupsService.assertGroupWritable(settlement.groupId);
+
+    this.assertTransitionOk(evaluateTransition('CONFIRM', settlement.status, rolesOf(settlement, membership.id)));
+
+    return this.completeSettlement(settlementId, settlement.amount, actorUserId);
+  }
+
+  /**
+   * Hoàn tất một thanh toán. Hàm dùng chung cho `confirm` (đường thủ công) và webhook
+   * (G3-2): nhận số tiền thực nhận làm tham số (QT-13) và chạy trong transaction của
+   * người gọi. `actorUserId` là người xác nhận (thủ công) hoặc người trả (webhook) — dùng
+   * để ghi nhật ký EXPENSE_LOCKED. Không kiểm lại QT-17: tiền đã đến thật.
+   */
+  @Transactional()
+  async completeSettlement(
+    settlementId: string,
+    actualAmount: MoneyString,
+    actorUserId: string
+  ): Promise<SettlementEntity> {
+    const settlement = await this.repo.findOne({ where: { id: settlementId }, lock: { mode: 'pessimistic_write' } });
+    if (!settlement) throw new NotFoundException('Không tìm thấy thanh toán');
+
+    const result = evaluateTransition('COMPLETE', settlement.status, new Set<'SYSTEM'>(['SYSTEM']));
+    this.assertTransitionOk(result);
+    const actual = this.parsePositiveAmount(actualAmount);
+
+    const before = this.toLedgerData(settlement);
+    settlement.amount = formatMoney(actual);
+    settlement.status = result.to;
+    settlement.confirmedAt = new Date();
+    const saved = await this.repo.save(settlement);
+
+    // Cùng transaction: lỗi ở đây thì status ở trên cũng rollback.
+    await this.expensesService.lockAllActiveExpenses(saved.groupId, actorUserId);
+
+    this.ledgerService.appendAfterCommit({
+      groupId: saved.groupId,
+      actorUserId,
+      action: LedgerEntryType.SETTLEMENT_CONFIRMED,
+      targetType: LedgerTargetType.SETTLEMENT,
+      targetId: saved.id,
+      beforeData: before,
+      afterData: this.toLedgerData(saved)
+    });
+
+    return saved;
+  }
+
+  list(membership: GroupMemberEntity, status?: SettlementStatus): Promise<SettlementEntity[]> {
+    return this.repo.find({
+      where: { groupId: membership.groupId, ...(status ? { status } : {}) },
+      order: { createdAt: 'DESC' }
+    });
+  }
+
+  /** Người ngoài nhóm nhận 404 để không lộ sự tồn tại của dòng thanh toán. */
+  async get(settlementId: string, actorUserId: string): Promise<SettlementEntity> {
+    const settlement = await this.repo.findOne({ where: { id: settlementId } });
+    if (!settlement || !(await this.groupsService.getMembership(settlement.groupId, actorUserId))) {
+      throw new NotFoundException('Không tìm thấy thanh toán');
+    }
+    return settlement;
+  }
+
+  /** Khóa dòng (SELECT ... FOR UPDATE) để hai thao tác đồng thời chỉ một cái thành công. */
+  private async loadForWrite(
+    settlementId: string,
+    actorUserId: string
+  ): Promise<{ settlement: SettlementEntity; membership: GroupMemberEntity }> {
+    const settlement = await this.repo.findOne({ where: { id: settlementId }, lock: { mode: 'pessimistic_write' } });
+    const membership = settlement ? await this.groupsService.getMembership(settlement.groupId, actorUserId) : null;
+    if (!settlement || !membership) throw new NotFoundException('Không tìm thấy thanh toán');
+    return { settlement, membership };
+  }
+
+  private async applyTransition(
+    settlementId: string,
+    actorUserId: string,
+    action: Extract<SettlementAction, 'MARK_PAID' | 'DECLINE' | 'CANCEL'>,
+    ledgerAction: LedgerEntryType
+  ): Promise<SettlementEntity> {
+    const { settlement, membership } = await this.loadForWrite(settlementId, actorUserId);
+    await this.groupsService.assertGroupWritable(settlement.groupId);
+
+    const result = evaluateTransition(action, settlement.status, rolesOf(settlement, membership.id));
+    this.assertTransitionOk(result);
+
+    const before = this.toLedgerData(settlement);
+    settlement.status = result.to;
+    const saved = await this.repo.save(settlement);
+
+    this.ledgerService.appendAfterCommit({
+      groupId: saved.groupId,
+      actorUserId,
+      action: ledgerAction,
+      targetType: LedgerTargetType.SETTLEMENT,
+      targetId: saved.id,
+      beforeData: before,
+      afterData: this.toLedgerData(saved)
+    });
+    return saved;
+  }
+
+  /**
+   * Vừa kiểm vừa thu hẹp kiểu `result` về nhánh `ok: true`. Dùng `'reason' in result`
+   * thay vì `!result.ok` vì tsconfig của repo tắt `strictNullChecks` — khi đó TypeScript
+   * không thu hẹp được discriminated union theo thuộc tính boolean (`ok`), nhưng vẫn thu
+   * hẹp đúng theo toán tử `in`.
+   */
+  private assertTransitionOk(result: TransitionResult): asserts result is Extract<TransitionResult, { ok: true }> {
+    if ('reason' in result) {
+      throw result.reason === 'FORBIDDEN'
+        ? new ForbiddenException('Bạn không có quyền thực hiện thao tác này trên thanh toán này')
+        : new BusinessException(
+            SettlementErrorCode.INVALID_TRANSITION,
+            'Thanh toán đang ở trạng thái không cho phép thao tác này',
+            HttpStatus.CONFLICT
+          );
+    }
+  }
+
+  /** DTO đã kiểm định dạng MoneyString; ở đây chặn thêm số 0. */
+  private parsePositiveAmount(raw: string): bigint {
+    const amount = parseMoney(raw);
+    if (amount <= 0n) {
+      throw new BusinessException(SettlementErrorCode.INVALID_SETTLEMENT_AMOUNT, 'Số tiền phải lớn hơn 0');
+    }
+    return amount;
+  }
+
+  private async assertCounterparty(membership: GroupMemberEntity, toMemberId: string): Promise<void> {
+    if (toMemberId === membership.id) {
+      throw new BusinessException(SettlementErrorCode.INVALID_COUNTERPARTY, 'Không thể tạo thanh toán cho chính mình');
+    }
+    const members = await this.groupsService.getActiveMembers(membership.groupId);
+    if (!members.some((m) => m.id === toMemberId)) {
+      throw new BusinessException(
+        SettlementErrorCode.INVALID_COUNTERPARTY,
+        'Người này không phải thành viên đang hoạt động của nhóm'
+      );
+    }
+  }
+
+  /** QT-18, lớp kiểm trước: báo lỗi rõ ràng. Lớp cuối là index UQ_settlements_pending_pair. */
+  private async assertNoPendingRequest(groupId: string, memberA: string, memberB: string): Promise<void> {
+    const existing = await this.repo.findOne({
+      where: [
+        { groupId, status: 'PENDING', payerMemberId: memberA, payeeMemberId: memberB },
+        { groupId, status: 'PENDING', payerMemberId: memberB, payeeMemberId: memberA }
+      ]
+    });
+    if (existing) {
+      throw new BusinessException(
+        SettlementErrorCode.PENDING_REQUEST_EXISTS,
+        'Cặp thành viên này đang có một yêu cầu thanh toán chưa xử lý',
+        HttpStatus.CONFLICT
+      );
+    }
+  }
+
+  /** QT-17: kiểm một lần lúc tạo, số dư lấy trực tiếp (không dùng bản đã pull). */
+  private async assertWithinLimit(
+    groupId: string,
+    payerMemberId: string,
+    payeeMemberId: string,
+    amount: bigint
+  ): Promise<void> {
+    const balances = await this.balancesService.getBalances(groupId);
+    const payerBalance = parseMoney(balances[payerMemberId] ?? '0', { allowNegative: true });
+    const payeeBalance = parseMoney(balances[payeeMemberId] ?? '0', { allowNegative: true });
+    const max = maxPayableAmount(payerBalance, payeeBalance);
+    if (amount > max) {
+      throw new BusinessException(
+        SettlementErrorCode.AMOUNT_EXCEEDS_LIMIT,
+        max === 0n
+          ? 'Người trả đang không nợ nhóm khoản nào đối với người nhận này. Nếu có chi phí phát sinh, hãy tạo khoản chi mới.'
+          : `Số tiền vượt mức tối đa có thể thanh toán (${max.toString()})`,
+        HttpStatus.BAD_REQUEST,
+        { max: max.toString() }
+      );
+    }
+  }
+
+  private async saveNewSettlement(entity: SettlementEntity): Promise<SettlementEntity> {
+    try {
+      return await this.repo.save(entity);
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new BusinessException(
+          SettlementErrorCode.PENDING_REQUEST_EXISTS,
+          'Cặp thành viên này đang có một yêu cầu thanh toán chưa xử lý',
+          HttpStatus.CONFLICT
+        );
+      }
+      throw error;
+    }
+  }
+
+  private isUniqueViolation(error: unknown): boolean {
+    return error instanceof QueryFailedError && (error.driverError as { code?: string } | undefined)?.code === '23505';
+  }
+
+  private toLedgerData(s: SettlementEntity): Record<string, unknown> {
+    return {
+      status: s.status,
+      amount: s.amount,
+      payerMemberId: s.payerMemberId,
+      payeeMemberId: s.payeeMemberId,
+      paymentMethod: s.paymentMethod
+    };
+  }
+}

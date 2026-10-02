@@ -1,0 +1,73 @@
+export const SETTLEMENT_STATUSES = ['PENDING', 'AWAITING_CONFIRMATION', 'COMPLETED', 'REJECTED', 'CANCELLED'] as const;
+export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
+
+export type SettlementAction = 'MARK_PAID' | 'DECLINE' | 'CANCEL' | 'CONFIRM' | 'COMPLETE';
+
+/** Vai trò của một thành viên đối với một thanh toán cụ thể. */
+export type SettlementRole = 'PAYER' | 'PAYEE' | 'CREATOR' | 'SYSTEM';
+
+export type TransitionResult =
+  { ok: true; to: SettlementStatus } | { ok: false; reason: 'INVALID_TRANSITION' | 'FORBIDDEN' };
+
+interface Rule {
+  from: SettlementStatus;
+  to: SettlementStatus;
+  role: SettlementRole;
+}
+
+/** Bảng chuyển trạng thái hợp lệ (spec G1-6, Mục 3). Trạng thái cuối: COMPLETED, REJECTED, CANCELLED. */
+const RULES: Record<SettlementAction, Rule[]> = {
+  MARK_PAID: [{ from: 'PENDING', to: 'AWAITING_CONFIRMATION', role: 'PAYER' }],
+  DECLINE: [
+    { from: 'PENDING', to: 'REJECTED', role: 'PAYER' },
+    { from: 'AWAITING_CONFIRMATION', to: 'REJECTED', role: 'PAYEE' }
+  ],
+  CANCEL: [
+    { from: 'PENDING', to: 'CANCELLED', role: 'CREATOR' },
+    { from: 'AWAITING_CONFIRMATION', to: 'CANCELLED', role: 'CREATOR' }
+  ],
+  CONFIRM: [{ from: 'AWAITING_CONFIRMATION', to: 'COMPLETED', role: 'PAYEE' }],
+  COMPLETE: [
+    { from: 'PENDING', to: 'COMPLETED', role: 'SYSTEM' },
+    { from: 'AWAITING_CONFIRMATION', to: 'COMPLETED', role: 'SYSTEM' }
+  ]
+};
+
+/**
+ * Kiểm tra một thao tác có hợp lệ với trạng thái hiện tại và vai trò người gọi.
+ * Trạng thái sai được báo trước (INVALID_TRANSITION), rồi mới tới quyền (FORBIDDEN).
+ */
+export function evaluateTransition(
+  action: SettlementAction,
+  from: SettlementStatus,
+  roles: ReadonlySet<SettlementRole>
+): TransitionResult {
+  const fromState = RULES[action].filter((rule) => rule.from === from);
+  if (fromState.length === 0) {
+    return { ok: false, reason: 'INVALID_TRANSITION' };
+  }
+  const allowed = fromState.find((rule) => roles.has(rule.role));
+  return allowed ? { ok: true, to: allowed.to } : { ok: false, reason: 'FORBIDDEN' };
+}
+
+export function rolesOf(
+  settlement: { payerMemberId: string; payeeMemberId: string; createdByMemberId: string },
+  memberId: string
+): Set<SettlementRole> {
+  const roles = new Set<SettlementRole>();
+  if (settlement.payerMemberId === memberId) roles.add('PAYER');
+  if (settlement.payeeMemberId === memberId) roles.add('PAYEE');
+  if (settlement.createdByMemberId === memberId) roles.add('CREATOR');
+  return roles;
+}
+
+/**
+ * QT-17 (Mục 7.5): số tiền tối đa cho một thanh toán/yêu cầu thanh toán —
+ * min(nợ ròng của người trả, phần nhóm đang nợ người nhận). Số dư dương nghĩa là
+ * nhóm nợ thành viên đó. Giữ bất biến "thanh toán không sinh nghĩa vụ mới".
+ */
+export function maxPayableAmount(payerBalance: bigint, payeeBalance: bigint): bigint {
+  const payerOwes = payerBalance < 0n ? -payerBalance : 0n;
+  const payeeIsOwed = payeeBalance > 0n ? payeeBalance : 0n;
+  return payerOwes < payeeIsOwed ? payerOwes : payeeIsOwed;
+}
