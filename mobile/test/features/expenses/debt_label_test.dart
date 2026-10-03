@@ -2,30 +2,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/features/expenses/domain/debt_label.dart';
 
 void main() {
-  group('debtLabelForMe', () {
-    test('tôi là người trả, có người khác chịu → Cần nhận phần còn lại', () {
-      final label = debtLabelForMe(amIPayer: true, amount: '100000', myShare: '50000');
-      expect(label, 'Bạn cần nhận: 50000đ');
+  group('myNetForExpense', () {
+    test('tôi là người trả, có người khác chịu → dương, Bạn cần nhận phần còn lại', () {
+      final net = myNetForExpense(amIPayer: true, amount: '100000', myShare: '50000');
+      expect(net?.amount, '50000');
+      expect(net?.label, 'Bạn cần nhận');
     });
 
-    test('tôi là người trả và tự chịu hết (không ai khác) → không hiện dòng', () {
-      final label = debtLabelForMe(amIPayer: true, amount: '100000', myShare: '100000');
-      expect(label, isNull);
+    test('tôi là người trả và tự chịu hết (không ai khác) → không hiện', () {
+      expect(myNetForExpense(amIPayer: true, amount: '100000', myShare: '100000'), isNull);
     });
 
-    test('tôi không phải người trả, có phần chia → Nợ đúng phần đó', () {
-      final label = debtLabelForMe(amIPayer: false, amount: '100000', myShare: '33333');
-      expect(label, 'Bạn nợ: 33333đ');
+    test('tôi không phải người trả, có phần chia → âm, Bạn nợ đúng phần đó', () {
+      final net = myNetForExpense(amIPayer: false, amount: '100000', myShare: '33333');
+      expect(net?.amount, '-33333');
+      expect(net?.label, 'Bạn nợ');
     });
 
-    test('tôi không phải người trả và không có phần chia (trả hộ người khác) → không hiện dòng', () {
-      final label = debtLabelForMe(amIPayer: false, amount: '100000', myShare: null);
-      expect(label, isNull);
+    test('tôi không phải người trả và không có phần chia (trả hộ người khác) → không hiện', () {
+      expect(myNetForExpense(amIPayer: false, amount: '100000', myShare: null), isNull);
     });
 
-    test('tôi trả hộ hoàn toàn (myShare null vì không nằm trong shares) → Cần nhận toàn bộ', () {
-      final label = debtLabelForMe(amIPayer: true, amount: '100000', myShare: null);
-      expect(label, 'Bạn cần nhận: 100000đ');
+    test('tôi trả hộ hoàn toàn (myShare null) → Bạn cần nhận toàn bộ', () {
+      final net = myNetForExpense(amIPayer: true, amount: '100000', myShare: null);
+      expect(net?.amount, '100000');
     });
   });
 }

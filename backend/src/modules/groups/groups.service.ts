@@ -16,7 +16,7 @@ import { GroupMemberEntity } from './entities/group-member.entity';
 import { GroupSettingsEntity } from './entities/group-settings.entity';
 import { GroupEntity } from './entities/group.entity';
 import { BALANCE_CHECKER, BalanceChecker } from './interfaces/balance-checker.interface';
-import type { GroupDetail, GroupMemberSummary, GroupSummary } from './interfaces';
+import type { GroupDetail, GroupMemberSummary, GroupSummary, MyGroupSummary } from './interfaces';
 
 @Injectable()
 export class GroupsService {
@@ -42,7 +42,7 @@ export class GroupsService {
     return this.getGroupDetail(group.id, GroupMemberRole.OWNER);
   }
 
-  async listMyGroups(userId: string): Promise<GroupSummary[]> {
+  async listMyGroups(userId: string): Promise<MyGroupSummary[]> {
     const memberships = await this.memberRepo.find({ where: { userId, leftAt: IsNull() } });
     if (memberships.length === 0) {
       return [];
@@ -61,12 +61,17 @@ export class GroupsService {
     const groupsById = new Map(groups.map((g) => [g.id, g]));
     const settingsByGroupId = await this.getSettingsMap(groupIds);
 
-    return groupIds.flatMap((groupId) => {
-      const group = groupsById.get(groupId);
-      const settings = settingsByGroupId.get(groupId);
-      const membership = membershipByGroupId.get(groupId);
-      return group && settings ? [this.toSummary(group, membership.role, settings)] : [];
-    });
+    const rows = await Promise.all(
+      groupIds.map(async (groupId): Promise<MyGroupSummary | null> => {
+        const group = groupsById.get(groupId);
+        const settings = settingsByGroupId.get(groupId);
+        const membership = membershipByGroupId.get(groupId);
+        if (!group || !settings) return null;
+        const balances = await this.balanceChecker.getBalances(groupId);
+        return { ...this.toSummary(group, membership.role, settings), myBalance: balances[membership.id] ?? '0' };
+      })
+    );
+    return rows.filter((row): row is MyGroupSummary => row !== null);
   }
 
   async getGroupDetail(groupId: string, myRole: GroupMemberRole): Promise<GroupDetail> {

@@ -78,7 +78,11 @@ describe('GroupsService', () => {
     } as unknown as jest.Mocked<Repository<GroupSettingsEntity>>;
     usersService = { findByIds: jest.fn() };
     ledgerService = { appendSafe: jest.fn() };
-    balanceChecker = { assertAllZero: jest.fn(), assertMemberZero: jest.fn() };
+    balanceChecker = {
+      assertAllZero: jest.fn(),
+      assertMemberZero: jest.fn(),
+      getBalances: jest.fn().mockResolvedValue({})
+    };
 
     service = new GroupsService(
       groupRepo,
@@ -115,6 +119,7 @@ describe('GroupsService', () => {
     it('returns only groups the user is currently an active member of', async () => {
       memberRepo.find.mockResolvedValue([makeMember({ groupId: 'group-1', role: 'MEMBER' })]);
       groupRepo.findBy.mockResolvedValue([makeGroup()]);
+      balanceChecker.getBalances.mockResolvedValue({ 'member-1': '350000' });
 
       const result = await service.listMyGroups('user-1');
 
@@ -126,9 +131,20 @@ describe('GroupsService', () => {
           avatarUrl: null,
           status: 'ACTIVE',
           myRole: 'MEMBER',
-          joinApproval: 'REQUIRED'
+          joinApproval: 'REQUIRED',
+          myBalance: '350000'
         }
       ]);
+    });
+
+    it('myBalance là "0" khi nhóm không có số dư nào của mình (cân bằng)', async () => {
+      memberRepo.find.mockResolvedValue([makeMember({ groupId: 'group-1' })]);
+      groupRepo.findBy.mockResolvedValue([makeGroup()]);
+      balanceChecker.getBalances.mockResolvedValue({ 'member-other': '100' });
+
+      const result = await service.listMyGroups('user-1');
+
+      expect(result[0].myBalance).toBe('0');
     });
 
     it('returns an empty list without querying groups when the user has no active membership', async () => {

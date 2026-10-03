@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/error/app_failure.dart';
+import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../../groups/data/groups_service.dart';
@@ -583,6 +584,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
+  /// Số dư của mình trong nhóm: xanh = mình cần nhận, đỏ = mình đang nợ, xám = cân bằng.
+  Widget _buildGroupBalance(BuildContext context, String myBalance) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final amount = BigInt.parse(myBalance);
+    final isZero = amount == BigInt.zero;
+    final color = isZero
+        ? colorScheme.onSurfaceVariant
+        : amount.isNegative
+            ? colorScheme.error
+            : colorScheme.primary;
+    final label = isZero
+        ? 'Đã cân bằng'
+        : amount.isNegative
+            ? 'Bạn nợ'
+            : 'Bạn cần nhận';
+    final display = formatVndCompactSigned(myBalance);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(display, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color)),
+        Text(label, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
+      ],
+    );
+  }
+
   Widget _buildGroupCard(BuildContext context, {required GroupSummary group}) {
     final colorScheme = Theme.of(context).colorScheme;
     final initial = group.name.isEmpty ? '?' : group.name[0].toUpperCase();
@@ -646,6 +673,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ],
               ),
             ),
+            if (group.myBalance != null) _buildGroupBalance(context, group.myBalance!),
+            const SizedBox(width: 4),
             Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
           ],
         ),

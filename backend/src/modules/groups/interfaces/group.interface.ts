@@ -18,6 +18,12 @@ export interface GroupSummary {
   joinApproval: 'REQUIRED' | 'AUTO';
 }
 
+/** Chỉ dùng cho danh sách nhóm của chính mình — kèm số dư của mình trong từng nhóm. */
+export interface MyGroupSummary extends GroupSummary {
+  /** MoneyString, có dấu. Dương = nhóm đang nợ mình (mình cần nhận), âm = mình đang nợ nhóm, 0 = cân bằng. */
+  myBalance: string;
+}
+
 export interface GroupDetail extends GroupSummary {
   members: GroupMemberSummary[];
 }

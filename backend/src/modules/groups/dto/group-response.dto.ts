@@ -45,6 +45,16 @@ export class GroupSummaryResponseDto {
   joinApproval: 'REQUIRED' | 'AUTO';
 }
 
+export class MyGroupSummaryResponseDto extends GroupSummaryResponseDto {
+  @ApiProperty({
+    type: String,
+    description:
+      'MoneyString có dấu. Dương = nhóm đang nợ mình (mình cần nhận), âm = mình đang nợ nhóm, "0" = cân bằng',
+    example: '350000'
+  })
+  myBalance: string;
+}
+
 export class GroupDetailResponseDto extends GroupSummaryResponseDto {
   @ApiProperty({ type: [GroupMemberResponseDto] })
   members: GroupMemberResponseDto[];

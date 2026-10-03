@@ -1,3 +1,27 @@
+/// Hiển thị gọn cho chỗ chật (thẻ, nhãn): từ 1.000 đ trở lên đổi sang đơn vị nghìn.
+/// VD 6.000.000 → `6000k`, 350.000 → `350k`. Dưới 1.000 đ giữ nguyên `x đ`.
+/// Phần lẻ dưới 1k bị cắt bỏ — chỉ dùng cho số tóm tắt, không dùng cho số tiền cần chính xác.
+String formatVndCompact(String moneyString) {
+  final value = BigInt.parse(moneyString);
+  final abs = value.abs();
+  final body = abs < BigInt.from(1000) ? '$abs đ' : '${abs ~/ BigInt.from(1000)}k';
+  return '${value.isNegative ? '-' : ''}$body';
+}
+
+/// Như [formatVndForDisplay] nhưng luôn có dấu: `+` cho số dương, `-` cho số âm.
+String formatVndSigned(String moneyString) {
+  final value = BigInt.parse(moneyString);
+  final formatted = formatVndForDisplay(moneyString);
+  return value > BigInt.zero ? '+$formatted' : formatted;
+}
+
+/// Như [formatVndCompact] nhưng luôn có dấu: `+` cho số dương, `-` cho số âm.
+String formatVndCompactSigned(String moneyString) {
+  final value = BigInt.parse(moneyString);
+  final compact = formatVndCompact(moneyString);
+  return value > BigInt.zero ? '+$compact' : compact;
+}
+
 String formatVndForDisplay(String moneyString) {
   final value = BigInt.parse(moneyString);
   final isNegative = value.isNegative;

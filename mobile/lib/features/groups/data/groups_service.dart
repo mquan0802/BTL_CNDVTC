@@ -39,6 +39,7 @@ class GroupSummary {
     required this.avatarUrl,
     required this.status,
     required this.myRole,
+    this.myBalance,
   });
 
   final String id;
@@ -47,6 +48,10 @@ class GroupSummary {
   final String status;
   final String myRole;
 
+  /// MoneyString có dấu: dương = nhóm đang nợ mình, âm = mình đang nợ nhóm, '0' = cân bằng.
+  /// null = backend chưa trả trường này (VD server chưa chạy bản có myBalance) — không được coi là cân bằng.
+  final String? myBalance;
+
   factory GroupSummary.fromJson(Map<String, dynamic> json) {
     return GroupSummary(
       id: json['id'] as String,
@@ -54,6 +59,7 @@ class GroupSummary {
       avatarUrl: json['avatarUrl'] as String?,
       status: json['status'] as String,
       myRole: json['myRole'] as String,
+      myBalance: json['myBalance'] as String?,
     );
   }
 }

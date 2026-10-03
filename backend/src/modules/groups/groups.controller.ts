@@ -13,7 +13,7 @@ import {
   GroupDetailResponseDto,
   GroupMemberResponseDto,
   GroupSettingsResponseDto,
-  GroupSummaryResponseDto
+  MyGroupSummaryResponseDto
 } from './dto/group-response.dto';
 import { UpdateGroupDto } from './dto/update-group.dto';
 import { UpdateGroupSettingsDto } from './dto/update-group-settings.dto';
@@ -57,8 +57,8 @@ export class GroupsController {
 
   @Get()
   @SwaggerDoc({
-    summary: 'Danh sách nhóm mình đang tham gia',
-    responseType: GroupSummaryResponseDto,
+    summary: 'Danh sách nhóm mình đang tham gia (kèm số dư của mình trong từng nhóm)',
+    responseType: MyGroupSummaryResponseDto,
     isArray: true
   })
   listMyGroups(@CurrentUser() user: UserEntity) {

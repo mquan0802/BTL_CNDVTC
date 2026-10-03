@@ -35,7 +35,11 @@ describe('OwnershipService', () => {
     memberRepo = { findOne: jest.fn(), save: jest.fn(), count: jest.fn() };
     groupsService = { getGroupDetail: jest.fn(), archiveGroup: jest.fn() };
     ledgerService = { appendSafe: jest.fn() };
-    balanceChecker = { assertAllZero: jest.fn(), assertMemberZero: jest.fn() };
+    balanceChecker = {
+      assertAllZero: jest.fn(),
+      assertMemberZero: jest.fn(),
+      getBalances: jest.fn().mockResolvedValue({})
+    };
 
     service = new OwnershipService(
       memberRepo as unknown as Repository<GroupMemberEntity>,

@@ -41,8 +41,22 @@ const _avatarColors = [Color(0xFFEC407A), Color(0xFF5C6BC0), Color(0xFFFFA726), 
 // Thẻ tổng chi tiêu (_SummaryCard) chưa có API tổng hợp riêng, vẫn dùng số
 // liệu minh họa tạm — khác với danh sách khoản chi bên dưới đã là dữ liệu
 // thật (TODO(balances): thay bằng API tổng hợp khi tab Số dư được xây).
-const _fakeTotalAmount = '4850000';
-const _fakeLatestExpenseTime = 'Hôm qua, 19:30';
+/// Tổng chi tiêu của nhóm (MoneyString) từ GET /groups/:id/expenses/total.
+final _groupTotalSpentProvider = FutureProvider.autoDispose.family<String, String>(
+  (ref, groupId) => ref.watch(expensesServiceProvider).getTotalSpent(groupId),
+);
+
+/// Số dư của tôi trong nhóm (MoneyString có dấu): dương = nhóm nợ tôi, âm = tôi nợ nhóm.
+final _myBalanceProvider = FutureProvider.autoDispose.family<String, String>((ref, groupId) async {
+  final me = await ref.watch(userProfileNotifierProvider.future);
+  return ref.watch(groupsServiceProvider).getMyBalance(groupId, me.id);
+});
+
+/// Thời điểm của khoản chi gần nhất — lấy từ trang đầu danh sách (backend sắp theo spentAt giảm dần).
+final _latestSpentAtProvider = FutureProvider.autoDispose.family<DateTime?, String>((ref, groupId) async {
+  final page = await ref.watch(expensesServiceProvider).listExpenses(groupId);
+  return page.items.isEmpty ? null : page.items.first.spentAt;
+});
 
 class GroupDetailScreen extends ConsumerWidget {
   const GroupDetailScreen({required this.groupId, super.key});
@@ -84,21 +98,6 @@ class GroupDetailScreen extends ConsumerWidget {
                   child: _MembersRow(group: group),
                 ),
               ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        // heroTag: null — tắt Hero mặc định. FAB dùng chung 1 hero tag ngầm
-        // định cho MỌI FloatingActionButton trong app; khi go_router build
-        // lại các route trong ShellRoute (thay vì Navigator.push/pop kinh
-        // điển), "chuyến bay" Hero đó có thể không khớp lại đúng nơi, khiến
-        // FAB bị kẹt lại hiện đè lên cả các trang không liên quan (Trang chủ,
-        // Nhóm, Hoạt động, Profile) sau khi rời màn chi tiết nhóm.
-        heroTag: null,
-        onPressed: () => context.push('${AppRoute.createExpense}?groupId=$groupId').then((result) {
-          if (result is ExpenseChangeResult) {
-            ref.read(_expenseChangeEventProvider(groupId).notifier).state = result;
-          }
-        }),
-        child: const Icon(Icons.add_rounded),
       ),
       body: AsyncValueView(
         value: groupAsync,
@@ -161,6 +160,11 @@ class _GroupDetailBody extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final expenseTotal = ref.watch(_expenseTotalProvider(group.id));
 
+    // Khi tab Khoản chi chèn/sửa một khoản chi, tổng cũ không còn đúng — tải lại từ API.
+    ref.listen(_expenseChangeEventProvider(group.id), (previous, next) {
+      if (next != null) ref.invalidate(_groupTotalSpentProvider(group.id));
+    });
+
     return DefaultTabController(
       length: 4,
       child: Column(
@@ -169,28 +173,38 @@ class _GroupDetailBody extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             child: Column(
               children: [
-                _SummaryCard(colorScheme: colorScheme, memberCount: group.members.length),
+                _SummaryCard(
+                  colorScheme: colorScheme,
+                  totalSpent: ref.watch(_groupTotalSpentProvider(group.id)).value,
+                  myBalance: ref.watch(_myBalanceProvider(group.id)).value,
+                  latestSpentAt: ref.watch(_latestSpentAtProvider(group.id)).value,
+                ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
-                          if (result is ExpenseChangeResult) {
-                            ref.read(_expenseChangeEventProvider(group.id).notifier).state = result;
-                          }
-                        }),
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Thêm khoản chi'),
-                      ),
+                    _ActionTile(
+                      icon: Icons.add_rounded,
+                      label: 'Thêm chi',
+                      style: _ActionTileStyle.filled,
+                      onTap: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
+                        if (result is ExpenseChangeResult) {
+                          ref.read(_expenseChangeEventProvider(group.id).notifier).state = result;
+                        }
+                      }),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _comingSoon(context),
-                        icon: const Icon(Icons.swap_horiz_rounded),
-                        label: const Text('Giải quyết nợ'),
-                      ),
+                    const SizedBox(width: 10),
+                    _ActionTile(
+                      icon: Icons.qr_code_2_rounded,
+                      label: 'Giải quyết nợ',
+                      style: _ActionTileStyle.tinted,
+                      onTap: () => _comingSoon(context),
+                    ),
+                    const SizedBox(width: 10),
+                    _ActionTile(
+                      icon: Icons.notifications_none_rounded,
+                      label: 'Nhắc nợ',
+                      style: _ActionTileStyle.outlined,
+                      onTap: () => _comingSoon(context),
                     ),
                   ],
                 ),
@@ -229,6 +243,67 @@ class _GroupDetailBody extends ConsumerWidget {
 
   void _comingSoon(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tính năng đang được phát triển')));
+  }
+}
+
+enum _ActionTileStyle { filled, tinted, outlined }
+
+/// Nút thao tác dạng thẻ: icon phía trên, nhãn bên dưới, chiều cao cố định để 3 nút bằng nhau.
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.style,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final _ActionTileStyle style;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    final (Color background, Color foreground, Color border) = switch (style) {
+      _ActionTileStyle.filled => (colorScheme.primary, colorScheme.onPrimary, colorScheme.primary),
+      _ActionTileStyle.tinted => (
+          colorScheme.primary.withValues(alpha: 0.08),
+          colorScheme.primary,
+          colorScheme.primary.withValues(alpha: 0.25),
+        ),
+      _ActionTileStyle.outlined => (colorScheme.surface, colorScheme.onSurface, colorScheme.outlineVariant),
+    };
+
+    return Expanded(
+      child: Material(
+        color: background,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            height: 68,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: border),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: foreground, size: 22),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  style: TextStyle(color: foreground, fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -311,14 +386,34 @@ class _MemberAvatar extends StatelessWidget {
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.colorScheme, required this.memberCount});
+  const _SummaryCard({
+    required this.colorScheme,
+    required this.totalSpent,
+    required this.myBalance,
+    required this.latestSpentAt,
+  });
 
   final ColorScheme colorScheme;
-  final int memberCount;
+
+  /// null khi đang tải tổng — thẻ hiện "—".
+  final String? totalSpent;
+
+  /// Số dư của tôi trong nhóm, null khi đang tải — ẩn chip.
+  final String? myBalance;
+
+  /// null khi chưa có khoản chi nào — ẩn dòng "Gần nhất".
+  final DateTime? latestSpentAt;
+
+  /// Chữ trên chip: số tiền tôi phải trả / được nhận trong nhóm này, đổi sang nghìn cho gọn.
+  static String _myBalanceChipText(BigInt balance) {
+    if (balance == BigInt.zero) return 'Bạn đã cân bằng';
+    final amount = formatVndCompact(balance.abs().toString());
+    return balance.isNegative ? 'Bạn phải trả $amount' : 'Bạn được nhận $amount';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final perPerson = BigInt.parse(_fakeTotalAmount) ~/ BigInt.from(memberCount == 0 ? 1 : memberCount);
+    final balance = myBalance == null ? null : BigInt.parse(myBalance!);
 
     return Container(
       width: double.infinity,
@@ -357,34 +452,36 @@ class _SummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            formatVndForDisplay(_fakeTotalAmount),
+            totalSpent == null ? '—' : formatVndForDisplay(totalSpent!),
             style: TextStyle(color: colorScheme.onPrimary, fontSize: 28, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.schedule_rounded, size: 14, color: colorScheme.onPrimary.withValues(alpha: 0.85)),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Gần nhất: $_fakeLatestExpenseTime',
-                    style: TextStyle(color: colorScheme.onPrimary.withValues(alpha: 0.85), fontSize: 12),
+              if (latestSpentAt != null)
+                Row(
+                  children: [
+                    Icon(Icons.schedule_rounded, size: 14, color: colorScheme.onPrimary.withValues(alpha: 0.85)),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Gần nhất: ${formatActivityTime(latestSpentAt!)}',
+                      style: TextStyle(color: colorScheme.onPrimary.withValues(alpha: 0.85), fontSize: 12),
+                    ),
+                  ],
+                ),
+              if (balance != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.onPrimary.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colorScheme.onPrimary.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
+                  child: Text(
+                    _myBalanceChipText(balance),
+                    style: TextStyle(color: colorScheme.onPrimary, fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
                 ),
-                child: Text(
-                  '~${formatVndForDisplay(perPerson.toString())}/người',
-                  style: TextStyle(color: colorScheme.onPrimary, fontSize: 11, fontWeight: FontWeight.w600),
-                ),
-              ),
             ],
           ),
         ],
@@ -805,9 +902,9 @@ class _ExpenseRow extends StatelessWidget {
 
     final myShareEntry = item.shares.where((s) => s.groupMemberId == myMemberId);
     final myShare = myShareEntry.isEmpty ? null : myShareEntry.first.amount;
-    final debtLabel = myMemberId == null
+    final myNet = myMemberId == null
         ? null
-        : debtLabelForMe(amIPayer: item.paidByMemberId == myMemberId, amount: item.amount, myShare: myShare);
+        : myNetForExpense(amIPayer: item.paidByMemberId == myMemberId, amount: item.amount, myShare: myShare);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -855,7 +952,11 @@ class _ExpenseRow extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  MoneyText('-${item.amount}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  // Tổng khoản chi: trung tính, không dấu — để tách khỏi phần ròng của bạn bên dưới.
+                  Text(
+                    formatVndCompact(item.amount),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                  ),
                   // QT-06: chỉ người tạo mới sửa được — ẩn hẳn ở client thay vì
                   // để người khác bấm rồi mới nhận lỗi 403 từ server.
                   if (myUserId != null && item.createdByUserId == myUserId)
@@ -871,8 +972,15 @@ class _ExpenseRow extends StatelessWidget {
                     ),
                 ],
               ),
-              if (debtLabel != null)
-                Text(debtLabel, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
+              if (myNet != null)
+                Text(
+                  '${formatVndCompactSigned(myNet.amount)} · ${myNet.label}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: BigInt.parse(myNet.amount).isNegative ? colorScheme.error : colorScheme.primary,
+                  ),
+                ),
             ],
           ),
         ],
