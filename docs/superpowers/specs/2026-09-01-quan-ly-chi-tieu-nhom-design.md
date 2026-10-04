@@ -43,7 +43,7 @@ Nhận diện hóa đơn bằng ảnh hoặc giọng nói với AI; trợ lý AI
 ## 3. Người dùng và vai trò
 
 | Vai trò | Phạm vi | Quyền |
-|---|---|---|
+| --- | --- | --- |
 | **Thành viên nhóm** (`MEMBER`) | Trong một nhóm | Xem toàn bộ chi tiêu và số dư của nhóm; tạo khoản chi; sửa/xóa khoản chi **do chính mình tạo** khi còn `ACTIVE`, và sửa mô tả, danh mục, ảnh hóa đơn của khoản chi mình tạo kể cả khi đã `LOCKED`; ghi nhận và xác nhận thanh toán; rời nhóm khi số dư bằng 0 |
 | **Chủ nhóm** (`OWNER`) | Trong một nhóm | Toàn bộ quyền của `MEMBER`, cộng thêm: sửa thông tin nhóm, mời và xóa thành viên, tạo chi tiêu định kỳ, lưu trữ nhóm |
 | **Quản trị hệ thống** | Toàn hệ thống | Trang web nội bộ **chỉ-đọc**: xem danh sách người dùng và nhóm, khóa tài khoản vi phạm, xem log hệ thống. **Không có quyền sửa dữ liệu tài chính của bất kỳ nhóm nào** |
@@ -57,11 +57,11 @@ Việc giới hạn quản trị viên ở mức chỉ-đọc là có chủ đí
 Đây là các quyết định đã được chốt sau phân tích. Mọi thành viên phát triển cần hiểu và tuân thủ.
 
 | # | Quyết định | Lý do |
-|---|---|---|
+| --- | --- | --- |
 | **QĐ-1** | **Sổ nợ cấn trừ trong phạm vi từng nhóm**; ngoài ra có thêm **tổng nợ song phương cộng dồn xuyên nhóm giữa hai người bạn — chỉ để hiển thị và nhắc nợ**, không phải một sổ nợ thứ hai | Mỗi nhóm vẫn là một sổ khép kín, luôn thỏa mãn `Σ số dư = 0`: dễ chứng minh đúng, dễ kiểm thử, dễ giải thích. Mọi `SETTLEMENT` vẫn thuộc đúng một nhóm và chỉ đổi số dư của nhóm đó, nên không có chuyện một lần trả tiền phải phân bổ ngược vào nhiều nhóm. Con số xuyên nhóm ở Mục 7.15 là một view tính lại mỗi lần gọi, chỉ cộng dồn tương tác **trực tiếp** giữa đúng hai người qua các nhóm chung; nó không được lưu, không suy ra qua bên thứ ba, và không dùng để quyết định ai trả ai — kế hoạch thanh toán vẫn do Mục 6.5 sinh ra trong từng nhóm |
 | **QĐ-2** | **Số dư ròng là nguồn sự thật**, không lưu quan hệ nợ theo từng cặp | Thanh toán tối ưu sinh ra giao dịch giữa hai người vốn không nợ nhau trực tiếp (A nợ B, B nợ C, A sẽ trả C dù A nợ B). Mô hình nợ theo cặp mâu thuẫn với chính tính năng này |
 | **QĐ-3** | **Khoản chi bị khóa sau khi phát sinh thanh toán**; sửa sai bằng khoản chi mới, không sửa bản ghi cũ | Nếu sửa được khoản chi sau khi người khác đã chuyển tiền dựa trên số dư cũ, hệ thống tạo ra tranh chấp mới. Ghi thêm chứ không ghi đè là cách kế toán chuẩn giải quyết việc này, và nó không cần thực thể nào mới: sai ở đâu thì tạo một **khoản chi mới** ghi rõ trong mô tả rằng nó bù cho khoản nào. Không có loại bút toán điều chỉnh riêng, không có tham chiếu ngược, và **không có số tiền âm ở bất kỳ đâu** |
-| **QĐ-4** | **Mọi thành viên nhóm phải là tài khoản đã đăng ký** | Đơn giản hóa mô hình dữ liệu và luồng xác thực. Đánh đổi: người chưa cài ứng dụng không thể tham gia nhóm — bù lại bằng luồng mời qua QR và deep link thật mượt  |
+| **QĐ-4** | **Mọi thành viên nhóm phải là tài khoản đã đăng ký** | Đơn giản hóa mô hình dữ liệu và luồng xác thực. Đánh đổi: người chưa cài ứng dụng không thể tham gia nhóm — bù lại bằng luồng mời qua QR và deep link thật mượt |
 | **QĐ-5** | **Tích hợp thanh toán bằng Mock Payment Gateway tự xây**, kèm đường lui xác nhận thủ công | Cho phép trình diễn trọn vẹn kiến trúc webhook (ký HMAC, chống trùng, chống phát lại, đối soát) mà không phụ thuộc dịch vụ bên thứ ba và không xử lý tiền thật |
 | **QĐ-6** | **Kiến trúc monolith modular + worker nền qua hàng đợi** | Phù hợp nhóm 5 người trong 12–15 tuần. Thể hiện được kiến thức hàng đợi và xử lý bất đồng bộ mà không tiêu tốn thời gian cho hạ tầng microservices |
 | **QĐ-7** | **Mọi số tiền là số nguyên VND, lưu bằng kiểu `decimal`; giá trị đi qua tầng ứng dụng dưới dạng chuỗi và chỉ được chuyển thành số ở tầng service** (có thể mở rộng sang quy đổi các đơn vị tiền tệ khác nếu có thời gian) | Số thực dấu phẩy động gây sai lệch tích lũy. Với hệ thống tài chính, sai một đồng là sai. `decimal` của PostgreSQL là số thập phân chính xác tuyệt đối chứ không phải dấu phẩy động, và driver trả nó về JavaScript dưới dạng chuỗi nên không tầng trung gian nào kịp ép về `double`. Nhờ tầng lưu trữ vẫn giữ kiểu số, cơ sở dữ liệu tự kiểm tra được ràng buộc, cộng dồn và sắp xếp đúng — xem Mục 6.6 |
@@ -104,7 +104,9 @@ erDiagram
 
 **Mọi thuộc tính mang ý nghĩa số tiền** — số tiền khoản chi, phần chia của từng thành viên, số tiền thanh toán, số tiền của quy tắc định kỳ — đều dùng kiểu `decimal` với phần thập phân bằng 0 theo QĐ-7, và đi qua tầng ứng dụng dưới dạng chuỗi. Quy ước biểu diễn, ràng buộc phía cơ sở dữ liệu và điểm chuyển đổi được quy định ở Mục 6.6.
 
-Ngoài các thực thể phía máy chủ ở trên, **ứng dụng di động còn có kho dữ liệu cục bộ riêng** để phục vụ chế độ ngoại tuyến: bản sao dữ liệu đã tải và hàng đợi thao tác chờ đồng bộ. Cấu trúc của kho này thuộc phần quyết định mở ở Mục 7.14.
+Ngoài các thực thể phía máy chủ ở trên, **ứng dụng di động còn có kho dữ liệu cục bộ riêng** để phục vụ chế độ ngoại tuyến: bản sao dữ liệu đã tải và hàng đợi thao tác chờ đồng bộ. Cấu trúc phần bản sao dữ liệu đã chốt ở thiết kế G3-6 (`2026-10-04-g3-6-offline-read-design.md`, Mục 4); cấu trúc hàng đợi thuộc G3-7.
+
+Để thiết bị chỉ cần kéo phần đã thay đổi, `NHÓM`, `KHOẢN CHI` và `THANH TOÁN` mỗi bảng mang thêm một số **`revision`**: nhóm giữ bộ đếm, mỗi lần một khoản chi hoặc thanh toán của nhóm được tạo hay sửa thì bộ đếm tăng 1 và bản ghi đó mang số mới. Số này do trigger cơ sở dữ liệu cấp, theo đúng thứ tự commit (Mục 7.14). Đừng nhầm với `version` của khoản chi — `version` là số riêng từng khoản chi để khóa lạc quan khi sửa (Mục 7.4), `revision` là số chung của cả nhóm để đồng bộ.
 
 ---
 
@@ -150,7 +152,7 @@ Lý do dồn cho người trả: họ là người chủ động chi, việc ch�
 ### 6.4 Bốn kiểu chia tiền
 
 | Kiểu | Đầu vào | Kiểm tra hợp lệ |
-|---|---|---|
+| --- | --- | --- |
 | **Chia đều** | Danh sách người tham gia | Ít nhất một người |
 | **Số tiền cụ thể** | Số tiền cho từng người | Tổng phải **bằng đúng** số tiền khoản chi, sai thì báo lỗi |
 | **Theo phần trăm** | Tỷ lệ cho từng người | Tổng phải **bằng đúng 100%**, sai thì báo lỗi; phần dư sau quy đổi dồn cho người trả |
@@ -248,8 +250,8 @@ Nếu mở URL thất bại (máy không cài ứng dụng tương ứng), ứng
 
 **Mời vào nhóm** theo ba đường: trưởng nhóm thêm trực tiếp từ danh sách bạn bè, chia sẻ **deep link** của nhóm, hoặc cho quét **mã QR**. Deep link và QR khác nhau ở mức độ kiểm soát, nên khác nhau ở bước vào nhóm:
 
-| | Deep link | Mã QR |
-|---|---|---|
+|  | Deep link | Mã QR |
+| --- | --- | --- |
 | Ai lấy được để chia sẻ | Mọi thành viên đang hoạt động | Chỉ trưởng nhóm tạo |
 | Vào nhóm | Gửi **yêu cầu vào nhóm**, trưởng nhóm **duyệt** hoặc từ chối | **Vào thẳng**, không cần duyệt |
 | Hạn dùng | Không hết hạn | Trưởng nhóm đặt khi tạo, tối đa 30 ngày |
@@ -340,7 +342,7 @@ số tiền yêu cầu ≤ min( |số dư người được yêu cầu|  nếu s
 ```
 
 | Số dư hiện tại | A đòi B 50.000 | Kết quả |
-|---|---|---|
+| --- | --- | --- |
 | A `0`, B `0` | `min(0, 0) = 0` | **Từ chối.** "B đang không nợ nhóm khoản nào. Nếu có chi phí phát sinh, hãy tạo khoản chi mới." |
 | A `+100.000`, B `−50.000`, C `−50.000` | `min(50, 100) = 50` | Cho phép |
 | A `+30.000`, B `−50.000`, C `+20.000` | `min(50, 30) = 30` | Chỉ cho đòi 30.000 — A chỉ được nhóm nợ 30.000, phần còn lại của B là của C |
@@ -405,6 +407,8 @@ Bộ lọc hỗ trợ: khoảng thời gian, danh mục, người đã trả, th
 
 Danh sách phân trang theo con trỏ (cursor) thay vì theo số trang, để không bị lặp hoặc sót bản ghi khi có khoản chi mới được thêm trong lúc người dùng đang cuộn.
 
+**Trên ứng dụng di động, tìm kiếm và lọc chạy trên kho cục bộ** (Mục 7.14), nên dùng được cả khi ngoại tuyến. Bộ lọc tại máy giữ đúng ngữ nghĩa của API: các điều kiện khác nhau kết hợp bằng AND, nhiều giá trị trong cùng một điều kiện là OR, luôn loại khoản chi đã xóa, từ khóa không phân biệt dấu và hoa thường. Tổng số tiền của tập kết quả được cộng tại máy bằng `BigInt` trên đúng tập đang hiển thị, nên danh sách và tổng luôn khớp nhau. API tìm kiếm ở máy chủ vẫn giữ cho việc xuất bảng kê (Mục 7.13).
+
 ### 7.12 Chuyển quyền chủ nhóm và rời nhóm
 
 Quy tắc "không thể rời nhóm khi số dư khác 0" tạo ra một ngõ cụt nếu không xử lý riêng vai trò chủ nhóm: chủ nhóm đã cân bằng công nợ và muốn rời đi sẽ khiến nhóm mất chủ vĩnh viễn — không ai mời được thành viên mới, không ai tạo được chi tiêu định kỳ, không ai lưu trữ được nhóm.
@@ -434,16 +438,22 @@ Do đó:
 4. Người dùng luôn nhìn thấy rõ dữ liệu nào đã đồng bộ và dữ liệu nào còn đang chờ.
 5. Thao tác chờ đồng bộ **không được gửi trùng** khi ứng dụng bị đóng và mở lại giữa chừng.
 
-**Yêu cầu bắt buộc về tính đúng đắn:** số dư hiển thị lúc ngoại tuyến là **giá trị tạm tính tại thiết bị**, và giao diện phải nói rõ điều đó. Máy chủ vẫn là nguồn sự thật duy nhất. Tuyệt đối không cho phép **tạo thanh toán** khi đang ngoại tuyến — thanh toán phụ thuộc vào số dư của cả nhóm tại thời điểm thực, mà thiết bị ngoại tuyến không thể biết người khác vừa làm gì.
+**Yêu cầu bắt buộc về tính đúng đắn:** số dư hiển thị lúc ngoại tuyến là **giá trị tạm tính tại thiết bị**, và giao diện phải nói rõ điều đó. Máy chủ vẫn là nguồn sự thật duy nhất.
+
+Cụ thể, ứng dụng **luôn tự tính** số dư, tổng chi tiêu và tổng tiền kết quả lọc từ kho cục bộ bằng đúng công thức ở Mục 6.1 — cả khi có mạng — để danh sách và số liệu không bao giờ lệch nhau. Có mạng và vừa đồng bộ xong thì con số này chính là con số của máy chủ tại mốc `revision` đã kéo về. Nhãn "số liệu tạm tính, chưa đồng bộ" hiện khi thiết bị đang ngoại tuyến **hoặc** lượt đồng bộ gần nhất của nhóm thất bại. Để lỗi đồng bộ không thể làm sai tiền một cách im lặng, **mỗi lần mở nhóm khi có mạng**, ứng dụng so số dư tự tính với số dư máy chủ trả về; lệch thì xóa bản sao của nhóm đó, kéo lại từ đầu và ghi log. Tuyệt đối không cho phép **tạo thanh toán** khi đang ngoại tuyến — thanh toán phụ thuộc vào số dư của cả nhóm tại thời điểm thực, mà thiết bị ngoại tuyến không thể biết người khác vừa làm gì.
 
 Cùng lý do đó, **mọi thao tác quản lý nhóm cũng bị cấm khi ngoại tuyến**, không được đưa vào hàng đợi chờ đồng bộ: **mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, bỏ lưu trữ nhóm, và chuyển quyền chủ nhóm**. Tất cả đều bị khóa bởi điều kiện phụ thuộc trạng thái *toàn nhóm* tại thời điểm thực (số dư của một hoặc nhiều thành viên khác, hoặc việc nhóm có đang có chủ hay không) — điều mà một thiết bị ngoại tuyến không có cách nào biết chắc. Ví dụ: A thấy số dư mình bằng 0 nên bấm rời nhóm lúc mất mạng; cùng lúc đó B (đang có mạng) tạo một khoản chi mới chia cho A, khiến số dư thật của A đã khác 0 trước khi thao tác rời của A kịp gửi lên — nếu cho phép rời ngoại tuyến, A sẽ trốn được nghĩa vụ vừa phát sinh. Nút/hành động tương ứng bị vô hiệu hoặc báo cần có mạng khi thiết bị đang ngoại tuyến, thay vì xếp vào hàng đợi.
 
-**Lưu trữ cục bộ (đã chốt).** Local storage trên thiết bị (qua `Hive`), lưu bản sao dữ liệu đã tải và hàng đợi thao tác chờ đồng bộ.
+**Lưu trữ cục bộ (đã chốt).** Local storage trên thiết bị (qua `Hive`, cụ thể là gói `hive_ce` — bản fork cộng đồng giữ nguyên API Hive v2, vì gói `hive` gốc đã ngừng bảo trì từ 06/2022), lưu bản sao dữ liệu đã tải và hàng đợi thao tác chờ đồng bộ. Bản sao gồm danh sách nhóm, chi tiết nhóm, **toàn bộ** khoản chi và thanh toán của mỗi nhóm đã mở, chỉ giữ các trường cần dùng.
+
+**Local-first (đã chốt).** Mọi màn hình đọc từ kho cục bộ, có mạng hay không cũng vậy; một bộ đồng bộ chạy nền kéo thay đổi về kho và màn hình tự cập nhật theo kho. Màn hình hiện dữ liệu ngay, không chờ request, và trực tuyến lẫn ngoại tuyến đi chung một luồng đọc.
 
 **Mô hình đồng bộ (đã chốt).** Tách riêng chiều đọc và chiều ghi:
 
 - **Ghi (thao tác của chính người dùng):** hàng đợi thao tác cục bộ, gửi lại **theo đúng thứ tự tạo ra** khi có mạng trở lại — không đồng bộ theo mốc thời gian thay đổi, vì cách xử lý xung đột ở trên (xóa luôn thắng, LWW theo timestamp đã hiệu chỉnh) cần biết thứ tự và loại của từng thao tác, thứ mà mô hình theo mốc thời gian không giữ được rõ ràng.
-- **Đọc (dữ liệu do người khác thay đổi):** **pull**, không dùng kênh đẩy (push/WebSocket) — bài toán này là xem số liệu khi mở app, không phải trò chuyện thời gian thực, nên không cần thêm hạ tầng ngoài REST API + hàng đợi đã chọn ở QĐ-6. Pull lại xảy ra khi: mở màn hình / app quay lại foreground; ngay sau khi tự mình ghi một khoản chi; và định kỳ mỗi **30 giây** trong lúc màn hình khoản chi đang mở ở foreground (dừng khi xuống nền, để không tốn pin và dữ liệu di động).
+- **Đọc (dữ liệu do người khác thay đổi):** **pull**, không dùng kênh đẩy (push/WebSocket) — bài toán này là xem số liệu khi mở app, không phải trò chuyện thời gian thực, nên không cần thêm hạ tầng ngoài REST API + hàng đợi đã chọn ở QĐ-6. Pull lại xảy ra khi: mở màn hình / app quay lại foreground; ngay sau khi tự mình ghi một khoản chi; định kỳ mỗi **30 giây** trong lúc màn hình khoản chi đang mở ở foreground (dừng khi xuống nền, để không tốn pin và dữ liệu di động); và khi mạng vừa có lại.
+
+  Mỗi lần pull chỉ kéo **phần đã thay đổi**: `GET /groups/:id/changes?since=<revision đã lưu>` trả về các khoản chi và thanh toán có `revision` lớn hơn — kể cả khoản chi đã xóa, để thiết bị xóa nó khỏi kho — cùng `revision` mới để lưu cho lần sau. Không dùng `updated_at` làm mốc: Postgres gắn `now()` theo thời điểm transaction *bắt đầu*, nên một thay đổi bắt đầu sớm nhưng commit muộn sẽ mang mốc nhỏ hơn mốc thiết bị đã lưu và bị bỏ sót vĩnh viễn. `revision` được cấp trong lúc dòng nhóm bị khóa tới khi commit nên luôn tăng đúng thứ tự commit.
 
 **Sơ đồ luồng đồng bộ.**
 
@@ -471,14 +481,16 @@ flowchart TD
     end
 
     subgraph DOC["Đọc — pull"]
-        Q["Mở màn hình / app resume"] --> R["Gọi API lấy dữ liệu mới"]
+        Q["Mở màn hình / app resume"] --> R["GET /groups/:id/changes<br/>?since=revision đã lưu"]
         S["Vừa tự ghi một khoản chi thành công"] --> R
         T["Định kỳ 30s khi màn hình<br/>khoản chi đang mở"] --> R
-        R --> U["Cập nhật kho local storage cục bộ"]
+        V["Mạng vừa có lại"] --> R
+        R --> U["Cập nhật kho local storage cục bộ<br/>(xóa khoản đã DELETED, upsert phần còn lại)<br/>lưu revision mới"]
+        U --> W["Màn hình đọc kho,<br/>tự tính số dư và tổng"]
     end
 ```
 
-**Số dư khi tạo thanh toán luôn lấy trực tiếp, không dùng bản đã pull định kỳ.** Vì tạo thanh toán bắt buộc phải có mạng (QT-22), màn hình tạo thanh toán gọi lại API lấy số dư mới nhất ngay khi mở, thay vì dùng số đã pull định kỳ trước đó để gợi ý số tiền. Trường hợp số dư giảm giữa lúc mở màn hình và lúc bấm xác nhận (ví dụ người kia vừa trả bớt) đã được QT-17 chặn sẵn ("kiểm tại lúc tạo"): thao tác bị từ chối, người dùng phải tạo lại theo số dư mới. Trường hợp số dư tăng lên không cần xử lý gì thêm — thanh toán thấp hơn số dư mới vẫn là thanh toán một phần hợp lệ, và số dư còn lại tự hiện đúng ở lần pull kế tiếp.
+**Số dư khi tạo thanh toán luôn mới nhất, không dùng bản đã pull định kỳ.** Vì tạo thanh toán bắt buộc phải có mạng (QT-22), màn hình tạo thanh toán **chạy một lượt đồng bộ ngay khi mở**, rồi mới tự tính số dư để gợi ý số tiền, thay vì dùng số đã pull định kỳ trước đó. Trường hợp số dư giảm giữa lúc mở màn hình và lúc bấm xác nhận (ví dụ người kia vừa trả bớt) đã được QT-17 chặn sẵn ("kiểm tại lúc tạo"): thao tác bị từ chối, người dùng phải tạo lại theo số dư mới. Trường hợp số dư tăng lên không cần xử lý gì thêm — thanh toán thấp hơn số dư mới vẫn là thanh toán một phần hợp lệ, và số dư còn lại tự hiện đúng ở lần pull kế tiếp.
 
 **Xử lý xung đột (đã chốt).** Xung đột ngoại tuyến rơi vào hai mức, xử lý khác nhau.
 
@@ -701,7 +713,7 @@ sequenceDiagram
 Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**. Kiểm tra phía ứng dụng chỉ để cải thiện trải nghiệm, không được coi là ràng buộc.
 
 | Mã | Quy tắc |
-|---|---|
+| --- | --- |
 | QT-01 | Tổng các phần chia phải bằng đúng số tiền khoản chi |
 | QT-02 | Tổng số dư của mọi thành viên trong một nhóm luôn bằng 0 |
 | QT-03 | Mọi số tiền là số nguyên VND, không âm, lưu bằng kiểu `decimal` phần thập phân bằng 0 và truyền qua API dưới dạng chuỗi (Mục 6.6) |
@@ -732,7 +744,7 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 ## 11. Yêu cầu phi chức năng
 
 | Nhóm | Yêu cầu cụ thể |
-|---|---|
+| --- | --- |
 | **Hiệu năng** | API đọc phản hồi dưới 500ms ở phân vị 95 với nhóm 20 thành viên và 500 khoản chi. Màn hình danh sách khoản chi phân trang. Tính số dư có bộ nhớ đệm Redis, vô hiệu khi có thay đổi |
 | **Bảo mật** | Toàn bộ giao tiếp qua HTTPS. Access token 15 phút, refresh token 7 ngày có xoay vòng và thu hồi. Kiểm tra quyền theo nhóm ở mọi endpoint. Webhook ký HMAC-SHA256. Không ghi thông tin nhạy cảm (token, số tài khoản) vào log |
 | **Tính sẵn sàng** | Lỗi thông báo hoặc lỗi cổng thanh toán không được làm hỏng chức năng lõi. Worker chết thì job vẫn nằm trong hàng đợi, xử lý lại khi worker sống lại |
@@ -747,31 +759,37 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 
 ```mermaid
 gantt
-    title Lộ trình 15 tuần
+    title Lộ trình dự án theo ngày
     dateFormat YYYY-MM-DD
-    axisFormat Tuần %W
+    axisFormat %d/%m
+    todayMarker off
 
-    section Mốc 1 — Xương sống công nợ
-    Chốt mô hình dữ liệu chung      :m0, 2026-09-01, 7d
-    Auth, nhóm, thành viên          :m1a, after m0, 14d
-    Khoản chi và 4 kiểu chia        :m1b, after m0, 21d
-    Số dư và thuật toán netting     :m1c, after m1b, 7d
-    Thanh toán thủ công, nhật ký    :m1d, after m1c, 7d
+    section Mốc 1 — Xương sống công nợ (21/9 – 4/10)
+    Chốt mô hình dữ liệu chung      :m0, 2026-09-21, 2d
+    Auth, nhóm, thành viên          :m1a, after m0, 3d
+    Khoản chi và 4 kiểu chia        :m1b, after m1a, 4d
+    Số dư và thuật toán netting     :m1c, after m1b, 2d
+    Thanh toán thủ công, nhật ký    :m1d, after m1c, 2d
 
-    section Mốc 2 — Xã hội và tổ chức
-    Kết bạn, QR, deep link          :m2a, after m1d, 14d
-    Nhãn nhóm và thống kê           :m2b, after m1d, 14d
-    Tìm kiếm, lọc, chuyển quyền     :m2c, after m1d, 7d
+    section Mốc 2 — Xã hội và tổ chức (5/10 – 14/10)
+    Kết bạn, QR, deep link          :m2a, 2026-10-05, 4d
+    Nhãn nhóm và thống kê           :m2b, 2026-10-05, 5d
+    Tìm kiếm, lọc, chuyển quyền     :m2c, after m2a, 4d
 
-    section Mốc 3 — Điểm nhấn kỹ thuật
-    Mock gateway và webhook         :m3a, after m2a, 14d
-    Notification worker và queue    :m3b, after m2a, 14d
-    Hoạt động ngoại tuyến (mobile)  :m3d, after m2a, 14d
-    Chi tiêu định kỳ                :m3c, after m3b, 7d
+    section Mốc 3 — Điểm nhấn kỹ thuật (15/10 – 25/10)
+    Mock gateway và webhook         :m3a, 2026-10-15, 4d
+    Notification worker và queue    :m3b, 2026-10-15, 4d
+    Hoạt động ngoại tuyến (mobile)  :m3d, 2026-10-15, 6d
+    Chi tiêu định kỳ                :m3c, after m3a, 3d
 
-    section Mốc 4 — Hoàn thiện
-    Lưu trữ nhóm, xuất CSV/PDF      :m4a, after m3c, 7d
-    Tài liệu, test, demo            :m4, after m3c, 14d
+    section Mốc 4 — Rà soát kỹ thuật, tài liệu (26/10 – 4/11)
+    Rà soát kỹ thuật                :m4a, 2026-10-26, 4d
+    Tài liệu hướng dẫn sử dụng      :m4b, 2026-10-26, 6d
+    Test và demo                    :m4c, after m4a, 3d
+
+    section Mốc 5 — Hoàn thiện (5/11 – trước thi 3 ngày)
+    Lưu trữ nhóm, xuất CSV/PDF      :m5a, 2026-11-05, 7d
+    Hoàn thiện sản phẩm             :m5b, after m5a, 7d
 ```
 
 **Vị trí của các hạng mục bổ sung:**
@@ -780,12 +798,12 @@ gantt
 - **Yêu cầu thanh toán** làm cùng module thanh toán chứ không tách thành hạng mục riêng: nó chỉ là một `SETTLEMENT` `PENDING` do chủ nợ tạo, cộng một phép kiểm giới hạn ở tầng service.
 - **Tìm kiếm, lọc và chuyển quyền chủ nhóm** thuộc Mốc 2 — đây là phần hoàn thiện trải nghiệm, không đụng tới lõi tài chính.
 - **Hoạt động ngoại tuyến** thuộc Mốc 3 và chạy **song song** với công việc webhook của backend, do người mobile phụ trách. Nhờ tách đôi như vậy, hai điểm nhấn kỹ thuật của đồ án — một phía backend, một phía mobile — không tranh nhau thời gian.
-- **Lưu trữ nhóm và xuất bảng kê** thuộc Mốc 4, là hạng mục cắt được nếu thiếu thời gian mà không ảnh hưởng phần còn lại.
+- **Lưu trữ nhóm và xuất bảng kê** thuộc Mốc 5, là hạng mục cắt được nếu thiếu thời gian mà không ảnh hưởng phần còn lại.
 
 **Phân công 5 người:**
 
 | Vai | Phụ trách |
-|---|---|
+| --- | --- |
 | **BE-1** (nhóm trưởng kỹ thuật) | `auth`, `users`, `friendships`, `groups`, `labels`, `admin` — và **chốt schema chung trong tuần 1** |
 | **BE-2** (người vững nhất) | `expenses`, `settlements`, `ledger`, `statistics` — **lõi tài chính** |
 | **BE-3** | `payments` + Mock Payment Gateway + `notifications` + worker + scheduler |
@@ -837,6 +855,7 @@ Rẻ để viết, giá trị cao nhất. Các ca bắt buộc:
 - Tạo yêu cầu thứ hai cho cùng một cặp khi yêu cầu cũ còn `PENDING` → bị từ chối.
 - Chủ nhóm rời nhóm khi chưa chuyển quyền → bị từ chối.
 - Gửi lại cùng một thao tác ngoại tuyến hai lần với cùng khóa chống trùng → chỉ ghi một bản ghi.
+- Hai transaction ghi cùng một nhóm chạy đồng thời → `revision` được cấp đúng thứ tự commit; khóa khoản chi khi thanh toán hoàn tất cũng làm tăng `revision`; `changes` trả cả khoản chi đã xóa.
 - Gửi số tiền có phần thập phân (`"1.5"`) qua API → DTO từ chối; kèm một ca ghi thẳng xuống cơ sở dữ liệu để chứng minh cột `decimal(20, 0)` làm tròn âm thầm, tức lớp chặn ở DTO là bắt buộc chứ không thừa.
 - Ghi số tiền âm xuống cột không âm → ràng buộc `CHECK (amount >= 0)` từ chối.
 - Thống kê và lọc theo số tiền → kết quả khớp đúng với tổng tính lại bằng `BigInt` ở tầng service.
@@ -862,7 +881,7 @@ Một mốc chỉ được coi là hoàn thành khi hội đủ ba điều kiệ
 ## 14. Rủi ro và biện pháp
 
 | Rủi ro | Mức độ | Biện pháp |
-|---|---|---|
+| --- | --- | --- |
 | Sai lệch tiền lẻ khi chia | Cao | Số nguyên VND trên cột `decimal` (QĐ-7, Mục 6.6) + tính bằng `BigInt` + quy tắc dồn dư cố định + property test Tầng 1 |
 | Cột `decimal(20, 0)` làm tròn âm thầm giá trị thập phân lọt xuống | Trung bình | DTO từ chối mọi số tiền có dấu thập phân (QT-24); ca kiểm thử Tầng 2 dành riêng cho tình huống này; `CHECK (amount >= 0)` chặn phần còn lại |
 | Webhook không hoạt động đúng lúc demo | Cao | Đường lui xác nhận thủ công luôn tồn tại; kịch bản demo không phụ thuộc hoàn toàn vào webhook |
@@ -872,6 +891,7 @@ Một mốc chỉ được coi là hoàn thành khi hội đủ ba điều kiệ
 | Người dùng không có tài khoản Google khi demo | Trung bình | Đường đăng nhập demo bằng email và mật khẩu (Mục 7.1) |
 | Sa đà vào tính năng AI đã hoãn | Trung bình | Đưa dứt khoát vào chương "Hướng phát triển", không viết code |
 | Đồng bộ ngoại tuyến sinh dữ liệu trùng hoặc sai lệch | Cao | Khóa chống trùng cho mọi thao tác chờ gửi (QT-23); cấm tạo thanh toán khi ngoại tuyến (QT-22); chốt cách xử lý xung đột trước khi viết mã (Mục 7.14) |
+| Kho cục bộ sót bản ghi khiến số dư tự tính sai mà không ai biết | Cao | Đồng bộ theo `revision` cấp đúng thứ tự commit thay vì `updated_at`; đối chiếu số dư với máy chủ mỗi lần mở nhóm, lệch thì kéo lại toàn bộ và ghi log (Mục 7.14); thanh toán luôn được QT-17 kiểm lại ở máy chủ |
 | Yêu cầu thanh toán bị dùng để tạo nợ khống | Thấp | Giới hạn `min(hai số dư)` chặn ngay tại lúc tạo (QT-17); mỗi cặp tối đa một yêu cầu `PENDING` (QT-18); bất biến "thanh toán không sinh nghĩa vụ" được kiểm tự động (Mục 6.2) |
 
 ---

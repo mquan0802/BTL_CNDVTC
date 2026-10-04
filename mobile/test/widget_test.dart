@@ -4,7 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:group_expense/core/auth/auth_service.dart';
 import 'package:group_expense/core/auth/token_storage.dart';
+import 'package:group_expense/core/offline/cache/offline_providers.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
+import 'package:group_expense/features/profile/data/profile_service.dart';
+import 'package:group_expense/features/profile/data/profile_storage.dart';
+import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/main.dart';
+
+import 'support/in_memory_local_store.dart';
 
 class FakeTokenStorage implements TokenStorage {
   @override
@@ -28,6 +35,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          localStoreProvider.overrideWithValue(InMemoryLocalStore()),
+          connectivityChangesProvider.overrideWithValue(const Stream<bool>.empty()),
           tokenStorageProvider.overrideWithValue(FakeTokenStorage()),
         ],
         child: const GroupExpenseApp(),
@@ -38,5 +47,48 @@ void main() {
     expect(find.byType(MaterialApp), findsOneWidget);
     expect(find.text('Số điện thoại hoặc Email'), findsOneWidget);
   });
+
+  testWidgets('chưa đăng nhập: khởi động app không gọi /users/me', (tester) async {
+    final profile = _CountingProfileService();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(FakeTokenStorage()),
+          localStoreProvider.overrideWithValue(InMemoryLocalStore()),
+          connectivityChangesProvider.overrideWithValue(const Stream<bool>.empty()),
+          profileServiceProvider.overrideWithValue(profile),
+          profileStorageProvider.overrideWithValue(_EmptyProfileStorage()),
+        ],
+        child: const GroupExpenseApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(profile.calls, 0);
+  });
 }
 
+
+class _CountingProfileService implements ProfileService {
+  int calls = 0;
+
+  @override
+  Future<Map<String, dynamic>> getOwnProfile() async {
+    calls++;
+    return {'id': 'u1', 'displayName': 'X', 'email': 'x@x', 'avatarUrl': null, 'isAdmin': false};
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _EmptyProfileStorage implements ProfileStorage {
+  @override
+  Future<UserProfile?> readProfile() async => null;
+
+  @override
+  Future<void> saveProfile(UserProfile profile) async {}
+
+  @override
+  Future<void> clear() async {}
+}

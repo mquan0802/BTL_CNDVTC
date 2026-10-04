@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
 import '../../friends/data/friends_service.dart';
@@ -623,6 +624,8 @@ class ProfileScreen extends ConsumerWidget {
               Navigator.pop(dialogContext);
               await ref.read(authServiceProvider).signOut();
               await ref.read(profileStorageProvider).clear();
+              await ref.read(localStoreProvider).clearAll();
+              ref.invalidate(authStatusProvider);
               ref.invalidate(userProfileNotifierProvider);
               if (context.mounted) {
                 context.go(AppRoute.login);

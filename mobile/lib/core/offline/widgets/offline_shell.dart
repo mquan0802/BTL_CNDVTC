@@ -1,0 +1,101 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../auth/auth_service.dart';
+import '../../format/formatters.dart';
+import '../cache/network_status.dart';
+import '../cache/offline_providers.dart';
+
+/// Bọc toàn app (qua `builder` của MaterialApp.router): hiện thanh ngoại tuyến và
+/// kích hoạt đồng bộ mọi nhóm khi app quay lại foreground hoặc mạng có lại.
+class OfflineShell extends ConsumerStatefulWidget {
+  const OfflineShell({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  ConsumerState<OfflineShell> createState() => _OfflineShellState();
+}
+
+class _OfflineShellState extends ConsumerState<OfflineShell> with WidgetsBindingObserver {
+  StreamSubscription<bool>? _connectivity;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _connectivity = ref.read(connectivityChangesProvider).listen((hasConnection) {
+      ref.read(deviceOnlineProvider.notifier).set(hasConnection);
+      if (hasConnection) {
+        _syncAll();
+      } else {
+        ref.read(networkStatusProvider.notifier).set(NetworkStatus.offline);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivity?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncAll();
+  }
+
+  // ponytail: chưa đăng nhập thì lượt đồng bộ nhận 401 và chỉ ghi log; thêm kiểm tra
+  // phiên đăng nhập ở đây nếu log gây nhiễu.
+  // Shell bọc cả màn đăng nhập: chưa có phiên thì không gọi API nào (tránh 401 khi khởi động).
+  Future<void> _syncAll() async {
+    if (ref.read(networkStatusProvider) == NetworkStatus.offline) return;
+    if (await ref.read(authServiceProvider).checkSession() != AuthStatus.authenticated) return;
+    ref.read(groupSyncEngineProvider).syncMyGroups();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(networkStatusProvider, (previous, next) {
+      if (previous == NetworkStatus.offline && next == NetworkStatus.online) _syncAll();
+    });
+    ref.watch(connectionHeartbeatProvider);
+    // Thanh báo chỉ hiện khi MÁY mất mạng; server chết thì vẫn xem dữ liệu cục bộ, không báo ngoại tuyến.
+    final offline = !ref.watch(deviceOnlineProvider);
+    final lastSyncedAt = ref.watch(groupSyncMetaProvider(groupsMetaKey)).value?.lastSyncedAt;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Column(
+      children: [
+        if (offline)
+          Material(
+            color: colorScheme.inverseSurface,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Row(
+                  children: [
+                    Icon(Icons.cloud_off_rounded, size: 16, color: colorScheme.onInverseSurface),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        lastSyncedAt == null
+                            ? 'Ngoại tuyến'
+                            : 'Ngoại tuyến · dữ liệu cập nhật lúc ${formatDateTimeForDisplay(lastSyncedAt.toLocal())}',
+                        style: TextStyle(fontSize: 12, color: colorScheme.onInverseSurface),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        Expanded(child: widget.child),
+      ],
+    );
+  }
+}

@@ -30,6 +30,15 @@ class GroupMember {
       joinedAt: DateTime.parse(json['joinedAt'] as String),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'userId': userId,
+        'displayName': displayName,
+        'avatarUrl': avatarUrl,
+        'role': role,
+        'joinedAt': joinedAt.toIso8601String(),
+      };
 }
 
 class GroupSummary {
@@ -62,6 +71,15 @@ class GroupSummary {
       myBalance: json['myBalance'] as String?,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'avatarUrl': avatarUrl,
+        'status': status,
+        'myRole': myRole,
+        'myBalance': myBalance,
+      };
 }
 
 class GroupDetail {
@@ -112,6 +130,16 @@ class GroupDetail {
           .toList(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'avatarUrl': avatarUrl,
+        'status': status,
+        'myRole': myRole,
+        'joinApproval': joinApproval,
+        'members': [for (final m in members) m.toJson()],
+      };
 }
 
 class GroupsService {
@@ -145,6 +173,15 @@ class GroupsService {
       if (user?['userId'] == userId) return b['balance'] as String;
     }
     return '0';
+  }
+
+  /// Số dư của mọi thành viên: memberId → MoneyString có dấu. Dùng để đối chiếu với số tự tính ở máy.
+  Future<Map<String, String>> getBalances(String groupId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/groups/$groupId/balances');
+    final list = (response.data!['data'] as Map<String, dynamic>)['balances'] as List<dynamic>;
+    return {
+      for (final b in list.whereType<Map<String, dynamic>>()) b['memberId'] as String: b['balance'] as String,
+    };
   }
 
   /// `joinApproval`: 'REQUIRED' = trưởng nhóm duyệt, 'AUTO' = tự động thêm.

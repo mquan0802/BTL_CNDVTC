@@ -5,13 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../../groups/data/groups_service.dart';
 import '../../groups/presentation/create_group_screen.dart';
-
-final _myGroupsProvider = FutureProvider.autoDispose<List<GroupSummary>>(
-  (ref) => ref.watch(groupsServiceProvider).listMyGroups(),
-);
 
 /// Màn hình Home chính — hiển thị tổng quan chi tiêu nhóm.
 ///
@@ -382,7 +379,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 isHighlighted: false,
                 onTap: () => showCreateGroupSheet(context).then((result) {
                   if (result == null) return;
-                  ref.invalidate(_myGroupsProvider);
+                  ref.read(groupSyncEngineProvider).syncMyGroups();
                   if (!mounted) return;
                   context.push('${AppRoute.groups}/${result.id}');
                 }),
@@ -469,9 +466,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   // ─── Recent Groups ───────────────────────────────────────────────────────
 
+  Widget _buildGroupsSkeleton(BuildContext context) => Column(
+        children: [
+          for (var i = 0; i < 3; i++) ...[
+            _buildGroupCardSkeleton(context),
+            const SizedBox(height: 12),
+          ],
+        ],
+      );
+
   Widget _buildRecentGroups(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final groupsAsync = ref.watch(_myGroupsProvider);
+    ref.watch(myGroupsOpenRefreshProvider);
+    final groupsAsync = ref.watch(myGroupsProvider);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -505,27 +512,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           const SizedBox(height: 14),
 
           groupsAsync.when(
-            loading: () => Column(
-              children: [
-                for (var i = 0; i < 3; i++) ...[
-                  _buildGroupCardSkeleton(context),
-                  const SizedBox(height: 12),
-                ],
-              ],
-            ),
+            loading: () => _buildGroupsSkeleton(context),
             error: (err, _) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Row(
                 children: [
                   Expanded(child: Text(AppFailure.fromDio(err).message ?? 'Không tải được danh sách nhóm')),
                   TextButton(
-                    onPressed: () => ref.invalidate(_myGroupsProvider),
+                    onPressed: () => ref.read(groupSyncEngineProvider).syncMyGroups(force: true),
                     child: const Text('Thử lại'),
                   ),
                 ],
               ),
             ),
-            data: (groups) => groups.isEmpty
+            // null = máy chưa từng tải danh sách nhóm: vẫn là skeleton, không phải "chưa có nhóm".
+            data: (groups) => groups == null
+                ? _buildGroupsSkeleton(context)
+                : groups.isEmpty
                 ? const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
                     child: Text('Bạn chưa tham gia nhóm nào'),

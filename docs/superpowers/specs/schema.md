@@ -11,7 +11,7 @@ Tài liệu này là sản phẩm của gói **G0-1** ([kế hoạch Đợt 0](.
 ## 1. Quyết định đã chốt
 
 | Quyết định | Lựa chọn | Lý do |
-|---|---|---|
+| --- | --- | --- |
 | **Khóa chính** | UUID, sinh bằng `gen_random_uuid()` (cần `CREATE EXTENSION pgcrypto`, bật ở migration đầu tiên) | Thiết bị ngoại tuyến phải sinh id **trước khi** gửi lên máy chủ để hiển thị ngay khoản chi "chờ đồng bộ" (Mục 7.14) — bigint tự tăng không làm được việc này vì id chỉ có sau khi máy chủ ghi xong. |
 | **`group_members` có `id` riêng** | Không dùng khóa chính ghép `(group_id, user_id)` | Mọi tính toán tài chính (`expenses`, `expense_shares`, `settlements`) tham chiếu tới bản ghi này chứ không tham chiếu thẳng `users`, nhờ đó người đã rời nhóm vẫn giữ nguyên lịch sử (Mục 5, Mục 7.12). |
 | **Đơn vị thời gian** | `timestamptz` cho mọi cột thời gian | Không dùng `timestamp` trần vì client (Flutter) và server có thể ở múi giờ khác nhau; đồng bộ ngoại tuyến (Mục 7.14) cần thời điểm tuyệt đối. |
@@ -92,7 +92,7 @@ erDiagram
 Mặc định trong lược đồ này, mọi bảng tài chính dùng khóa ngoại `ON DELETE RESTRICT` (không cho xóa dây chuyền dữ liệu tiền). Ba ngoại lệ dưới đây bỏ khóa ngoại có chủ đích:
 
 | Cột | Vì sao không có FK |
-|---|---|
+| --- | --- |
 | `ledger_entries.group_id`, `.actor_user_id`, `.target_id` | `target_id` vốn đã đa hình (trỏ tới `expenses`, `settlements`, `group_members`... tùy `target_type`) nên không thể mang khóa ngoại. Bỏ luôn FK ở `group_id`/`actor_user_id` để cả bảng nhất quán một kiểu, thay vì hai cột có ràng buộc còn một cột thì không. Rủi ro ghi sai id được giảm thiểu vì mọi lệnh ghi nhật ký nằm cùng transaction với thao tác nghiệp vụ sinh ra nó, lấy giá trị trực tiếp từ bản ghi vừa ghi chứ không từ đầu vào người dùng. |
 | `webhook_events.ref_code` | Bảng này phải ghi được **cả những webhook mang chữ ký sai hoặc `ref_code` không tồn tại** — đúng ba kịch bản demo bắt buộc ở Mục 8.2 của đặc tả (chữ ký sai, lặp lại, phát lại). Nếu là khóa ngoại `NOT NULL`, chính webhook giả mạo cần lưu lại làm bằng chứng lại là cái không ghi xuống được. Đối soát ra đúng `payment_intent`/`settlement` là việc của tầng service khi xử lý, không phải ràng buộc ở tầng lưu trữ. |
 | `idempotency_keys.target_id` | Đa hình, cùng lý do với `ledger_entries.target_id`. Riêng `idempotency_keys.user_id` vẫn giữ khóa ngoại vì cột đó luôn gắn với đúng một tài khoản có thật. |
@@ -105,15 +105,15 @@ Quy ước chung áp dụng cho mọi bảng, không nhắc lại ở từng dò
 
 ### 4.1 `users`
 | Cột | Kiểu | Ghi chú |
-|---|---|---|
+| --- | --- | --- |
 | email | varchar(255) | `UNIQUE`, `NOT NULL` |
 | google_id | varchar(255) | `UNIQUE`, `NULL` |
 | password_hash | varchar(255) | `NULL` — chỉ tài khoản demo (Mục 7.1) |
 | username | varchar(100) | `NOT NULL` |
-| avatar_url | text | |
+| avatar_url | text |  |
 | status | varchar(20) | `CHECK IN ('ACTIVE','LOCKED')` |
 | bank_code, bank_account_no, bank_account_name | varchar | `NULL` — tài khoản nhận tiền để sinh VietQR (Mục 9.2) |
-| created_at, updated_at | timestamptz | |
+| created_at, updated_at | timestamptz |  |
 
 ### 4.2 `refresh_tokens`
 `user_id` → `users` (`CASCADE`) · `token_hash` `UNIQUE` · `expires_at` · `revoked_at` (rotation/thu hồi, QT-14) · index `(user_id)`.
@@ -141,7 +141,7 @@ Khóa chính ghép `(group_label_id, group_id)`, không có cột `id` riêng. `
 
 ### 4.10 `expenses`
 | Cột | Ghi chú |
-|---|---|
+| --- | --- |
 | group_id | → `groups` (`RESTRICT`) |
 | category_id | → `expense_categories` (`SET NULL`), luôn được `NULL` |
 | paid_by_member_id | → `group_members` (`RESTRICT`) — **người đã trả tiền**, dùng trong công thức số dư Mục 6.1 |
@@ -152,7 +152,7 @@ Khóa chính ghép `(group_label_id, group_id)`, không có cột `id` riêng. `
 | status | `CHECK IN ('ACTIVE','LOCKED','DELETED')` — vòng đời Mục 7.4 |
 | version | `integer NOT NULL DEFAULT 1` — khóa lạc quan (QT-19) |
 | revision | `bigint NOT NULL DEFAULT 0` — số `groups.revision` tại lần ghi gần nhất, do trigger gán; dùng cho `GET /groups/:id/changes` (G3-6). Khác `version`: `version` riêng từng khoản chi, `revision` chung cả nhóm |
-| spent_at, created_at, updated_at | |
+| spent_at, created_at, updated_at |  |
 
 Index `(group_id, spent_at DESC, id DESC)` — phân trang theo con trỏ (Mục 7.11) · index `(group_id, revision)` — đồng bộ theo phần thay đổi (G3-6).
 
@@ -163,14 +163,14 @@ Trigger `BEFORE INSERT OR UPDATE ... FOR EACH ROW EXECUTE FUNCTION bump_group_re
 
 ### 4.12 `settlements`
 | Cột | Ghi chú |
-|---|---|
+| --- | --- |
 | group_id | → `groups` (`RESTRICT`) |
 | payer_member_id, payee_member_id, created_by_member_id | → `group_members` (`RESTRICT`) — không trỏ thẳng `users` |
 | amount | `CHECK (>= 0)` |
 | currency_code | `varchar(3) NOT NULL DEFAULT 'VND'` — mã tiền tệ ISO 4217 |
 | payment_method | `CHECK IN ('MANUAL','GATEWAY')` |
 | status | `CHECK IN ('PENDING','AWAITING_CONFIRMATION','COMPLETED','REJECTED','CANCELLED')` — `PENDING` dùng chung cho cả thanh toán qua cổng lẫn yêu cầu thanh toán do chủ nợ tạo (Mục 7.5); `AWAITING_CONFIRMATION` là bước giữa của đường thủ công |
-| confirmed_at | |
+| confirmed_at |  |
 | revision | `bigint NOT NULL DEFAULT 0` — như `expenses.revision` (G3-6) |
 
 Trigger `bump_group_revision()` như `expenses` (G3-6) · `CHECK (payer_member_id <> payee_member_id)` · index `(group_id, revision)` · index `(group_id, status)` · index `UNIQUE` một phần trên `(group_id, LEAST(payer,payee), GREATEST(payer,payee)) WHERE status='PENDING'` — tối đa một yêu cầu `PENDING` mỗi cặp mỗi nhóm, bất kể chiều (QT-18).

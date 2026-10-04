@@ -18,6 +18,7 @@ import { GroupsModule } from './modules/groups/groups.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { OwnershipModule } from './modules/groups/ownership/ownership.module';
 import { SettlementsModule } from './modules/settlements/settlements.module';
+import { SyncModule } from './modules/sync/sync.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { UsersModule } from './modules/users/users.module';
 import { SharedModule } from './shared/shared.module';
@@ -53,6 +54,7 @@ import { SharedModule } from './shared/shared.module';
     LedgerModule,
     ExpensesModule,
     ExpenseSearchModule,
+    SyncModule,
     BalancesModule,
     SettlementsModule
 

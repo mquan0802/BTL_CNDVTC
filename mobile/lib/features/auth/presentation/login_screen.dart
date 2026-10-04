@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
 import '../../profile/data/profile_storage.dart';
@@ -37,6 +38,9 @@ class _LoginScreenState extends State<LoginScreen> {
   /// ai đăng nhập) vẫn giữ dữ liệu của tài khoản trước đó, kể cả cờ `isAdmin`.
   Future<void> _resetProfileForNewSession(WidgetRef ref) async {
     await ref.read(profileStorageProvider).clear();
+    // Kho cục bộ thuộc về một tài khoản; đăng nhập mới thì bỏ dữ liệu của phiên trước.
+    await ref.read(localStoreProvider).clearAll();
+    ref.invalidate(authStatusProvider);
     ref.invalidate(userProfileNotifierProvider);
   }
 

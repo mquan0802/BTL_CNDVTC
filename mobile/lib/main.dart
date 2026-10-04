@@ -2,8 +2,12 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/auth/auth_service.dart';
 import 'core/config/app_config.dart';
 import 'core/logging/app_logger.dart';
+import 'core/offline/cache/offline_providers.dart';
+import 'core/offline/storage/hive_local_store.dart';
+import 'core/offline/widgets/offline_shell.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/maintenance_screen.dart';
@@ -28,7 +32,13 @@ Future<void> main() async {
     );
   };
 
-  runApp(const ProviderScope(child: GroupExpenseApp()));
+  final localStore = await HiveLocalStore.open();
+  runApp(
+    ProviderScope(
+      overrides: [localStoreProvider.overrideWithValue(localStore)],
+      child: const GroupExpenseApp(),
+    ),
+  );
 }
 
 class GroupExpenseApp extends ConsumerWidget {
@@ -45,8 +55,9 @@ class GroupExpenseApp extends ConsumerWidget {
     }
 
     final router = ref.watch(routerProvider);
-    final profileAsync = ref.watch(userProfileNotifierProvider);
-    final isDarkMode = profileAsync.value?.darkMode ?? false;
+    // Chỉ đọc hồ sơ khi đã có phiên: ở màn đăng nhập không được gọi /users/me.
+    final authenticated = ref.watch(authStatusProvider).value == AuthStatus.authenticated;
+    final isDarkMode = authenticated ? (ref.watch(userProfileNotifierProvider).value?.darkMode ?? false) : false;
 
     return MaterialApp.router(
       title: 'Quản lý chi tiêu nhóm',
@@ -55,6 +66,7 @@ class GroupExpenseApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       routerConfig: router,
+      builder: (context, child) => OfflineShell(child: child ?? const SizedBox.shrink()),
     );
   }
 }
