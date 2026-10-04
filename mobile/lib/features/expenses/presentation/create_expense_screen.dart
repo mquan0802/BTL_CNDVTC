@@ -12,18 +12,21 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/safe_dropdown_form_field.dart';
 import '../../../core/widgets/shimmer.dart';
+import '../../../core/offline/cache/offline_providers.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/expenses_service.dart';
 import '../domain/split_method.dart';
 
-final _myGroupsForExpenseProvider = FutureProvider.autoDispose<List<GroupSummary>>(
-  (ref) => ref.watch(groupsServiceProvider).listMyGroups(),
+/// Đọc từ kho cục bộ; bỏ qua trạng thái "chưa từng tải" (null) để form chờ tới khi có dữ liệu.
+final _myGroupsForExpenseProvider = StreamProvider.autoDispose<List<GroupSummary>>(
+  (ref) => ref.watch(groupsRepositoryProvider).watchMyGroups().where((g) => g != null).map((g) => g!),
 );
 
-final _groupDetailForExpenseProvider = FutureProvider.autoDispose.family<GroupDetail, String>(
-  (ref, groupId) => ref.watch(groupsServiceProvider).getDetail(groupId),
-);
+final _groupDetailForExpenseProvider = StreamProvider.autoDispose.family<GroupDetail, String>((ref, groupId) {
+  ref.read(groupSyncEngineProvider).refresh(groupId);
+  return ref.watch(groupsRepositoryProvider).watchGroupDetail(groupId).where((d) => d != null).map((d) => d!);
+});
 
 final _expenseDetailProvider = FutureProvider.autoDispose.family<ExpenseDetail, String>(
   (ref, expenseId) => ref.watch(expensesServiceProvider).getExpense(expenseId),

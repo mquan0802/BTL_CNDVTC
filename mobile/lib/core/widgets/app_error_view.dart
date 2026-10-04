@@ -14,9 +14,8 @@ class AppErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appFailure = failure is AppFailure
-        ? failure! as AppFailure
-        : NetworkFailure(failure?.toString());
+    // fromDio đổi DioException/ApiException thành thông báo tiếng Việt; không hiện chuỗi kỹ thuật.
+    final appFailure = failure == null ? const NetworkFailure() : AppFailure.fromDio(failure!);
 
     return Center(
       child: Padding(

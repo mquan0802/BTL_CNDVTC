@@ -3,39 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/format/formatters.dart';
+import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/shimmer.dart';
-import '../../expenses/data/expenses_service.dart';
 import '../../friends/data/friends_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/groups_service.dart';
 import 'create_group_screen.dart';
 
-final _myGroupsProvider = FutureProvider.autoDispose<List<GroupSummary>>(
-  (ref) => ref.watch(groupsServiceProvider).listMyGroups(),
-);
-
 final _friendsProvider = FutureProvider.autoDispose<List<Friend>>(
   (ref) => ref.watch(friendsServiceProvider).getFriends(),
-);
-
-/// Số khoản chi + tổng chi + số dư của tôi trong 1 nhóm. Danh sách `/groups`
-/// chưa trả về số liệu tổng hợp nên mỗi thẻ tự gọi 3 API.
-// ponytail: N+1 request theo số nhóm, gộp vào response `/groups` nếu danh sách nhóm dài.
-final _groupStatsProvider =
-    FutureProvider.autoDispose.family<({int expenseCount, String totalSpent, String myBalance}), String>(
-  (ref, groupId) async {
-    final myUserId = (await ref.watch(userProfileNotifierProvider.future)).id;
-    final expenses = ref.watch(expensesServiceProvider);
-    final (page, totalSpent, balance) = await (
-      expenses.listExpenses(groupId),
-      expenses.getTotalSpent(groupId),
-      ref.watch(groupsServiceProvider).getMyBalance(groupId, myUserId),
-    ).wait;
-    return (expenseCount: page.total, totalSpent: totalSpent, myBalance: balance);
-  },
 );
 
 /// Cùng bộ màu avatar chữ cái với màn chi tiết nhóm: (nền, chữ).
@@ -56,14 +36,15 @@ class MyGroupsScreen extends ConsumerWidget {
   Future<void> _createGroup(BuildContext context, WidgetRef ref) async {
     final result = await showCreateGroupSheet(context);
     if (result == null) return;
-    ref.invalidate(_myGroupsProvider);
+    ref.read(groupSyncEngineProvider).syncMyGroups();
     if (context.mounted) context.push('${AppRoute.groups}/${result.id}');
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final groupCount = ref.watch(_myGroupsProvider).value?.length;
+    ref.watch(myGroupsOpenRefreshProvider);
+    final groupCount = ref.watch(myGroupsProvider).value?.length;
     final friendCount = ref.watch(_friendsProvider).value?.length;
 
     return DefaultTabController(
@@ -192,27 +173,38 @@ class _GroupsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return AsyncValueView<List<GroupSummary>>(
-      value: ref.watch(_myGroupsProvider),
-      onRetry: () => ref.invalidate(_myGroupsProvider),
+    final deviceOffline = !ref.watch(deviceOnlineProvider);
+    return AsyncValueView<List<GroupSummary>?>(
+      value: ref.watch(myGroupsProvider),
       loading: (_) => ListView(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         children: const [SkeletonListTile(), SkeletonListTile(), SkeletonListTile()],
       ),
-      data: (groups) => groups.isEmpty
-          ? const EmptyStateView(message: 'Bạn chưa tham gia nhóm nào', icon: Icons.group_outlined)
-          : RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(_groupStatsProvider);
-                return ref.refresh(_myGroupsProvider.future);
-              },
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-                itemCount: groups.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
-                itemBuilder: (context, i) => _GroupCard(group: groups[i], palette: _avatarPalette[i % _avatarPalette.length]),
-              ),
-            ),
+      data: (groups) {
+        if (groups == null) {
+          return deviceOffline
+              ? const EmptyStateView(
+                  message: 'Chưa có dữ liệu ngoại tuyến. Cần kết nối mạng một lần để tải.',
+                  icon: Icons.cloud_off_rounded,
+                )
+              : ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: const [SkeletonListTile(), SkeletonListTile(), SkeletonListTile()],
+                );
+        }
+        if (groups.isEmpty) {
+          return const EmptyStateView(message: 'Bạn chưa tham gia nhóm nào', icon: Icons.group_outlined);
+        }
+        return RefreshIndicator(
+          onRefresh: () => ref.read(groupSyncEngineProvider).syncMyGroups(force: true),
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+            itemCount: groups.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            itemBuilder: (context, i) => _GroupCard(group: groups[i], palette: _avatarPalette[i % _avatarPalette.length]),
+          ),
+        );
+      },
     );
   }
 }
@@ -226,7 +218,16 @@ class _GroupCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final stats = ref.watch(_groupStatsProvider(group.id)).value;
+    final finance = ref.watch(groupFinanceProvider(group.id)).value;
+    final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
+    // Nhóm chưa đồng bộ lần nào trên máy: chưa có số tự tính nên hiện skeleton.
+    final stats = finance == null || !finance.synced
+        ? null
+        : (
+            expenseCount: finance.expenseCount,
+            totalSpent: finance.totalSpent,
+            myBalance: finance.balanceOfUser(myUserId),
+          );
     final initial = group.name.isEmpty ? '?' : group.name[0].toUpperCase();
     final role = group.myRole == 'OWNER' ? 'Chủ nhóm' : 'Thành viên';
     void open() => context.push('${AppRoute.groups}/${group.id}');
@@ -277,7 +278,9 @@ class _GroupCard extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     stats == null
-                        ? const Shimmer(child: SkeletonBox(width: 70, height: 16))
+                        ? (finance == null
+                            ? const Shimmer(child: SkeletonBox(width: 70, height: 16))
+                            : Text('—', style: TextStyle(color: colorScheme.onSurfaceVariant)))
                         : _BalanceLabel(balance: stats.myBalance),
                   ],
                 ),
@@ -291,7 +294,9 @@ class _GroupCard extends ConsumerWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: stats == null
-                          ? const Shimmer(child: SkeletonBox(width: 90, height: 12))
+                          ? (finance == null
+                              ? const Shimmer(child: SkeletonBox(width: 90, height: 12))
+                              : Text('Chưa đồng bộ', style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant)))
                           : Text(
                               'Tổng chi: ${formatVndForDisplay(stats.totalSpent)}',
                               style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),

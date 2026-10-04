@@ -6,6 +6,7 @@ import '../logging/app_logger.dart';
 import '../auth/token_storage.dart';
 import 'api_exception.dart';
 import 'auth_interceptor.dart';
+import '../offline/cache/network_status.dart';
 
 /// Provider cấp đối tượng Dio dùng chung cho toàn ứng dụng.
 ///
@@ -27,6 +28,8 @@ final dioProvider = Provider<Dio>((ref) {
     ),
   );
 
+  // Đặt trước các interceptor khác để thấy DioException gốc (trạng thái mạng dựa vào loại lỗi).
+  dio.interceptors.add(NetworkStatusInterceptor((status) => ref.read(networkStatusProvider.notifier).set(status)));
   if (AppConfig.enableNetworkLog) {
     dio.interceptors.add(_LoggingInterceptor());
   }

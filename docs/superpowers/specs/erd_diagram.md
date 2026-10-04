@@ -274,84 +274,84 @@ erDiagram
 
 ### 🔐 Xác thực & Người dùng
 
-| Bảng             | Mục đích                                          |
-| ---------------- | ------------------------------------------------- |
-| `users`          | Tài khoản đăng nhập (Google / demo email)         |
+| Bảng | Mục đích |
+| --- | --- |
+| `users` | Tài khoản đăng nhập (Google / demo email) |
 | `refresh_tokens` | Token phiên, lưu hash, hỗ trợ xoay vòng & thu hồi |
 
 ### 👥 Quan hệ xã hội
 
-| Bảng              | Mục đích                                             |
-| ----------------- | ---------------------------------------------------- |
-| `friendships`     | Bạn bè hai chiều đã chấp nhận (chuẩn hóa low < high) |
-| `friend_requests` | Lời mời kết bạn đang chờ/đã xử lý                    |
+| Bảng | Mục đích |
+| --- | --- |
+| `friendships` | Bạn bè hai chiều đã chấp nhận (chuẩn hóa low < high) |
+| `friend_requests` | Lời mời kết bạn đang chờ/đã xử lý |
 
 ### 📋 Nhóm & Thành viên
 
-| Bảng                 | Mục đích                                                        |
-| -------------------- | --------------------------------------------------------------- |
-| `groups`             | Nhóm chi tiêu (ACTIVE / ARCHIVED)                               |
-| `group_members`      | Tư cách thành viên — **mọi bảng tài chính tham chiếu bảng này** |
-| `group_labels`       | Nhãn phân loại nhóm (riêng tư từng người)                       |
-| `group_label_map`    | Bảng nối N-N: nhãn ↔ nhóm                                       |
-| `expense_categories` | Danh mục khoản chi theo nhóm                                    |
-| `group_settings`     | Cấu hình nhóm 1-1 (`join_approval`: REQUIRED / AUTO)            |
-| `group_invites`      | Lời mời vào nhóm qua deep link (LINK) hoặc mã QR                |
-| `group_join_requests`| Yêu cầu vào nhóm chờ trưởng nhóm duyệt                          |
+| Bảng | Mục đích |
+| --- | --- |
+| `groups` | Nhóm chi tiêu (ACTIVE / ARCHIVED) |
+| `group_members` | Tư cách thành viên — **mọi bảng tài chính tham chiếu bảng này** |
+| `group_labels` | Nhãn phân loại nhóm (riêng tư từng người) |
+| `group_label_map` | Bảng nối N-N: nhãn ↔ nhóm |
+| `expense_categories` | Danh mục khoản chi theo nhóm |
+| `group_settings` | Cấu hình nhóm 1-1 (`join_approval`: REQUIRED / AUTO) |
+| `group_invites` | Lời mời vào nhóm qua deep link (LINK) hoặc mã QR |
+| `group_join_requests` | Yêu cầu vào nhóm chờ trưởng nhóm duyệt |
 
 ### ⚙️ Cấu hình chung
 
-| Bảng            | Mục đích                                                                  |
-| --------------- | ------------------------------------------------------------------------- |
-| `share_channels` | Danh mục kênh chia sẻ liên kết kết bạn do admin cấu hình (không FK)      |
+| Bảng | Mục đích |
+| --- | --- |
+| `share_channels` | Danh mục kênh chia sẻ liên kết kết bạn do admin cấu hình (không FK) |
 
 ### 💰 Lõi tài chính
 
-| Bảng             | Mục đích                                                                   |
-| ---------------- | -------------------------------------------------------------------------- |
-| `expenses`       | Khoản chi với khóa lạc quan (`version`) và vòng đời 3 trạng thái           |
-| `expense_shares` | Phần chia của từng thành viên (Σ = amount)                                 |
-| `settlements`    | Thanh toán + yêu cầu thanh toán (dùng chung bảng, phân biệt bằng `status`) |
+| Bảng | Mục đích |
+| --- | --- |
+| `expenses` | Khoản chi với khóa lạc quan (`version`) và vòng đời 3 trạng thái |
+| `expense_shares` | Phần chia của từng thành viên (Σ = amount) |
+| `settlements` | Thanh toán + yêu cầu thanh toán (dùng chung bảng, phân biệt bằng `status`) |
 
 ### 🔄 Cổng thanh toán giả lập
 
-| Bảng              | Mục đích                                                           |
-| ----------------- | ------------------------------------------------------------------ |
+| Bảng | Mục đích |
+| --- | --- |
 | `payment_intents` | QR VietQR + mã tham chiếu để đối soát webhook (1-1 với settlement) |
-| `webhook_events`  | Nhật ký thô mọi webhook (kể cả giả mạo)                            |
+| `webhook_events` | Nhật ký thô mọi webhook (kể cả giả mạo) |
 
 ### 📝 Nhật ký & Chống trùng
 
-| Bảng               | Mục đích                                                        |
-| ------------------ | --------------------------------------------------------------- |
-| `ledger_entries`   | Sổ bất biến (chỉ INSERT), không FK — ghi mọi thao tác tài chính |
-| `idempotency_keys` | Chống trùng thao tác từ hàng đợi offline mobile                 |
+| Bảng | Mục đích |
+| --- | --- |
+| `ledger_entries` | Sổ bất biến (chỉ INSERT), không FK — ghi mọi thao tác tài chính |
+| `idempotency_keys` | Chống trùng thao tác từ hàng đợi offline mobile |
 
 ### 🔁 Chi tiêu định kỳ
 
-| Bảng              | Mục đích                                    |
-| ----------------- | ------------------------------------------- |
+| Bảng | Mục đích |
+| --- | --- |
 | `recurring_rules` | Quy tắc sinh khoản chi tự động/cần xác nhận |
 
 ---
 
 ## Các ràng buộc đặc biệt đáng chú ý
 
-| Ràng buộc                                               | Bảng                                        | Giải thích                                                    |
-| ------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- |
-| Partial UNIQUE `WHERE left_at IS NULL`                  | `group_members`                             | Một người chỉ có 1 tư cách đang hoạt động trong 1 nhóm        |
-| Partial UNIQUE `WHERE role='OWNER' AND left_at IS NULL` | `group_members`                             | Mỗi nhóm chỉ có đúng 1 chủ nhóm                               |
-| `CHECK (user_low_id < user_high_id)`                    | `friendships`                               | Chuẩn hóa cặp bạn bè, chặn trùng hai chiều                    |
-| Partial UNIQUE `LEAST/GREATEST WHERE status='PENDING'`  | `friend_requests`                           | Chặn trùng lời mời không phân biệt chiều                      |
-| Partial UNIQUE `LEAST/GREATEST WHERE status='PENDING'`  | `settlements`                               | Mỗi cặp thành viên tối đa 1 yêu cầu PENDING (QT-18)           |
-| Partial UNIQUE `(group_id) WHERE type='LINK' AND revoked_at IS NULL` | `group_invites`                | Mỗi nhóm đúng một deep link đang dùng                         |
-| `CHECK (type = 'LINK' OR expires_at IS NOT NULL)`       | `group_invites`                             | QR bắt buộc có hạn dùng                                       |
-| Partial UNIQUE `(group_id, user_id) WHERE status='PENDING'` | `group_join_requests`                   | Mỗi người tối đa một yêu cầu đang chờ mỗi nhóm                |
-| Trigger `bump_group_revision()` (BEFORE INSERT/UPDATE)  | `expenses`, `settlements` → `groups.revision` | Đánh số thay đổi theo nhóm cho đồng bộ offline (G3-6)  |
-| `CHECK (amount >= 0)`                                   | `expenses`, `expense_shares`, `settlements` | Mọi số tiền không âm (QĐ-3)                                   |
-| `DECIMAL(20, 0)`                                        | Mọi cột tiền                                | Số nguyên VND chính xác tuyệt đối, DTO chặn thập phân (QT-24) |
-| `CHECK (payer <> payee)`                                | `settlements`                               | Không tự thanh toán cho mình                                  |
-| Không có FK                                             | `ledger_entries`, `webhook_events`          | Chủ đích — cho phép ghi cả dữ liệu không hợp lệ               |
+| Ràng buộc | Bảng | Giải thích |
+| --- | --- | --- |
+| Partial UNIQUE `WHERE left_at IS NULL` | `group_members` | Một người chỉ có 1 tư cách đang hoạt động trong 1 nhóm |
+| Partial UNIQUE `WHERE role='OWNER' AND left_at IS NULL` | `group_members` | Mỗi nhóm chỉ có đúng 1 chủ nhóm |
+| `CHECK (user_low_id < user_high_id)` | `friendships` | Chuẩn hóa cặp bạn bè, chặn trùng hai chiều |
+| Partial UNIQUE `LEAST/GREATEST WHERE status='PENDING'` | `friend_requests` | Chặn trùng lời mời không phân biệt chiều |
+| Partial UNIQUE `LEAST/GREATEST WHERE status='PENDING'` | `settlements` | Mỗi cặp thành viên tối đa 1 yêu cầu PENDING (QT-18) |
+| Partial UNIQUE `(group_id) WHERE type='LINK' AND revoked_at IS NULL` | `group_invites` | Mỗi nhóm đúng một deep link đang dùng |
+| `CHECK (type = 'LINK' OR expires_at IS NOT NULL)` | `group_invites` | QR bắt buộc có hạn dùng |
+| Partial UNIQUE `(group_id, user_id) WHERE status='PENDING'` | `group_join_requests` | Mỗi người tối đa một yêu cầu đang chờ mỗi nhóm |
+| Trigger `bump_group_revision()` (BEFORE INSERT/UPDATE) | `expenses`, `settlements` → `groups.revision` | Đánh số thay đổi theo nhóm cho đồng bộ offline (G3-6) |
+| `CHECK (amount >= 0)` | `expenses`, `expense_shares`, `settlements` | Mọi số tiền không âm (QĐ-3) |
+| `DECIMAL(20, 0)` | Mọi cột tiền | Số nguyên VND chính xác tuyệt đối, DTO chặn thập phân (QT-24) |
+| `CHECK (payer <> payee)` | `settlements` | Không tự thanh toán cho mình |
+| Không có FK | `ledger_entries`, `webhook_events` | Chủ đích — cho phép ghi cả dữ liệu không hợp lệ |
 
 ---
 

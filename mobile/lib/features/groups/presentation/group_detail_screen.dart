@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/error/app_failure.dart';
+import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/cache/repositories.dart';
+import '../../../core/offline/widgets/provisional_label.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/debouncer.dart';
-import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/shimmer.dart';
@@ -20,43 +23,9 @@ import '../data/groups_service.dart';
 import 'group_settings_sheet.dart';
 import 'ledger_tab.dart';
 
-final _groupDetailProvider = FutureProvider.autoDispose.family<GroupDetail, String>(
-  (ref, groupId) => ref.watch(groupsServiceProvider).getDetail(groupId),
-);
-
-/// Kênh báo "vừa tạo/sửa xong 1 khoản chi" từ màn tạo/sửa (ngoài shell) về lại
-/// tab Khoản chi — mang thẳng dữ liệu trả về từ API tạo/sửa, để tab chèn/cập
-/// nhật ngay trong danh sách đang có, không cần gọi lại API danh sách.
-final _expenseChangeEventProvider = StateProvider.family<ExpenseChangeResult?, String>((ref, groupId) => null);
-
-/// Tổng số khoản chi của nhóm — `_TransactionsTab` ghi vào đây sau khi tải
-/// trang đầu, để nhãn tab "Khoản chi" hiện được số lượng dù TabBar được dựng
-/// ở `_GroupDetailBody`, không nằm trong cùng widget với danh sách.
-final _expenseTotalProvider = StateProvider.family<int?, String>((ref, groupId) => null);
-
 /// Màu vòng lặp cho avatar chữ cái đầu — không có ảnh đại diện thật cho mọi
 /// thành viên nên tô màu ổn định theo vị trí trong danh sách.
 const _avatarColors = [Color(0xFFEC407A), Color(0xFF5C6BC0), Color(0xFFFFA726), Color(0xFF26A69A), Color(0xFF8D6E63)];
-
-// Thẻ tổng chi tiêu (_SummaryCard) chưa có API tổng hợp riêng, vẫn dùng số
-// liệu minh họa tạm — khác với danh sách khoản chi bên dưới đã là dữ liệu
-// thật (TODO(balances): thay bằng API tổng hợp khi tab Số dư được xây).
-/// Tổng chi tiêu của nhóm (MoneyString) từ GET /groups/:id/expenses/total.
-final _groupTotalSpentProvider = FutureProvider.autoDispose.family<String, String>(
-  (ref, groupId) => ref.watch(expensesServiceProvider).getTotalSpent(groupId),
-);
-
-/// Số dư của tôi trong nhóm (MoneyString có dấu): dương = nhóm nợ tôi, âm = tôi nợ nhóm.
-final _myBalanceProvider = FutureProvider.autoDispose.family<String, String>((ref, groupId) async {
-  final me = await ref.watch(userProfileNotifierProvider.future);
-  return ref.watch(groupsServiceProvider).getMyBalance(groupId, me.id);
-});
-
-/// Thời điểm của khoản chi gần nhất — lấy từ trang đầu danh sách (backend sắp theo spentAt giảm dần).
-final _latestSpentAtProvider = FutureProvider.autoDispose.family<DateTime?, String>((ref, groupId) async {
-  final page = await ref.watch(expensesServiceProvider).listExpenses(groupId);
-  return page.items.isEmpty ? null : page.items.first.spentAt;
-});
 
 class GroupDetailScreen extends ConsumerWidget {
   const GroupDetailScreen({required this.groupId, super.key});
@@ -65,15 +34,19 @@ class GroupDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final groupAsync = ref.watch(_groupDetailProvider(groupId));
-    final group = groupAsync.value;
+    // Mỗi lần mở nhóm: một lượt đồng bộ có đối chiếu số dư (giá trị không dùng).
+    ref.watch(groupOpenRefreshProvider(groupId));
+    final detail = ref.watch(groupDetailProvider(groupId));
+    final group = detail.value;
+    // Chưa đọc xong kho thì value cũng là null — không được coi là "chưa có dữ liệu".
+    final storeLoaded = detail.hasValue;
+    final deviceOffline = !ref.watch(deviceOnlineProvider);
+    final serverDown = ref.watch(networkStatusProvider) == NetworkStatus.offline;
+    final syncFailed = ref.watch(groupSyncMetaProvider(groupId)).value?.lastSyncFailed ?? false;
+    final engine = ref.read(groupSyncEngineProvider);
 
     return Scaffold(
-      // AppBar nằm ở Scaffold ngoài (không phải SliverAppBar bên trong 1
-      // NestedScrollView) để nó luôn đứng yên — trước đây dùng
-      // NestedScrollView, các tab Khoản chi/Nhật ký cuộn danh sách của mình
-      // sẽ kéo theo cả phần đầu (tên nhóm, thành viên, thẻ tổng, 2 nút, tab
-      // bar) làm mất tầm nhìn. Giờ chỉ TabBarView bên trong mới cuộn.
+      // AppBar nằm ở Scaffold ngoài để không cuộn theo danh sách bên dưới.
       appBar: AppBar(
         title: Text(group?.name ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: [
@@ -84,8 +57,11 @@ class GroupDetailScreen extends ConsumerWidget {
               onPressed: () => showGroupSettingsSheet(
                 context,
                 group,
-                onGroupChanged: () => ref.invalidate(_groupDetailProvider(groupId)),
-                onGroupLeft: () => Navigator.of(context).pop(),
+                onGroupChanged: () => engine.refresh(groupId),
+                onGroupLeft: () {
+                  engine.syncMyGroups();
+                  Navigator.of(context).pop();
+                },
               ),
             ),
         ],
@@ -99,12 +75,42 @@ class GroupDetailScreen extends ConsumerWidget {
                 ),
               ),
       ),
-      body: AsyncValueView(
-        value: groupAsync,
-        onRetry: () => ref.invalidate(_groupDetailProvider(groupId)),
-        loading: (context) => const _GroupDetailSkeleton(),
-        data: (group) => _GroupDetailBody(group: group),
-      ),
+      body: group != null
+          ? _GroupDetailBody(group: group)
+          : !storeLoaded
+              ? const _GroupDetailSkeleton()
+          : deviceOffline
+              ? const EmptyStateView(
+                  message: 'Chưa có dữ liệu ngoại tuyến cho nhóm này. Cần kết nối mạng một lần để tải.',
+                  icon: Icons.cloud_off_rounded,
+                )
+              : serverDown
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Không kết nối được máy chủ. Vui lòng thử lại sau.'),
+                          TextButton(
+                            onPressed: () => engine.refresh(groupId, verify: true, force: true),
+                            child: const Text('Thử lại'),
+                          ),
+                        ],
+                      ),
+                    )
+              : syncFailed
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Không tải được dữ liệu nhóm'),
+                          TextButton(
+                            onPressed: () => engine.refresh(groupId, verify: true, force: true),
+                            child: const Text('Thử lại'),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const _GroupDetailSkeleton(),
     );
   }
 }
@@ -158,12 +164,8 @@ class _GroupDetailBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final expenseTotal = ref.watch(_expenseTotalProvider(group.id));
-
-    // Khi tab Khoản chi chèn/sửa một khoản chi, tổng cũ không còn đúng — tải lại từ API.
-    ref.listen(_expenseChangeEventProvider(group.id), (previous, next) {
-      if (next != null) ref.invalidate(_groupTotalSpentProvider(group.id));
-    });
+    final finance = ref.watch(groupFinanceProvider(group.id)).value;
+    final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
 
     return DefaultTabController(
       length: 4,
@@ -175,10 +177,11 @@ class _GroupDetailBody extends ConsumerWidget {
               children: [
                 _SummaryCard(
                   colorScheme: colorScheme,
-                  totalSpent: ref.watch(_groupTotalSpentProvider(group.id)).value,
-                  myBalance: ref.watch(_myBalanceProvider(group.id)).value,
-                  latestSpentAt: ref.watch(_latestSpentAtProvider(group.id)).value,
+                  totalSpent: finance?.totalSpent,
+                  myBalance: finance?.balanceOfUser(myUserId),
+                  latestSpentAt: finance?.latestSpentAt,
                 ),
+                ProvisionalLabel(groupId: group.id),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -187,9 +190,7 @@ class _GroupDetailBody extends ConsumerWidget {
                       label: 'Thêm chi',
                       style: _ActionTileStyle.filled,
                       onTap: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
-                        if (result is ExpenseChangeResult) {
-                          ref.read(_expenseChangeEventProvider(group.id).notifier).state = result;
-                        }
+                        if (result is ExpenseChangeResult) ref.read(groupSyncEngineProvider).refresh(group.id);
                       }),
                     ),
                     const SizedBox(width: 10),
@@ -217,7 +218,7 @@ class _GroupDetailBody extends ConsumerWidget {
                   unselectedLabelColor: colorScheme.onSurfaceVariant,
                   indicatorColor: colorScheme.primary,
                   tabs: [
-                    Tab(text: expenseTotal != null ? 'Khoản chi ($expenseTotal)' : 'Khoản chi'),
+                    Tab(text: finance != null ? 'Khoản chi (${finance.expenseCount})' : 'Khoản chi'),
                     const Tab(text: 'Số dư'),
                     const Tab(text: 'Thống kê'),
                     const Tab(text: 'Nhật ký'),
@@ -500,152 +501,121 @@ class _TransactionsTab extends ConsumerStatefulWidget {
 }
 
 class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
+  static const _pageSize = 50;
+
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
   final _debouncer = Debouncer();
+  late final AppLifecycleListener _lifecycle;
+  Timer? _pullTimer;
 
   ExpenseSearchFilter _filter = const ExpenseSearchFilter();
-  final List<ExpenseSummary> _items = [];
-  String? _nextCursor;
-  String _totalAmount = '0';
-  int _totalCount = 0;
-  bool _isLoadingFirstPage = true;
-  bool _isLoadingMore = false;
-  Object? _firstPageError;
-
-  /// true khi dải chip filter còn nội dung chưa cuộn tới — điều khiển việc
-  /// hiện/ẩn dải mờ ở mép phải để báo cho người dùng biết còn chip nữa.
+  late Stream<FilteredExpenses> _stream;
+  int _visibleCount = _pageSize;
   bool _chipsCanScrollMore = false;
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_maybeLoadMore);
-    _search();
+    _stream = _watch();
+    _scrollController.addListener(_maybeShowMore);
+    _startPullTimer();
+    // Mục 7.14: pull 30 giây một lần khi màn khoản chi đang mở, dừng khi xuống nền.
+    _lifecycle = AppLifecycleListener(onResume: _startPullTimer, onPause: _stopPullTimer);
   }
 
   @override
   void dispose() {
+    _stopPullTimer();
+    _lifecycle.dispose();
     _searchController.dispose();
     _scrollController.dispose();
     _debouncer.dispose();
     super.dispose();
   }
 
-  Future<void> _search() async {
-    setState(() {
-      _isLoadingFirstPage = true;
-      _firstPageError = null;
-    });
-    try {
-      final result = await ref.read(expenseSearchServiceProvider).search(widget.group.id, _filter);
-      if (!mounted) return;
-      setState(() {
-        _items
-          ..clear()
-          ..addAll(result.items);
-        _nextCursor = result.nextCursor;
-        _totalAmount = result.totalAmount;
-        _totalCount = result.totalCount;
+  Stream<FilteredExpenses> _watch() =>
+      ref.read(groupFinanceRepositoryProvider).watchExpenses(widget.group.id, _filter);
+
+  void _setFilter(ExpenseSearchFilter next) => setState(() {
+        _filter = next;
+        _visibleCount = _pageSize;
+        _stream = _watch();
       });
-      ref.read(_expenseTotalProvider(widget.group.id).notifier).state = result.totalCount;
-    } on Object catch (e) {
-      if (mounted) setState(() => _firstPageError = e);
-    } finally {
-      if (mounted) setState(() => _isLoadingFirstPage = false);
-    }
+
+  void _startPullTimer() {
+    _pullTimer?.cancel();
+    _pullTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) {
+        if (ref.read(networkStatusProvider) == NetworkStatus.offline) return;
+        ref.read(groupSyncEngineProvider).refresh(widget.group.id);
+      },
+    );
   }
 
-  void _maybeLoadMore() {
-    if (_nextCursor == null || _isLoadingMore) return;
+  void _stopPullTimer() {
+    _pullTimer?.cancel();
+    _pullTimer = null;
+  }
+
+  /// Cả danh sách đã nằm trong bộ nhớ; chỉ dựng dần từng 50 dòng để cuộn mượt.
+  void _maybeShowMore() {
     final position = _scrollController.position;
-    if (position.pixels >= position.maxScrollExtent - 200) {
-      _loadNextPage();
-    }
-  }
-
-  Future<void> _loadNextPage() async {
-    setState(() => _isLoadingMore = true);
-    try {
-      final result = await ref
-          .read(expenseSearchServiceProvider)
-          .search(widget.group.id, _filter, cursor: _nextCursor);
-      if (!mounted) return;
-      setState(() {
-        _items.addAll(result.items);
-        _nextCursor = result.nextCursor;
-      });
-    } on Object catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không tải thêm được khoản chi')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoadingMore = false);
-    }
+    if (position.pixels >= position.maxScrollExtent - 200) setState(() => _visibleCount += _pageSize);
   }
 
   void _onQueryChanged(String value) {
-    _debouncer.run(() {
-      setState(() => _filter = _withQ(_filter, value.trim().isEmpty ? null : value.trim()));
-      _search();
-    });
+    _debouncer.run(() => _setFilter(_withQ(_filter, value.trim().isEmpty ? null : value.trim())));
   }
 
   Future<void> _openFilterSheet() async {
     final next = await showExpenseFilterSheet(context, initial: _filter, members: widget.group.members);
-    if (next == null) return;
-    setState(() => _filter = next);
-    _search();
+    if (next != null) _setFilter(next);
   }
 
   void _removeChip(String kind) {
-    setState(() {
-      switch (kind) {
-        case 'q':
-          _searchController.clear();
-          _filter = _withQ(_filter, null);
-        case 'statuses':
-          _filter = ExpenseSearchFilter(
-            from: _filter.from,
-            to: _filter.to,
-            paidByMemberIds: _filter.paidByMemberIds,
-            sharedByMemberIds: _filter.sharedByMemberIds,
-            q: _filter.q,
-          );
-        case 'paidBy':
-          _filter = ExpenseSearchFilter(
-            from: _filter.from,
-            to: _filter.to,
-            sharedByMemberIds: _filter.sharedByMemberIds,
-            statuses: _filter.statuses,
-            q: _filter.q,
-          );
-        case 'sharedBy':
-          _filter = ExpenseSearchFilter(
-            from: _filter.from,
-            to: _filter.to,
-            paidByMemberIds: _filter.paidByMemberIds,
-            statuses: _filter.statuses,
-            q: _filter.q,
-          );
-        case 'dateRange':
-          _filter = ExpenseSearchFilter(
-            paidByMemberIds: _filter.paidByMemberIds,
-            sharedByMemberIds: _filter.sharedByMemberIds,
-            statuses: _filter.statuses,
-            q: _filter.q,
-          );
-      }
-    });
-    _search();
+    switch (kind) {
+      case 'q':
+        _searchController.clear();
+        _setFilter(_withQ(_filter, null));
+      case 'statuses':
+        _setFilter(ExpenseSearchFilter(
+          from: _filter.from,
+          to: _filter.to,
+          paidByMemberIds: _filter.paidByMemberIds,
+          sharedByMemberIds: _filter.sharedByMemberIds,
+          q: _filter.q,
+        ));
+      case 'paidBy':
+        _setFilter(ExpenseSearchFilter(
+          from: _filter.from,
+          to: _filter.to,
+          sharedByMemberIds: _filter.sharedByMemberIds,
+          statuses: _filter.statuses,
+          q: _filter.q,
+        ));
+      case 'sharedBy':
+        _setFilter(ExpenseSearchFilter(
+          from: _filter.from,
+          to: _filter.to,
+          paidByMemberIds: _filter.paidByMemberIds,
+          statuses: _filter.statuses,
+          q: _filter.q,
+        ));
+      case 'dateRange':
+        _setFilter(ExpenseSearchFilter(
+          paidByMemberIds: _filter.paidByMemberIds,
+          sharedByMemberIds: _filter.sharedByMemberIds,
+          statuses: _filter.statuses,
+          q: _filter.q,
+        ));
+    }
   }
 
   void _clearAllFilters() {
     _searchController.clear();
-    setState(() => _filter = const ExpenseSearchFilter());
-    _search();
+    _setFilter(const ExpenseSearchFilter());
   }
 
   ExpenseSearchFilter _withQ(ExpenseSearchFilter base, String? q) {
@@ -684,156 +654,137 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-
-    // Nơi tạo/sửa khoản chi (nút "Thêm khoản chi", FAB, nút sửa từng dòng) báo
-    // về qua kênh này kèm luôn dữ liệu khoản chi vừa đổi — chèn/cập nhật thẳng
-    // vào `_items`, không gọi lại API danh sách (nhanh hơn, không có độ trễ
-    // mạng, không cần người dùng tự load lại trang).
-    ref.listen(_expenseChangeEventProvider(widget.group.id), (previous, next) {
-      if (next == null) return;
-      setState(() {
-        final index = _items.indexWhere((e) => e.id == next.summary.id);
-        if (index != -1) {
-          _items[index] = next.summary;
-        } else {
-          _items.insert(0, next.summary);
-          _totalCount += 1;
-          ref.read(_expenseTotalProvider(widget.group.id).notifier).state = _totalCount;
-        }
-      });
-      // Tiêu thụ xong thì dọn lại null, để không chèn trùng nếu tab này build
-      // lại vì lý do khác (VD xoay màn hình) trước khi có thay đổi mới.
-      ref.read(_expenseChangeEventProvider(widget.group.id).notifier).state = null;
-    });
-
     final chips = _activeChips;
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('expense-search-field'),
-                  controller: _searchController,
-                  onChanged: _onQueryChanged,
-                  decoration: const InputDecoration(
-                    hintText: 'Tìm theo mô tả...',
-                    prefixIcon: Icon(Icons.search_rounded),
-                    isDense: true,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const Key('expense-search-filter-button'),
-                tooltip: 'Bộ lọc',
-                icon: const Icon(Icons.tune_rounded),
-                onPressed: _openFilterSheet,
-              ),
-            ],
-          ),
-        ),
-        if (chips.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
-            child: SizedBox(
-              height: 40,
+    return StreamBuilder<FilteredExpenses>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Row(
                 children: [
-                  // "Xóa tất cả" nằm NGOÀI vùng cuộn ngang bên dưới — luôn ở vị
-                  // trí cố định, không bị kéo mất khi dải chip dài.
                   Expanded(
-                    child: NotificationListener<ScrollMetricsNotification>(
-                      onNotification: (notification) {
-                        final canScrollMore = notification.metrics.extentAfter > 0;
-                        if (canScrollMore != _chipsCanScrollMore) {
-                          // Đổi state ngay trong lúc layout sẽ lỗi "setState
-                          // during build" — dời sang post-frame.
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) setState(() => _chipsCanScrollMore = canScrollMore);
-                          });
-                        }
-                        return false;
-                      },
-                      child: ShaderMask(
-                        shaderCallback: (bounds) => const LinearGradient(
-                          colors: [Colors.black, Colors.black, Colors.transparent],
-                          stops: [0.0, 0.82, 1.0],
-                        ).createShader(bounds),
-                        // dst = bỏ qua gradient, hiện nguyên vẹn — chỉ làm mờ
-                        // mép phải khi THẬT SỰ còn chip chưa cuộn tới.
-                        blendMode: _chipsCanScrollMore ? BlendMode.dstIn : BlendMode.dst,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final chip in chips) ...[
-                                Chip(
-                                  key: Key('chip-${chip.$1}'),
-                                  // maxWidth chặn 1 chip tự nó đã dài hơn cả
-                                  // vùng cuộn khi filter liệt kê nhiều người.
-                                  label: ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 220),
-                                    child: Text(chip.$2, overflow: TextOverflow.ellipsis),
-                                  ),
-                                  onDeleted: () => _removeChip(chip.$1),
-                                  deleteIcon: const Icon(Icons.close, size: 16),
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                            ],
-                          ),
-                        ),
+                    child: TextField(
+                      key: const Key('expense-search-field'),
+                      controller: _searchController,
+                      onChanged: _onQueryChanged,
+                      decoration: const InputDecoration(
+                        hintText: 'Tìm theo mô tả...',
+                        prefixIcon: Icon(Icons.search_rounded),
+                        isDense: true,
                       ),
                     ),
                   ),
-                  TextButton(
-                    key: const Key('expense-filter-clear-all'),
-                    onPressed: _clearAllFilters,
-                    child: const Text('Xóa tất cả'),
+                  IconButton(
+                    key: const Key('expense-search-filter-button'),
+                    tooltip: 'Bộ lọc',
+                    icon: const Icon(Icons.tune_rounded),
+                    onPressed: _openFilterSheet,
                   ),
                 ],
               ),
             ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Tổng cộng ($_totalCount)', style: TextStyle(color: colorScheme.onSurfaceVariant)),
-              MoneyText(_totalAmount, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(child: _buildList()),
-      ],
+            if (chips.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
+                child: SizedBox(
+                  height: 40,
+                  child: Row(
+                    children: [
+                      // "Xóa tất cả" nằm NGOÀI vùng cuộn ngang bên dưới — luôn ở vị
+                      // trí cố định, không bị kéo mất khi dải chip dài.
+                      Expanded(
+                        child: NotificationListener<ScrollMetricsNotification>(
+                          onNotification: (notification) {
+                            final canScrollMore = notification.metrics.extentAfter > 0;
+                            if (canScrollMore != _chipsCanScrollMore) {
+                              // Đổi state ngay trong lúc layout sẽ lỗi "setState
+                              // during build" — dời sang post-frame.
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted) setState(() => _chipsCanScrollMore = canScrollMore);
+                              });
+                            }
+                            return false;
+                          },
+                          child: ShaderMask(
+                            shaderCallback: (bounds) => const LinearGradient(
+                              colors: [Colors.black, Colors.black, Colors.transparent],
+                              stops: [0.0, 0.82, 1.0],
+                            ).createShader(bounds),
+                            // dst = bỏ qua gradient, hiện nguyên vẹn — chỉ làm mờ
+                            // mép phải khi THẬT SỰ còn chip chưa cuộn tới.
+                            blendMode: _chipsCanScrollMore ? BlendMode.dstIn : BlendMode.dst,
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  for (final chip in chips) ...[
+                                    Chip(
+                                      key: Key('chip-${chip.$1}'),
+                                      // maxWidth chặn 1 chip tự nó đã dài hơn cả
+                                      // vùng cuộn khi filter liệt kê nhiều người.
+                                      label: ConstrainedBox(
+                                        constraints: const BoxConstraints(maxWidth: 220),
+                                        child: Text(chip.$2, overflow: TextOverflow.ellipsis),
+                                      ),
+                                      onDeleted: () => _removeChip(chip.$1),
+                                      deleteIcon: const Icon(Icons.close, size: 16),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('expense-filter-clear-all'),
+                        onPressed: _clearAllFilters,
+                        child: const Text('Xóa tất cả'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tổng cộng (${data?.totalCount ?? 0})',
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
+                      ),
+                      ProvisionalLabel(groupId: widget.group.id),
+                    ],
+                  ),
+                  MoneyText(data?.totalAmount ?? '0', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(child: _buildList(data)),
+          ],
+        );
+      },
     );
   }
 
-  Widget _buildList() {
-    if (_isLoadingFirstPage) {
+  Widget _buildList(FilteredExpenses? data) {
+    if (data == null) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         children: [for (var i = 0; i < 4; i++) const SkeletonListTile(trailingWidth: 60)],
       );
     }
-    if (_firstPageError != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(AppFailure.fromDio(_firstPageError!).message ?? 'Không tải được danh sách khoản chi'),
-            const SizedBox(height: 8),
-            TextButton(onPressed: _search, child: const Text('Thử lại')),
-          ],
-        ),
-      );
-    }
-    if (_items.isEmpty) {
+    if (data.items.isEmpty) {
       return EmptyStateView(
         message: _filter.isEmpty ? 'Nhóm chưa có khoản chi nào' : 'Không tìm thấy khoản chi nào khớp',
         icon: _filter.isEmpty ? Icons.inbox_outlined : Icons.search_off_rounded,
@@ -848,21 +799,15 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
-        for (final item in _items)
+        for (final item in data.items.take(_visibleCount))
           _ExpenseRow(
             group: widget.group,
-            item: item,
+            item: item.summary,
             myMemberId: myMemberId,
             myUserId: myUserId,
-            onEdited: (updated) => setState(() {
-              final index = _items.indexWhere((e) => e.id == updated.id);
-              if (index != -1) _items[index] = updated;
-            }),
-          ),
-        if (_isLoadingMore)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            onEdited: (_) {
+              ref.read(groupSyncEngineProvider).refresh(widget.group.id);
+            },
           ),
       ],
     );

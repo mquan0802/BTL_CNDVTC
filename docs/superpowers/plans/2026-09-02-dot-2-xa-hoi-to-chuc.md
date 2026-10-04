@@ -505,17 +505,21 @@ Việc duy nhất quản trị viên **ghi** được là khóa và mở khóa t
 - Cuộn vô hạn theo con trỏ.
 - Trạng thái "không tìm thấy khoản chi nào khớp" phân biệt rõ với trạng thái "nhóm chưa có khoản chi nào".
 
+**Cập nhật sau khi triển khai.** Thanh tìm kiếm và bộ lọc nằm thẳng trong tab Khoản chi của màn chi tiết nhóm, không tách màn riêng. Bộ lọc danh mục tạm bỏ vì chưa có API liệt kê danh mục của nhóm.
+
+**Thay đổi do G3-6 (`2026-10-04-g3-6-offline-read-design.md`, quyết định 8 và 9).** Khi G3-6 hoàn thành, tab Khoản chi chuyển sang lọc trên kho cục bộ (Hive) để dùng được cả khi ngoại tuyến, và **tổng tiền được cộng tại máy bằng `BigInt`** trên đúng tập đang hiển thị — thay cho quy định "không tự cộng ở client" bên dưới. Quy định cũ viết khi danh sách còn đến từ server theo từng trang, nên cộng ở client sẽ ra tổng của trang hiện tại; nay danh sách và tổng cùng một nguồn đầy đủ nên luôn khớp. Hai dòng có đánh dấu bên dưới chỉ còn đúng cho tới khi G3-6 xong.
+
 **Kiểm thử bắt buộc.**
 
 - Widget test: áp ba bộ lọc rồi gỡ từng cái, danh sách cập nhật đúng
-- Tổng số tiền hiển thị đúng giá trị server trả về, không tự cộng ở client
+- Tổng số tiền hiển thị đúng giá trị server trả về, không tự cộng ở client *(thay bằng ca của G3-6: tổng tại máy khớp tổng tính lại bằng `BigInt` trên tập đã lọc)*
 - Trạng thái không có kết quả khác trạng thái rỗng ban đầu
 
 **Xong khi.**
 
 - [ ] Ba ca kiểm thử trên xanh
 - [ ] Chạy mượt trên thiết bị thật với nhóm 500 khoản chi
-- [ ] Tổng tiền lấy từ `totalAmount` của server, không tính lại ở client
+- [ ] Tổng tiền lấy từ `totalAmount` của server, không tính lại ở client *(hết hiệu lực khi G3-6 xong, xem ghi chú trên)*
 
 ---
 

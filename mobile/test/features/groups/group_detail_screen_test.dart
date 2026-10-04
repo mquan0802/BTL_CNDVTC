@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
+import 'package:group_expense/core/offline/cache/offline_providers.dart';
+import 'package:group_expense/core/offline/cache/sync_models.dart';
+import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/features/expenses/data/expenses_service.dart';
 import 'package:group_expense/features/groups/data/group_invites_service.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
@@ -8,19 +12,9 @@ import 'package:group_expense/features/groups/presentation/group_detail_screen.d
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
-import 'package:group_expense/features/search/data/expense_search_service.dart';
 
-class FakeGroupsService implements GroupsService {
-  FakeGroupsService(this.detail);
-
-  final GroupDetail detail;
-
-  @override
-  Future<GroupDetail> getDetail(String groupId) async => detail;
-
-  @override
-  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+import '../../support/in_memory_local_store.dart';
+import '../../support/offline_fakes.dart';
 
 class FakeExpensesService implements ExpensesService {
   @override
@@ -37,47 +31,9 @@ class FakeExpensesService implements ExpensesService {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Trả về kết quả theo đúng filter nhận được, qua [resultForFilter] — cho
-/// phép mỗi ca test tự định nghĩa dữ liệu khác nhau theo từng filter áp vào.
-class FakeExpenseSearchService implements ExpenseSearchService {
-  FakeExpenseSearchService(this.resultForFilter);
-
-  final ExpenseSearchResult Function(ExpenseSearchFilter filter) resultForFilter;
-
-  @override
-  Future<ExpenseSearchResult> search(
-    String groupId,
-    ExpenseSearchFilter filter, {
-    int limit = 20,
-    String? cursor,
-  }) async {
-    return resultForFilter(filter);
-  }
-
-  @override
-  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-ExpenseSummary _summary(String id, String title, {String paidByMemberId = 'm1'}) {
-  return ExpenseSummary(
-    id: id,
-    title: title,
-    amount: '10000',
-    paidByMemberId: paidByMemberId,
-    createdByUserId: 'u1',
-    spentAt: DateTime(2026, 9, 28),
-    status: 'ACTIVE',
-    shares: const [],
-  );
-}
-
-ExpenseSearchResult _emptySearchResult() =>
-    const ExpenseSearchResult(items: [], nextCursor: null, totalAmount: '0', totalCount: 0);
-
 class FakeProfileStorage implements ProfileStorage {
   @override
-  Future<UserProfile?> readProfile() async =>
-      const UserProfile(id: 'u1', name: 'Hoài', email: 'hoai@example.com');
+  Future<UserProfile?> readProfile() async => const UserProfile(id: 'u1', name: 'Hoài', email: 'hoai@example.com');
 
   @override
   Future<void> saveProfile(UserProfile profile) async {}
@@ -112,57 +68,87 @@ class FakeGroupInvitesService implements GroupInvitesService {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-GroupDetail _makeDetail({String myRole = 'OWNER', List<GroupMember>? members}) {
-  return GroupDetail(
-    id: 'group-1',
-    name: 'Chuyến đi Đà Lạt',
-    avatarUrl: null,
-    status: 'ACTIVE',
-    myRole: myRole,
-    joinApproval: 'REQUIRED',
-    members: members ??
-        [
-          GroupMember(
-            id: 'm1',
-            userId: 'u1',
-            displayName: 'Hoài',
-            avatarUrl: null,
-            role: 'OWNER',
-            joinedAt: DateTime(2026, 1, 1),
-          ),
-        ],
-  );
+class _OfflineStatus extends NetworkStatusNotifier {
+  @override
+  NetworkStatus build() => NetworkStatus.offline;
 }
+
+class _DeviceOffline extends DeviceOnlineNotifier {
+  @override
+  bool build() => false;
+}
+
+class _DeviceOnline extends DeviceOnlineNotifier {
+  @override
+  bool build() => true;
+}
+
+class _OnlineStatus extends NetworkStatusNotifier {
+  @override
+  NetworkStatus build() => NetworkStatus.online;
+}
+
+final _members = [
+  GroupMember(id: 'm1', userId: 'u1', displayName: 'An', avatarUrl: null, role: 'OWNER', joinedAt: DateTime.utc(2026)),
+  GroupMember(id: 'm2', userId: 'u2', displayName: 'Bình', avatarUrl: null, role: 'MEMBER', joinedAt: DateTime.utc(2026)),
+];
+
+ChangesPage _page(List<Map<String, dynamic>> expenses) =>
+    ChangesPage(expenses: expenses, settlements: const [], revision: expenses.length, hasMore: false);
 
 Future<void> _pumpScreen(
   WidgetTester tester, {
   required GroupDetail detail,
+  InMemoryLocalStore? store,
+  FakeSyncApi? syncApi,
+  FakeGroupsService? groups,
+  bool offline = false,
+  bool deviceOffline = false,
   FakeGroupInvitesService? invites,
-  FakeExpenseSearchService? search,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
 
+  // Gỡ cây cũ trước để mọi provider (kể cả trạng thái mạng) được dựng lại từ đầu.
+  await tester.pumpWidget(const SizedBox());
+
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        groupsServiceProvider.overrideWithValue(FakeGroupsService(detail)),
+        localStoreProvider.overrideWithValue(store ?? InMemoryLocalStore()),
+        syncApiProvider.overrideWithValue(syncApi ?? FakeSyncApi()),
+        groupsServiceProvider.overrideWithValue(groups ?? FakeGroupsService(detail: detail)),
         groupInvitesServiceProvider.overrideWithValue(invites ?? FakeGroupInvitesService()),
         expensesServiceProvider.overrideWithValue(FakeExpensesService()),
-        expenseSearchServiceProvider.overrideWithValue(search ?? FakeExpenseSearchService((_) => _emptySearchResult())),
         profileStorageProvider.overrideWithValue(FakeProfileStorage()),
         profileServiceProvider.overrideWithValue(FakeProfileService()),
+        // Luôn có đủ override dù online hay offline: Riverpod không cho đổi số lượng override khi pump lại.
+        networkStatusProvider.overrideWith(offline ? _OfflineStatus.new : _OnlineStatus.new),
+        deviceOnlineProvider.overrideWith(deviceOffline ? _DeviceOffline.new : _DeviceOnline.new),
       ],
       child: MaterialApp(home: GroupDetailScreen(groupId: detail.id)),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 void main() {
+  testWidgets('mất mạng, nhóm có dữ liệu cục bộ: lúc đang đọc kho không chớp "chưa có dữ liệu ngoại tuyến"', (tester) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail().toJson()});
+
+    await _pumpScreen(tester, detail: groupDetail(), store: store, deviceOffline: true, offline: true, settle: false);
+    expect(find.textContaining('Chưa có dữ liệu ngoại tuyến'), findsNothing);
+
+    await tester.pumpAndSettle();
+    expect(find.text('Chuyến đi Đà Lạt'), findsOneWidget);
+    expect(find.textContaining('Chưa có dữ liệu ngoại tuyến'), findsNothing);
+  });
+
   testWidgets('hiện tên nhóm, số thành viên thật và nút cấu hình cho chủ nhóm', (tester) async {
-    await _pumpScreen(tester, detail: _makeDetail());
+    await _pumpScreen(tester, detail: groupDetail());
 
     expect(find.text('Chuyến đi Đà Lạt'), findsOneWidget);
     expect(find.text('1 thành viên'), findsOneWidget);
@@ -170,13 +156,14 @@ void main() {
   });
 
   testWidgets('thành viên thường vẫn thấy nút cấu hình (để rời nhóm, xem link)', (tester) async {
-    await _pumpScreen(tester, detail: _makeDetail(myRole: 'MEMBER'));
+    final member = GroupDetail.fromJson({...groupDetail().toJson(), 'myRole': 'MEMBER'});
+    await _pumpScreen(tester, detail: member);
 
     expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
   });
 
   testWidgets('bấm cấu hình rồi Link nhóm mở bảng deep link', (tester) async {
-    await _pumpScreen(tester, detail: _makeDetail());
+    await _pumpScreen(tester, detail: groupDetail());
 
     await tester.tap(find.byIcon(Icons.settings_rounded));
     await tester.pumpAndSettle();
@@ -187,38 +174,26 @@ void main() {
     expect(find.textContaining('group-invite/tok'), findsOneWidget);
   });
 
-  testWidgets('tab Khoản chi: tổng tiền hiển thị đúng totalAmount từ server, không tự cộng items', (tester) async {
-    final search = FakeExpenseSearchService(
-      (filter) => ExpenseSearchResult(
-        items: [_summary('e1', 'Ăn trưa'), _summary('e2', 'Ăn tối')],
-        nextCursor: null,
-        totalAmount: '999999',
-        totalCount: 2,
-      ),
-    );
+  testWidgets('tab Khoản chi: tổng tiền bằng tổng BigInt của tập đang lọc', (tester) async {
+    final api = FakeSyncApi(pages: {
+      0: _page([expenseJson('e1', 'Ăn trưa', amount: '30000'), expenseJson('e2', 'Ăn tối', amount: '20000')]),
+    });
+    await _pumpScreen(tester, detail: groupDetail(members: _members), syncApi: api);
 
-    await _pumpScreen(tester, detail: _makeDetail(), search: search);
-
-    expect(find.textContaining('999.999'), findsOneWidget);
-    expect(find.textContaining('20.000'), findsNothing);
+    expect(find.text('50.000 đ'), findsWidgets);
   });
 
   testWidgets('tab Khoản chi: chưa áp filter nào mà rỗng → "chưa có khoản chi"', (tester) async {
-    await _pumpScreen(
-      tester,
-      detail: _makeDetail(),
-      search: FakeExpenseSearchService((_) => _emptySearchResult()),
-    );
-
+    await _pumpScreen(tester, detail: groupDetail(members: _members));
     expect(find.text('Nhóm chưa có khoản chi nào'), findsOneWidget);
   });
 
   testWidgets('tab Khoản chi: có từ khóa mà rỗng → "không tìm thấy khoản chi"', (tester) async {
-    final search = FakeExpenseSearchService(
-      (filter) => ExpenseSearchResult(items: const [], nextCursor: null, totalAmount: '0', totalCount: filter.q == null ? 1 : 0),
-    );
+    final api = FakeSyncApi(pages: {
+      0: _page([expenseJson('e1', 'Ăn trưa')]),
+    });
+    await _pumpScreen(tester, detail: groupDetail(members: _members), syncApi: api);
 
-    await _pumpScreen(tester, detail: _makeDetail(), search: search);
     await tester.enterText(find.byKey(const Key('expense-search-field')), 'khong ton tai');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
@@ -226,56 +201,121 @@ void main() {
     expect(find.text('Không tìm thấy khoản chi nào khớp'), findsOneWidget);
   });
 
-  testWidgets('tab Khoản chi: áp 3 filter (từ khóa, trạng thái, người trả) rồi gỡ từng cái, danh sách cập nhật đúng', (
-    tester,
-  ) async {
-    final detail = _makeDetail(
-      members: [
-        GroupMember(id: 'm1', userId: 'u1', displayName: 'An', avatarUrl: null, role: 'OWNER', joinedAt: DateTime(2026, 1, 1)),
-      ],
-    );
-    final search = FakeExpenseSearchService((filter) {
-      final hasQ = filter.q != null && filter.q!.isNotEmpty;
-      final hasStatus = filter.statuses != null && filter.statuses!.isNotEmpty;
-      final hasPaidBy = filter.paidByMemberIds.isNotEmpty;
-
-      if (hasQ && hasStatus && hasPaidBy) {
-        return ExpenseSearchResult(items: [_summary('e-qsp', 'Kết quả q+status+paidBy')], nextCursor: null, totalAmount: '1', totalCount: 1);
-      }
-      if (hasStatus && hasPaidBy) {
-        return ExpenseSearchResult(items: [_summary('e-sp', 'Kết quả status+paidBy')], nextCursor: null, totalAmount: '1', totalCount: 1);
-      }
-      if (hasPaidBy) {
-        return ExpenseSearchResult(items: [_summary('e-p', 'Kết quả chỉ paidBy')], nextCursor: null, totalAmount: '1', totalCount: 1);
-      }
-      return ExpenseSearchResult(items: [_summary('e-none', 'Không còn filter nào')], nextCursor: null, totalAmount: '1', totalCount: 1);
+  testWidgets('tab Khoản chi: áp 3 filter (từ khóa, trạng thái, người trả) rồi gỡ từng cái, lọc trên kho', (tester) async {
+    final api = FakeSyncApi(pages: {
+      0: _page([
+        expenseJson('e1', 'Ăn trưa', paidBy: 'm1', status: 'LOCKED', spentAt: DateTime.utc(2026, 9, 4)),
+        expenseJson('e2', 'Cà phê', paidBy: 'm1', status: 'LOCKED', spentAt: DateTime.utc(2026, 9, 3)),
+        expenseJson('e3', 'Ăn tối', paidBy: 'm1', status: 'ACTIVE', spentAt: DateTime.utc(2026, 9, 2)),
+        expenseJson('e4', 'Taxi', paidBy: 'm2', status: 'ACTIVE', spentAt: DateTime.utc(2026, 9, 1)),
+      ]),
     });
+    await _pumpScreen(tester, detail: groupDetail(members: _members), syncApi: api);
 
-    await _pumpScreen(tester, detail: detail, search: search);
-
-    await tester.enterText(find.byKey(const Key('expense-search-field')), 'an trua');
+    await tester.enterText(find.byKey(const Key('expense-search-field')), 'an');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-
     await tester.tap(find.byKey(const Key('expense-search-filter-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Đã khóa'));
-    await tester.tap(find.text('An').first);
+    await tester.tap(find.widgetWithText(FilterChip, 'Đã khóa'));
+    await tester.tap(find.text('An').first); // mục "Người đã trả" đứng trước "Thành viên phải chịu"
     await tester.tap(find.text('Áp dụng'));
     await tester.pumpAndSettle();
-
-    expect(find.text('Kết quả q+status+paidBy'), findsOneWidget);
+    expect(find.text('Ăn trưa'), findsOneWidget);
+    expect(find.text('Cà phê'), findsNothing);
 
     await tester.tap(find.descendant(of: find.byKey(const Key('chip-q')), matching: find.byIcon(Icons.close)));
     await tester.pumpAndSettle();
-    expect(find.text('Kết quả status+paidBy'), findsOneWidget);
+    expect(find.text('Cà phê'), findsOneWidget);
+    expect(find.text('Ăn tối'), findsNothing);
 
     await tester.tap(find.descendant(of: find.byKey(const Key('chip-statuses')), matching: find.byIcon(Icons.close)));
     await tester.pumpAndSettle();
-    expect(find.text('Kết quả chỉ paidBy'), findsOneWidget);
+    expect(find.text('Ăn tối'), findsOneWidget);
+    expect(find.text('Taxi'), findsNothing);
 
     await tester.tap(find.descendant(of: find.byKey(const Key('chip-paidBy')), matching: find.byIcon(Icons.close)));
     await tester.pumpAndSettle();
-    expect(find.text('Không còn filter nào'), findsOneWidget);
+    expect(find.text('Taxi'), findsOneWidget);
+  });
+
+  testWidgets('đã tải khi có mạng, mất mạng, mở lại → vẫn xem được nhóm, khoản chi, số dư kèm nhãn tạm tính', (
+    tester,
+  ) async {
+    final store = InMemoryLocalStore();
+    final online = FakeSyncApi(pages: {
+      0: _page([
+        expenseJson('e1', 'Ăn trưa', paidBy: 'm1', amount: '100000', shares: {'m1': '50000', 'm2': '50000'}),
+      ]),
+    });
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, syncApi: online);
+    expect(find.text('Ăn trưa'), findsOneWidget);
+
+    // Mở lại khi không có mạng: mọi request đều lỗi kết nối.
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(members: _members),
+      store: store,
+      syncApi: FakeSyncApi()..error = connectionError(),
+      groups: FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError(),
+      offline: true,
+    );
+
+    expect(find.text('Chuyến đi Đà Lạt'), findsOneWidget);
+    expect(find.text('Ăn trưa'), findsOneWidget);
+    expect(find.text('Số liệu tạm tính, chưa đồng bộ'), findsWidgets);
+  });
+
+  testWidgets('kho trống, máy mất mạng → báo cần kết nối mạng để tải', (tester) async {
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(),
+      groups: FakeGroupsService(detail: groupDetail())..detailError = connectionError(),
+      syncApi: FakeSyncApi()..error = connectionError(),
+      deviceOffline: true,
+    );
+
+    expect(
+      find.text('Chưa có dữ liệu ngoại tuyến cho nhóm này. Cần kết nối mạng một lần để tải.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('kho trống, server không phản hồi nhưng máy có mạng → báo lỗi máy chủ', (tester) async {
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(),
+      groups: FakeGroupsService(detail: groupDetail())..detailError = connectionError(),
+      syncApi: FakeSyncApi()..error = connectionError(),
+      offline: true,
+    );
+
+    expect(find.text('Không kết nối được máy chủ. Vui lòng thử lại sau.'), findsOneWidget);
+  });
+
+  testWidgets('đang offline: vòng làm mới 30 giây không gọi API nào', (tester) async {
+    final store = InMemoryLocalStore();
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, syncApi: FakeSyncApi());
+
+    final groups = FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError();
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, groups: groups, offline: true);
+    final before = groups.detailCalls;
+
+    await tester.pump(const Duration(seconds: 65));
+
+    expect(groups.detailCalls, before);
+  });
+
+  testWidgets('server tắt: mở nhóm có dữ liệu cục bộ KHÔNG gọi API nào, chỉ hiện dữ liệu cục bộ', (tester) async {
+    final store = InMemoryLocalStore();
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, syncApi: FakeSyncApi());
+
+    final groups = FakeGroupsService(detail: groupDetail(members: _members));
+    final api = FakeSyncApi();
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, groups: groups, syncApi: api, offline: true);
+
+    expect(groups.detailCalls, 0);
+    expect(api.calls, isEmpty);
+    expect(find.text('Chuyến đi Đà Lạt'), findsOneWidget);
   });
 }

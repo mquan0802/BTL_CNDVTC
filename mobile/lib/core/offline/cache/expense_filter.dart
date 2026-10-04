@@ -1,0 +1,55 @@
+import '../../../features/search/data/expense_search_service.dart';
+import '../../money/money.dart';
+import 'sync_models.dart';
+
+const _foldGroups = {
+  'a': 'àáạảãâầấậẩẫăằắặẳẵ',
+  'e': 'èéẹẻẽêềếệểễ',
+  'i': 'ìíịỉĩ',
+  'o': 'òóọỏõôồốộổỗơờớợởỡ',
+  'u': 'ùúụủũưừứựửữ',
+  'y': 'ỳýỵỷỹ',
+  'd': 'đ',
+};
+
+final _foldMap = {
+  for (final group in _foldGroups.entries)
+    for (final ch in group.value.split('')) ch: group.key,
+};
+
+/// Bỏ dấu tiếng Việt, đ → d, chữ thường — tương đương `unaccent(...) ILIKE` ở backend.
+// ponytail: chỉ xử lý ký tự dựng sẵn (NFC); chuỗi tổ hợp NFD sẽ không khớp, thêm bước chuẩn hóa nếu gặp.
+String foldVietnamese(String input) => input.toLowerCase().split('').map((c) => _foldMap[c] ?? c).join();
+
+/// Cùng ngữ nghĩa với `ExpenseSearchService` ở backend: AND giữa các điều kiện,
+/// OR trong một danh sách, luôn loại DELETED.
+List<CachedExpense> applyExpenseFilter(Iterable<CachedExpense> items, ExpenseSearchFilter filter) {
+  final rawQ = filter.q?.trim();
+  final q = rawQ == null || rawQ.isEmpty ? null : foldVietnamese(rawQ);
+  final statuses = filter.statuses;
+
+  final result = items.where((e) {
+    final s = e.summary;
+    if (s.status == 'DELETED') return false;
+    if (statuses != null && statuses.isNotEmpty && !statuses.contains(s.status)) return false;
+    if (filter.from != null && s.spentAt.isBefore(filter.from!)) return false;
+    if (filter.to != null && s.spentAt.isAfter(filter.to!)) return false;
+    if (filter.paidByMemberIds.isNotEmpty && !filter.paidByMemberIds.contains(s.paidByMemberId)) return false;
+    if (filter.sharedByMemberIds.isNotEmpty &&
+        !s.shares.any((share) => filter.sharedByMemberIds.contains(share.groupMemberId))) {
+      return false;
+    }
+    if (q != null && !foldVietnamese(s.title).contains(q) && !foldVietnamese(e.description ?? '').contains(q)) {
+      return false;
+    }
+    return true;
+  }).toList()
+    ..sort((a, b) {
+      final byTime = b.summary.spentAt.compareTo(a.summary.spentAt);
+      return byTime != 0 ? byTime : b.summary.id.compareTo(a.summary.id);
+    });
+  return result;
+}
+
+String sumAmounts(Iterable<CachedExpense> items) =>
+    formatMoney(items.fold(BigInt.zero, (total, e) => total + parseMoney(e.summary.amount)));
