@@ -1,8 +1,8 @@
 # Lược đồ cơ sở dữ liệu
 
-**Ngày:** 2026-09-27
+**Ngày:** 2026-10-04
 **Nguồn:** [Đặc tả thiết kế](2026-09-01-quan-ly-chi-tieu-nhom-design.md) Mục 5 (mô hình khái niệm) và Mục 6.6 (biểu diễn tiền)
-**Migration:** [`backend/src/database/migrations/`](../../../backend/src/database/migrations/) — 22 file, mỗi bảng/thay đổi một file, timestamp `1757700001000`–`1757700022000` theo đúng thứ tự phụ thuộc khóa ngoại
+**Migration:** [`backend/src/database/migrations/`](../../../backend/src/database/migrations/) — 25 file, mỗi bảng/thay đổi một file, timestamp `1757700001000`–`1757700025000` theo đúng thứ tự phụ thuộc khóa ngoại
 
 Tài liệu này là sản phẩm của gói **G0-1** ([kế hoạch Đợt 0](../plans/2026-09-02-dot-0-nen-mong.md)): biến 13 thực thể khái niệm ở Mục 5 của đặc tả thành bảng, cột, ràng buộc và index thật.
 
@@ -44,6 +44,10 @@ erDiagram
     GROUPS ||--o{ EXPENSES : "phát sinh"
     GROUPS ||--o{ SETTLEMENTS : "ghi nhận"
     GROUPS ||--o{ RECURRING_RULES : "định kỳ"
+    GROUPS ||--o{ GROUP_INVITES : "mời vào"
+    GROUPS ||--o{ GROUP_JOIN_REQUESTS : "yêu cầu vào"
+    USERS ||--o{ GROUP_INVITES : "tạo lời mời"
+    USERS ||--o{ GROUP_JOIN_REQUESTS : "xin vào"
 
     EXPENSE_CATEGORIES ||--o{ EXPENSES : "phân loại (tùy chọn)"
     GROUP_MEMBERS ||--o{ EXPENSES : "đã trả (paid_by_member_id)"
@@ -121,7 +125,7 @@ Quy ước chung áp dụng cho mọi bảng, không nhắc lại ở từng dò
 `sender_id`, `receiver_id` → `users` (`RESTRICT`) · `CHECK (sender_id <> receiver_id)` · `status CHECK IN ('PENDING','ACCEPTED','REJECTED','CANCELLED')` · index `UNIQUE` một phần trên `(LEAST(sender_id,receiver_id), GREATEST(...))  WHERE status='PENDING'` — chặn trùng lời mời bất kể chiều gửi.
 
 ### 4.5 `groups`
-`name`, `avatar_url` · `currency_code varchar(3) DEFAULT 'VND'` (mã tiền tệ mặc định ISO 4217) · `status CHECK IN ('ACTIVE','ARCHIVED')` (Mục 7.13) · `created_by` → `users` (`RESTRICT`).
+`name`, `avatar_url` · `currency_code varchar(3) DEFAULT 'VND'` (mã tiền tệ mặc định ISO 4217) · `status CHECK IN ('ACTIVE','ARCHIVED')` (Mục 7.13) · `created_by` → `users` (`RESTRICT`) · `revision bigint NOT NULL DEFAULT 0` — bộ đếm thay đổi của nhóm, do trigger `bump_group_revision()` tăng mỗi khi một dòng `expenses` hoặc `settlements` của nhóm được ghi (gói G3-6, migration `1757700025000`).
 
 ### 4.6 `group_members`
 `group_id` → `groups`, `user_id` → `users` (cả hai `RESTRICT`) · `role CHECK IN ('OWNER','MEMBER')` · `joined_at`, `left_at` (`NULL` = đang hoạt động) · index `UNIQUE` một phần `(group_id, user_id) WHERE left_at IS NULL` (một tư cách thành viên đang hoạt động mỗi người mỗi nhóm) · index `UNIQUE` một phần `(group_id) WHERE role='OWNER' AND left_at IS NULL` (đúng một chủ nhóm đang hoạt động, QT-20) · index `(group_id)`, `(user_id)`.
@@ -147,9 +151,12 @@ Khóa chính ghép `(group_label_id, group_id)`, không có cột `id` riêng. `
 | split_type | `CHECK IN ('EQUAL','EXACT','PERCENTAGE','SHARE')` — bốn kiểu chia ở Mục 6.4 |
 | status | `CHECK IN ('ACTIVE','LOCKED','DELETED')` — vòng đời Mục 7.4 |
 | version | `integer NOT NULL DEFAULT 1` — khóa lạc quan (QT-19) |
+| revision | `bigint NOT NULL DEFAULT 0` — số `groups.revision` tại lần ghi gần nhất, do trigger gán; dùng cho `GET /groups/:id/changes` (G3-6). Khác `version`: `version` riêng từng khoản chi, `revision` chung cả nhóm |
 | spent_at, created_at, updated_at | |
 
-Index `(group_id, spent_at DESC, id DESC)` — phân trang theo con trỏ (Mục 7.11).
+Index `(group_id, spent_at DESC, id DESC)` — phân trang theo con trỏ (Mục 7.11) · index `(group_id, revision)` — đồng bộ theo phần thay đổi (G3-6).
+
+Trigger `BEFORE INSERT OR UPDATE ... FOR EACH ROW EXECUTE FUNCTION bump_group_revision()` (G3-6).
 
 ### 4.11 `expense_shares`
 `expense_id` → `expenses`, `group_member_id` → `group_members` (cả hai `RESTRICT`) · `amount CHECK (>= 0)` · `UNIQUE (expense_id, group_member_id)` · index `(expense_id)`, `(group_member_id)`.
@@ -164,8 +171,9 @@ Index `(group_id, spent_at DESC, id DESC)` — phân trang theo con trỏ (Mục
 | payment_method | `CHECK IN ('MANUAL','GATEWAY')` |
 | status | `CHECK IN ('PENDING','AWAITING_CONFIRMATION','COMPLETED','REJECTED','CANCELLED')` — `PENDING` dùng chung cho cả thanh toán qua cổng lẫn yêu cầu thanh toán do chủ nợ tạo (Mục 7.5); `AWAITING_CONFIRMATION` là bước giữa của đường thủ công |
 | confirmed_at | |
+| revision | `bigint NOT NULL DEFAULT 0` — như `expenses.revision` (G3-6) |
 
-`CHECK (payer_member_id <> payee_member_id)` · index `(group_id, status)` · index `UNIQUE` một phần trên `(group_id, LEAST(payer,payee), GREATEST(payer,payee)) WHERE status='PENDING'` — tối đa một yêu cầu `PENDING` mỗi cặp mỗi nhóm, bất kể chiều (QT-18).
+Trigger `bump_group_revision()` như `expenses` (G3-6) · `CHECK (payer_member_id <> payee_member_id)` · index `(group_id, revision)` · index `(group_id, status)` · index `UNIQUE` một phần trên `(group_id, LEAST(payer,payee), GREATEST(payer,payee)) WHERE status='PENDING'` — tối đa một yêu cầu `PENDING` mỗi cặp mỗi nhóm, bất kể chiều (QT-18).
 
 ### 4.13 `payment_intents`
 `settlement_id` → `settlements` (`RESTRICT`), **`UNIQUE`** — quan hệ 1–1 với `settlements` · `ref_code UNIQUE` · `qr_payload` · `expires_at`.
@@ -198,9 +206,10 @@ Cấu hình nhóm, quan hệ 1–1 với `groups`, tách bảng riêng để m�
 
 ## 5. Trạng thái hiện tại
 
-- [x] 22 file migration đã viết (17 bảng gốc của G0-1 + `AddCurrencyCodeToTables`, `share_channels`, `group_invites`, `group_join_requests`, `group_settings` bổ sung sau đó), `tsc --noEmit` và `eslint` sạch.
+- [x] 25 file migration đã viết (17 bảng gốc của G0-1 + `AddCurrencyCodeToTables`, `share_channels`, `group_invites`, `group_join_requests`, `group_settings` bổ sung sau đó + `WidenSettlementsStatus` và `EnableUnaccentExtension` sửa lỗi/bổ sung + `AddGroupRevision` của G3-6), `tsc --noEmit` và `eslint` sạch.
 - [x] Đã chạy thật trên Postgres 17 (container throwaway, cổng 5433 — xem ghi chú cổng bên dưới): `migration:run` tạo đủ bảng từ cơ sở dữ liệu rỗng; `migration:revert` gọi liên tiếp đưa về đúng trạng thái rỗng ban đầu (chỉ còn bảng `migrations` nội bộ của TypeORM).
 - [x] Ca `CHECK (amount >= 0)` — `INSERT` một `expense_share` với `amount = -50000` bị từ chối đúng như thiết kế.
 - [x] Ca `DECIMAL(20, 0)` làm tròn âm thầm — `UPDATE expenses SET amount = 100000.5` không báo lỗi, giá trị lưu xuống thành `100001`. Đây là bằng chứng lớp chặn ở DTO (QT-24, gói G0-2) là bắt buộc chứ không thừa.
 - [x] Entity TypeORM đã viết, đặt theo từng module (`backend/src/modules/**/entities/*.entity.ts`) thay vì gom một chỗ `backend/src/database/entities/**` như dự kiến ban đầu ở G0-1.
 - [ ] Chưa họp trình bày lược đồ cho cả nhóm.
+- [x] Ba cột `revision` (`groups`, `expenses`, `settlements`), hai index và trigger `bump_group_revision()` của G3-6 đã có migration `1757700025000-AddGroupRevision.ts` (`2026-10-04-g3-6-offline-read-design.md`, Mục 3.1). Migration này hiện chưa commit.

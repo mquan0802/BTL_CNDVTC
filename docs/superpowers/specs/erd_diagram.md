@@ -1,6 +1,6 @@
 # Sơ đồ ERD — Ứng dụng Quản lý Chi tiêu Nhóm
 
-> Dựa trên 18 file migration trong [migrations/](file:///e:/Tài Liệu Học Tập HVNH/Lập trình di động/Bài Tập/btl/backend/src/database/migrations) và [đặc tả thiết kế](file:///e:/Tài Liệu Học Tập HVNH/Lập trình di động/Bài Tập/btl/docs/superpowers/specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md).
+> Dựa trên 25 file migration trong [migrations/](file:///e:/Tài Liệu Học Tập HVNH/Lập trình di động/Bài Tập/btl/backend/src/database/migrations) và [đặc tả thiết kế](file:///e:/Tài Liệu Học Tập HVNH/Lập trình di động/Bài Tập/btl/docs/superpowers/specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md).
 
 ---
 
@@ -26,6 +26,11 @@ erDiagram
     groups ||--o{ settlements : "ghi nhận TT"
     groups ||--o{ recurring_rules : "định kỳ"
     groups ||--o{ ledger_entries : "nhật ký"
+    groups ||--|| group_settings : "cấu hình"
+    groups ||--o{ group_invites : "lời mời"
+    groups ||--o{ group_join_requests : "yêu cầu vào"
+    users ||--o{ group_invites : "tạo lời mời"
+    users ||--o{ group_join_requests : "xin vào / duyệt"
 
     group_labels ||--o{ group_label_map : "gán"
     groups ||--o{ group_label_map : "được gán"
@@ -88,9 +93,48 @@ erDiagram
         text avatar_url
         varchar status "ACTIVE | ARCHIVED"
         varchar currency_code "default VND"
+        bigint revision "default 0, trigger tăng (G3-6)"
         uuid created_by FK
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    group_settings {
+        uuid group_id PK, FK "1-1 với groups, CASCADE"
+        varchar join_approval "REQUIRED | AUTO"
+        timestamptz updated_at
+    }
+
+    group_invites {
+        uuid id PK
+        uuid group_id FK
+        varchar type "LINK | QR"
+        varchar token UK "lưu nguyên bản"
+        timestamptz expires_at "NULL với LINK, bắt buộc với QR"
+        timestamptz revoked_at "NULL = còn hiệu lực"
+        uuid created_by FK
+        timestamptz created_at
+    }
+
+    group_join_requests {
+        uuid id PK
+        uuid group_id FK
+        uuid user_id FK
+        varchar status "PENDING | APPROVED | REJECTED"
+        uuid responded_by FK "NULL khi chưa xử lý"
+        timestamptz created_at
+        timestamptz responded_at
+    }
+
+    share_channels {
+        uuid id PK
+        varchar key UK "sms | zalo | other"
+        varchar label
+        text icon_url
+        varchar launch_type "url_template | copy_then_open | system_share"
+        text url_template
+        boolean enabled
+        integer sort_order
     }
 
     group_members {
@@ -112,8 +156,8 @@ erDiagram
     }
 
     group_label_map {
-        uuid group_label_id PK_FK
-        uuid group_id PK_FK
+        uuid group_label_id PK, FK
+        uuid group_id PK, FK
         timestamptz created_at
     }
 
@@ -138,6 +182,7 @@ erDiagram
         varchar status "ACTIVE | LOCKED | DELETED"
         integer version "khóa lạc quan, default 1"
         varchar currency_code "default VND"
+        bigint revision "số groups.revision lúc ghi gần nhất (G3-6)"
         timestamptz spent_at
         timestamptz created_at
         timestamptz updated_at
@@ -160,6 +205,7 @@ erDiagram
         varchar status "PENDING | AWAITING_CONFIRMATION | COMPLETED | REJECTED | CANCELLED"
         uuid created_by_member_id FK
         varchar currency_code "default VND"
+        bigint revision "như expenses (G3-6)"
         timestamptz confirmed_at
         timestamptz created_at
     }
@@ -249,6 +295,15 @@ erDiagram
 | `group_labels`       | Nhãn phân loại nhóm (riêng tư từng người)                       |
 | `group_label_map`    | Bảng nối N-N: nhãn ↔ nhóm                                       |
 | `expense_categories` | Danh mục khoản chi theo nhóm                                    |
+| `group_settings`     | Cấu hình nhóm 1-1 (`join_approval`: REQUIRED / AUTO)            |
+| `group_invites`      | Lời mời vào nhóm qua deep link (LINK) hoặc mã QR                |
+| `group_join_requests`| Yêu cầu vào nhóm chờ trưởng nhóm duyệt                          |
+
+### ⚙️ Cấu hình chung
+
+| Bảng            | Mục đích                                                                  |
+| --------------- | ------------------------------------------------------------------------- |
+| `share_channels` | Danh mục kênh chia sẻ liên kết kết bạn do admin cấu hình (không FK)      |
 
 ### 💰 Lõi tài chính
 
@@ -289,6 +344,10 @@ erDiagram
 | `CHECK (user_low_id < user_high_id)`                    | `friendships`                               | Chuẩn hóa cặp bạn bè, chặn trùng hai chiều                    |
 | Partial UNIQUE `LEAST/GREATEST WHERE status='PENDING'`  | `friend_requests`                           | Chặn trùng lời mời không phân biệt chiều                      |
 | Partial UNIQUE `LEAST/GREATEST WHERE status='PENDING'`  | `settlements`                               | Mỗi cặp thành viên tối đa 1 yêu cầu PENDING (QT-18)           |
+| Partial UNIQUE `(group_id) WHERE type='LINK' AND revoked_at IS NULL` | `group_invites`                | Mỗi nhóm đúng một deep link đang dùng                         |
+| `CHECK (type = 'LINK' OR expires_at IS NOT NULL)`       | `group_invites`                             | QR bắt buộc có hạn dùng                                       |
+| Partial UNIQUE `(group_id, user_id) WHERE status='PENDING'` | `group_join_requests`                   | Mỗi người tối đa một yêu cầu đang chờ mỗi nhóm                |
+| Trigger `bump_group_revision()` (BEFORE INSERT/UPDATE)  | `expenses`, `settlements` → `groups.revision` | Đánh số thay đổi theo nhóm cho đồng bộ offline (G3-6)  |
 | `CHECK (amount >= 0)`                                   | `expenses`, `expense_shares`, `settlements` | Mọi số tiền không âm (QĐ-3)                                   |
 | `DECIMAL(20, 0)`                                        | Mọi cột tiền                                | Số nguyên VND chính xác tuyệt đối, DTO chặn thập phân (QT-24) |
 | `CHECK (payer <> payee)`                                | `settlements`                               | Không tự thanh toán cho mình                                  |
@@ -305,4 +364,4 @@ erDiagram
 > **Gợi ý thanh toán không lưu.** Tính lại mỗi lần mở màn hình bằng thuật toán netting (Mục 6.5).
 
 > [!NOTE]
-> Tổng cộng **15 bảng chính** + 1 migration bổ sung `currency_code`. Tất cả khóa chính là `uuid` sinh bằng `gen_random_uuid()` (extension `pgcrypto`).
+> Tổng cộng **21 bảng**: 17 bảng gốc và 4 bảng bổ sung sau: `group_settings`, `group_invites`, `group_join_requests`, `share_channels`. Các migration bổ sung: `currency_code` (`1757700018000`), `WidenSettlementsStatus` (`1757700023000`), `EnableUnaccentExtension` (`1757700024000`), `AddGroupRevision` (`1757700025000`, cột `revision` của G3-6). Tất cả khóa chính là `uuid` sinh bằng `gen_random_uuid()` (extension `pgcrypto`), trừ `group_settings` (khóa chính là `group_id`).
