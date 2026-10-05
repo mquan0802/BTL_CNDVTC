@@ -42,7 +42,7 @@ void main() {
       ),
     );
 
-    expect(find.text('9.007.199.254.740.993 đ'), findsOneWidget);
+    expect(find.text('9007199254740k'), findsOneWidget);
     expect(find.text('ready'), findsOneWidget);
   });
 

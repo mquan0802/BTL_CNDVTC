@@ -298,7 +298,7 @@ class _GroupCard extends ConsumerWidget {
                               ? const Shimmer(child: SkeletonBox(width: 90, height: 12))
                               : Text('Chưa đồng bộ', style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant)))
                           : Text(
-                              'Tổng chi: ${formatVndForDisplay(stats.totalSpent)}',
+                              'Tổng chi: ${formatVndCompact(stats.totalSpent)}',
                               style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
                             ),
                     ),
@@ -332,7 +332,7 @@ class _BalanceLabel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text('$sign${formatVndForDisplay(balance)}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
+        Text('$sign${formatVndCompact(balance)}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
         const SizedBox(height: 4),
         Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ],

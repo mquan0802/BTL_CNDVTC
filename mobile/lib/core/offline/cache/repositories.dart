@@ -97,4 +97,7 @@ class GroupFinanceRepository {
           );
         },
       );
+
+  Stream<List<CachedSettlement>> watchSettlements(String groupId) =>
+      _watchStore(_store, const [Boxes.settlements], () => readCachedSettlements(_store, groupId));
 }

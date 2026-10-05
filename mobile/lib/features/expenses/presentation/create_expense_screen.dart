@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/error/app_failure.dart';
+import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -659,7 +660,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       children: [
         for (final entry in shares.entries)
           Text(
-            '${_memberName(group, entry.key)}: ${entry.value}đ'
+            '${_memberName(group, entry.key)}: ${formatVndForDisplay(entry.value)}'
             '${note != null && entry.key == firstId ? ' ($note)' : ''}',
           ),
       ],

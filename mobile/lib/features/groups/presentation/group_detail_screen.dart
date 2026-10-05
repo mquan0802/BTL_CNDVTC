@@ -14,6 +14,8 @@ import '../../../core/utils/debouncer.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/shimmer.dart';
+import '../../balances/presentation/balances_tab.dart';
+import '../../balances/presentation/pending_banner.dart';
 import '../../expenses/data/expenses_service.dart';
 import '../../expenses/domain/debt_label.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
@@ -182,6 +184,13 @@ class _GroupDetailBody extends ConsumerWidget {
                   latestSpentAt: finance?.latestSpentAt,
                 ),
                 ProvisionalLabel(groupId: group.id),
+                // Builder để lấy context nằm dưới DefaultTabController, nơi chứa tab Số dư.
+                Builder(
+                  builder: (tabContext) => PendingConfirmationBanner(
+                    group: group,
+                    onTap: () => DefaultTabController.of(tabContext).animateTo(1),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -231,7 +240,7 @@ class _GroupDetailBody extends ConsumerWidget {
             child: TabBarView(
               children: [
                 _TransactionsTab(group: group),
-                const Center(child: Text('Sắp ra mắt')),
+                BalancesTab(group: group),
                 const Center(child: Text('Sắp ra mắt')),
                 LedgerTab(group: group),
               ],
@@ -453,7 +462,7 @@ class _SummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            totalSpent == null ? '—' : formatVndForDisplay(totalSpent!),
+            totalSpent == null ? '—' : formatVndCompact(totalSpent!),
             style: TextStyle(color: colorScheme.onPrimary, fontSize: 28, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),

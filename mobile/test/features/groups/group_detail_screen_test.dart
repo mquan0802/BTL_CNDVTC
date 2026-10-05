@@ -180,7 +180,7 @@ void main() {
     });
     await _pumpScreen(tester, detail: groupDetail(members: _members), syncApi: api);
 
-    expect(find.text('50.000 đ'), findsWidgets);
+    expect(find.text('50k'), findsWidgets);
   });
 
   testWidgets('tab Khoản chi: chưa áp filter nào mà rỗng → "chưa có khoản chi"', (tester) async {

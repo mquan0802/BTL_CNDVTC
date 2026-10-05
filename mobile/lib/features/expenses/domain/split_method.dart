@@ -1,3 +1,4 @@
+import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 
 /// 4 kiểu chia backend hỗ trợ (Mục 6.4 đặc tả) — nút "Theo suất" (share) là
@@ -77,5 +78,5 @@ String? roundingNoteFor({
   if (actualShare <= idealShare) return null;
 
   final diff = actualShare - idealShare;
-  return 'gồm ${formatMoney(diff)}đ chênh lệch làm tròn';
+  return 'gồm ${formatVndForDisplay(formatMoney(diff))} chênh lệch làm tròn';
 }
