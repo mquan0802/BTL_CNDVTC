@@ -24,7 +24,7 @@ class MoneyText extends StatelessWidget {
             : Theme.of(context).colorScheme.primary;
 
     return Text(
-      formatVndForDisplay(moneyString),
+      formatVndCompact(moneyString),
       textAlign: textAlign,
       style: style?.copyWith(color: color) ?? TextStyle(color: color),
     );
