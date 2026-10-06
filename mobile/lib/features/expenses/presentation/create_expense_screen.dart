@@ -417,7 +417,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               participants: _equalParticipants.toList(),
               amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
               percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-              shares: _shareControllers.map((k, c) => MapEntry(k, int.tryParse(c.text) ?? 0)),
+              shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
             ),
           },
         });
@@ -427,7 +427,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           participants: _equalParticipants.toList(),
           amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
           percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-          shares: _shareControllers.map((k, c) => MapEntry(k, int.tryParse(c.text) ?? 0)),
+          shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
         );
 
         result = await ref.read(expensesServiceProvider).createExpense(group.id, {
@@ -536,7 +536,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         return Column(
           children: [
             for (final m in group.members)
-              _shareRow(m.displayName, _controllerFor(_shareControllers, m.id)),
+              _amountRow(m.displayName, _controllerFor(_shareControllers, m.id)),
           ],
         );
     }
@@ -588,27 +588,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     );
   }
 
-  Widget _shareRow(String name, TextEditingController controller) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(child: Text(name)),
-          SizedBox(
-            width: 70,
-            child: TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
-              onChanged: (_) => setState(() {}),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// Kết quả chia xem trước, hoặc thông báo lỗi — tính lại mỗi lần build bằng
   /// đúng `computeShares` mà backend dùng, không đợi gọi API mới biết sai.
   ({Map<String, String>? shares, String? error}) _currentPreview() {
@@ -622,7 +601,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         participants: _equalParticipants.toList(),
         amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
         percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-        shares: _shareControllers.map((k, c) => MapEntry(k, int.tryParse(c.text) ?? 0)),
+        shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
       );
       final shares = computeShares(amount, _selectedPayerMemberId!, input);
       return (shares: shares, error: null);

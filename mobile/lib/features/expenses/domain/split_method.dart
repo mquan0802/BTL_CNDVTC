@@ -12,7 +12,7 @@ Map<String, dynamic> buildSplitPayload({
   List<String> participants = const [],
   Map<String, String> amounts = const {},
   Map<String, double> percents = const {},
-  Map<String, int> shares = const {},
+  Map<String, String> shares = const {},
 }) {
   switch (method) {
     case SplitMethod.equal:
@@ -34,7 +34,7 @@ SplitInput toSplitInput({
   List<String> participants = const [],
   Map<String, String> amounts = const {},
   Map<String, double> percents = const {},
-  Map<String, int> shares = const {},
+  Map<String, String> shares = const {},
 }) {
   switch (method) {
     case SplitMethod.equal:

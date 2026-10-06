@@ -49,7 +49,7 @@ void main() {
         } else if (kind == 'PERCENTAGE') {
           input = PercentageSplit((inputMap['percents'] as Map).cast<String, num>().map((k, v) => MapEntry(k, v.toDouble())));
         } else if (kind == 'SHARES') {
-          input = SharesSplit((inputMap['shares'] as Map).cast<String, int>());
+          input = SharesSplit((inputMap['shares'] as Map).cast<String, String>());
         } else if (kind == 'EXACT') {
           input = ExactSplit((inputMap['amounts'] as Map).cast<String, String>());
         }
@@ -72,6 +72,8 @@ void main() {
           input = PercentageSplit((inputMap['percents'] as Map).cast<String, num>().map((k, v) => MapEntry(k, v.toDouble())));
         } else if (kind == 'EXACT') {
           input = ExactSplit((inputMap['amounts'] as Map).cast<String, String>());
+        } else if (kind == 'SHARES') {
+          input = SharesSplit((inputMap['shares'] as Map).cast<String, String>());
         }
 
         expect(() => computeShares(total, payerId, input), throwsA(isA<SplitValidationError>()), reason: tc['description']);

@@ -27,7 +27,7 @@ final class PercentageSplit extends SplitInput {
 }
 
 final class SharesSplit extends SplitInput {
-  final Map<String, int> shares;
+  final Map<String, String> shares;
   const SharesSplit(this.shares);
 }
 
@@ -134,23 +134,18 @@ Map<String, String> computeShares(
       _applyRemainder(result, payerId, remainder);
 
     case SharesSplit(:final shares):
-      int totalShares = 0;
-      for (final s in shares.values) {
-        if (s <= 0) throw SplitValidationError('Số suất phải nguyên dương');
-        totalShares += s;
-      }
-
-      final totalSharesBig = BigInt.from(totalShares);
       var allocated = BigInt.zero;
-
       for (final entry in shares.entries) {
-        final share = (total * BigInt.from(entry.value)) ~/ totalSharesBig;
-        result[entry.key] = share;
-        allocated += share;
+        final amt = parseMoney(entry.value);
+        result[entry.key] = amt;
+        allocated += amt;
       }
 
-      final remainder = total - allocated;
-      _applyRemainder(result, payerId, remainder);
+      if (allocated > total) {
+        throw SplitValidationError('Tổng số tiền các suất không được lớn hơn tổng tiền');
+      }
+
+      _applyRemainder(result, payerId, total - allocated);
   }
 
   return result.map((k, v) => MapEntry(k, formatMoney(v)));

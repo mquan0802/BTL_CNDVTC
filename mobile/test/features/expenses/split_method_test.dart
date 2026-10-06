@@ -37,14 +37,14 @@ void main() {
       });
     });
 
-    test('SHARE: gửi shares đúng map int', () {
+    test('SHARE: gửi shares đúng map số tiền string', () {
       final payload = buildSplitPayload(
         method: SplitMethod.share,
-        shares: {'m1': 2, 'm2': 3},
+        shares: {'m1': '20000', 'm2': '30000'},
       );
       expect(payload, {
         'kind': 'SHARE',
-        'shares': {'m1': 2, 'm2': 3},
+        'shares': {'m1': '20000', 'm2': '30000'},
       });
     });
   });
