@@ -113,14 +113,14 @@ export class CreateExpenseSplitDto {
   percents?: Record<string, number>;
 
   @ApiPropertyOptional({
-    description: 'Map group_member_id -> số suất nguyên dương (cho SHARE).',
+    description: 'Map group_member_id -> số tiền của suất (MoneyString, cho SHARE). Tổng không được vượt tổng tiền.',
     type: 'object',
-    additionalProperties: { type: 'number' },
-    example: { 'member-uuid-1': 2, 'member-uuid-2': 3 }
+    additionalProperties: { type: 'string' },
+    example: { 'member-uuid-1': '20000', 'member-uuid-2': '30000' }
   })
   @IsOptional()
   @IsObject()
-  shares?: Record<string, number>;
+  shares?: Record<string, string>;
 }
 
 export class CreateExpenseDto {

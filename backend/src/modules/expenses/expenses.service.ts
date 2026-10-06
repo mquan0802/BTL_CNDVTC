@@ -404,6 +404,10 @@ export class ExpensesService {
       case SplitTypeDto.SHARE: {
         const shares = split.shares ?? {};
         if (Object.keys(shares).length === 0) throw invalid('Kiểu chia SHARE cần map shares');
+        const values = Object.values(shares);
+        if (!values.every((v) => typeof v === 'string' && isValidMoneyString(v))) {
+          throw invalid('Mỗi số tiền trong shares phải là chuỗi số nguyên không âm');
+        }
         return { kind: 'SHARES', shares };
       }
     }

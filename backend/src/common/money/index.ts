@@ -49,7 +49,7 @@ export type SplitInput =
   | { kind: 'EQUAL'; participants: string[] }
   | { kind: 'EXACT'; amounts: Record<string, MoneyString> }
   | { kind: 'PERCENTAGE'; percents: Record<string, number> }
-  | { kind: 'SHARES'; shares: Record<string, number> };
+  | { kind: 'SHARES'; shares: Record<string, MoneyString> };
 
 /**
  * QT-04: Phần dư chia dư khi chia nguyên được cộng vào payerId. Khi payerId không nằm
@@ -137,29 +137,18 @@ export function computeShares(totalStr: MoneyString, payerId: string, input: Spl
     }
 
     case 'SHARES': {
-      let totalShares = 0;
-      for (const [p, s] of Object.entries(input.shares)) {
-        if (s <= 0 || !Number.isInteger(s)) {
-          throw new SplitValidationError(`Số suất của ${p} phải là số nguyên dương`);
-        }
-        totalShares += s;
-      }
-
-      if (totalShares === 0) {
-        throw new SplitValidationError('Tổng số suất phải lớn hơn 0');
-      }
-
-      const totalSharesBig = BigInt(totalShares);
       let allocated = 0n;
-
-      for (const [p, s] of Object.entries(input.shares)) {
-        const share = (total * BigInt(s)) / totalSharesBig;
-        result[p] = share;
-        allocated += share;
+      for (const [p, amtStr] of Object.entries(input.shares)) {
+        const amt = parseMoney(amtStr);
+        result[p] = amt;
+        allocated += amt;
       }
 
-      const remainder = total - allocated;
-      applyRemainder(result, payerId, remainder);
+      if (allocated > total) {
+        throw new SplitValidationError('Tổng số tiền các suất không được lớn hơn tổng tiền');
+      }
+
+      applyRemainder(result, payerId, total - allocated);
       break;
     }
   }

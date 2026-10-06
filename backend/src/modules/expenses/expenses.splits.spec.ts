@@ -1,4 +1,4 @@
-import { computeShares, parseMoney, SplitInput } from 'src/common/money';
+import { computeShares, parseMoney, SplitInput, SplitValidationError } from 'src/common/money';
 
 describe('G1-4 Expenses - Bốn kiểu chia (4 Split Types)', () => {
   const PAYER = 'member-payer';
@@ -93,31 +93,27 @@ describe('G1-4 Expenses - Bốn kiểu chia (4 Split Types)', () => {
     });
   });
 
-  describe('Kiểu 4: SHARE (số suất)', () => {
-    it('Suất 2:3 tổng 5 suất của 100000 → 40000 + 60000', () => {
+  describe('Kiểu 4: SHARE (số tiền từng suất)', () => {
+    it('Tổng các suất nhỏ hơn tổng tiền → phần dư cộng cho payer', () => {
       const input: SplitInput = {
         kind: 'SHARES',
-        shares: { [PAYER]: 2, [MEMBER_A]: 3 }
+        shares: { [PAYER]: '10000', [MEMBER_A]: '30000', [MEMBER_B]: '50000' }
       };
       const total = '100000';
       const result = computeShares(total, PAYER, input);
 
       expect(sumShares(result)).toBe(parseMoney(total));
-      expect(result[PAYER]).toBe('40000');
-      expect(result[MEMBER_A]).toBe('60000');
+      expect(result[PAYER]).toBe('20000');
+      expect(result[MEMBER_A]).toBe('30000');
+      expect(result[MEMBER_B]).toBe('50000');
     });
 
-    it('4 suất không chia hết → phần dư cộng cho payer', () => {
+    it('Tổng các suất lớn hơn tổng tiền → ném lỗi', () => {
       const input: SplitInput = {
         kind: 'SHARES',
-        shares: { [PAYER]: 1, [MEMBER_A]: 1, [MEMBER_B]: 1 }
+        shares: { [MEMBER_A]: '60000', [MEMBER_B]: '50000' }
       };
-      const total = '10';
-      const result = computeShares(total, PAYER, input);
-      expect(sumShares(result)).toBe(10n);
-      expect(parseMoney(result[PAYER])).toBe(4n);
-      expect(parseMoney(result[MEMBER_A])).toBe(3n);
-      expect(parseMoney(result[MEMBER_B])).toBe(3n);
+      expect(() => computeShares('100000', PAYER, input)).toThrow(SplitValidationError);
     });
   });
 
@@ -154,8 +150,9 @@ describe('G1-4 Expenses - Bốn kiểu chia (4 Split Types)', () => {
               break;
             }
             case 'SHARES': {
-              const shares: Record<string, number> = {};
-              members.forEach((m, i) => (shares[m] = i + 1));
+              const shares: Record<string, string> = {};
+              const per = Math.floor(totalRaw / 4);
+              for (let i = 1; i < members.length; i++) shares[members[i]] = per.toString();
               input = { kind: 'SHARES', shares };
               break;
             }

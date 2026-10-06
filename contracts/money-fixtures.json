@@ -53,16 +53,16 @@
       }
     },
     {
-      "description": "Chia theo suất trọng số không đều (1:2:3), phần dư về u1",
+      "description": "Chia theo số tiền từng suất (u1: 10000, u2: 30000, u3: 50000), tổng 90000 < 100000 -> phần dư 10000 về payer u1",
       "total": "100000",
       "payerId": "u1",
       "input": {
         "kind": "SHARES",
-        "shares": { "u1": 1, "u2": 2, "u3": 3 }
+        "shares": { "u1": "10000", "u2": "30000", "u3": "50000" }
       },
       "expected": {
-        "u1": "16667",
-        "u2": "33333",
+        "u1": "20000",
+        "u2": "30000",
         "u3": "50000"
       }
     },
@@ -124,6 +124,15 @@
       "input": {
         "kind": "EXACT",
         "amounts": { "u1": "50000", "u2": "40000" }
+      }
+    },
+    {
+      "description": "Chia theo suất: tổng số tiền các suất lớn hơn tổng tiền -> ném lỗi",
+      "total": "100000",
+      "payerId": "u1",
+      "input": {
+        "kind": "SHARES",
+        "shares": { "u2": "60000", "u3": "50000" }
       }
     }
   ],

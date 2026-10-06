@@ -3,7 +3,6 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
-  IsInt,
   IsNotEmpty,
   IsNumber,
   IsObject,
@@ -95,12 +94,11 @@ export class ShareSplitItemDto {
   groupMemberId: string;
 
   @ApiProperty({
-    description: 'Số suất (nguyên dương)',
-    example: 3
+    description: 'Số tiền của suất này (MoneyString - nguyên không âm). Tổng các suất không được vượt tổng tiền',
+    example: '50000'
   })
-  @IsInt()
-  @Min(1)
-  share: number;
+  @IsString()
+  amount: string;
 }
 
 export class ShareSplitDto {
