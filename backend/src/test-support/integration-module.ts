@@ -12,7 +12,11 @@ import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
 import { CreateExpenseDto, ExpenseResponseDto } from 'src/modules/expenses/dto/expense.dto';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
+import { GroupEntity } from 'src/modules/groups/entities/group.entity';
+import { GroupLabelEntity } from 'src/modules/groups/entities/group-label.entity';
+import { GroupLabelMapEntity } from 'src/modules/groups/entities/group-label-map.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
+import { LabelsService } from 'src/modules/groups/labels.service';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
 import { SettlementEntity } from 'src/modules/settlements/entities/settlement.entity';
@@ -35,6 +39,9 @@ const ENTITIES = [
   ExpenseShareEntity,
   ExpenseCategoryEntity,
   GroupMemberEntity,
+  GroupEntity,
+  GroupLabelEntity,
+  GroupLabelMapEntity,
   LedgerEntryEntity
 ];
 
@@ -59,6 +66,7 @@ export async function createIntegrationModule(opts?: { providers?: Provider[] })
       ExpensesService,
       BalancesService,
       LedgerService,
+      LabelsService,
       ...(opts?.providers ?? []),
       {
         provide: GroupsService,

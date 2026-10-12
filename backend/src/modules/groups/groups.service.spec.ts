@@ -8,6 +8,8 @@ import { BalanceChecker } from './interfaces/balance-checker.interface';
 import { GroupMemberEntity } from './entities/group-member.entity';
 import { GroupSettingsEntity } from './entities/group-settings.entity';
 import { GroupEntity } from './entities/group.entity';
+import { GroupLabelEntity } from './entities/group-label.entity';
+import { GroupLabelMapEntity } from './entities/group-label-map.entity';
 import { GroupsService } from './groups.service';
 
 jest.mock('typeorm-transactional', () => ({
@@ -53,6 +55,8 @@ describe('GroupsService', () => {
   let groupRepo: jest.Mocked<Repository<GroupEntity>>;
   let memberRepo: jest.Mocked<Repository<GroupMemberEntity>>;
   let settingsRepo: jest.Mocked<Repository<GroupSettingsEntity>>;
+  let labelRepo: jest.Mocked<Repository<GroupLabelEntity>>;
+  let labelMapRepo: jest.Mocked<Repository<GroupLabelMapEntity>>;
   let usersService: jest.Mocked<Pick<UsersService, 'findByIds'>>;
   let ledgerService: jest.Mocked<Pick<LedgerService, 'appendSafe'>>;
   let balanceChecker: jest.Mocked<BalanceChecker>;
@@ -76,6 +80,8 @@ describe('GroupsService', () => {
       findOne: jest.fn().mockResolvedValue(makeSettings()),
       findBy: jest.fn().mockResolvedValue([makeSettings()])
     } as unknown as jest.Mocked<Repository<GroupSettingsEntity>>;
+    labelRepo = { find: jest.fn().mockResolvedValue([]) } as unknown as jest.Mocked<Repository<GroupLabelEntity>>;
+    labelMapRepo = { find: jest.fn().mockResolvedValue([]) } as unknown as jest.Mocked<Repository<GroupLabelMapEntity>>;
     usersService = { findByIds: jest.fn() };
     ledgerService = { appendSafe: jest.fn() };
     balanceChecker = {
@@ -88,6 +94,8 @@ describe('GroupsService', () => {
       groupRepo,
       memberRepo,
       settingsRepo,
+      labelRepo,
+      labelMapRepo,
       usersService as unknown as UsersService,
       ledgerService as unknown as LedgerService,
       balanceChecker
@@ -132,6 +140,7 @@ describe('GroupsService', () => {
           status: 'ACTIVE',
           myRole: 'MEMBER',
           joinApproval: 'REQUIRED',
+          labels: [],
           myBalance: '350000'
         }
       ]);
@@ -155,6 +164,43 @@ describe('GroupsService', () => {
       expect(result).toEqual([]);
       expect(groupRepo.findBy).not.toHaveBeenCalled();
     });
+
+    it('returns each group member only their own labels, even when both label the same group', async () => {
+      const labelA = Object.assign(new GroupLabelEntity(), {
+        id: 'label-a',
+        ownerId: 'user-1',
+        title: 'Nhãn A',
+        icon: null,
+        color: '#123456',
+        createdAt: new Date('2026-01-02T00:00:00.000Z')
+      });
+      const labelB = Object.assign(new GroupLabelEntity(), {
+        ...labelA,
+        id: 'label-b',
+        ownerId: 'user-2',
+        title: 'Nhãn B'
+      });
+      memberRepo.find.mockResolvedValue([makeMember()]);
+      groupRepo.findBy.mockResolvedValue([makeGroup()]);
+      labelMapRepo.find.mockResolvedValue([
+        { groupId: 'group-1', groupLabelId: 'label-a' } as GroupLabelMapEntity,
+        { groupId: 'group-1', groupLabelId: 'label-b' } as GroupLabelMapEntity
+      ]);
+      labelRepo.find.mockResolvedValueOnce([labelA]).mockResolvedValueOnce([labelB]);
+
+      const resultA = await service.listMyGroups('user-1');
+      memberRepo.find.mockResolvedValue([makeMember({ userId: 'user-2' })]);
+      const resultB = await service.listMyGroups('user-2');
+
+      expect(labelRepo.find.mock.calls[0]?.[0].where).toMatchObject({ ownerId: 'user-1' });
+      expect(labelRepo.find.mock.calls[1]?.[0].where).toMatchObject({ ownerId: 'user-2' });
+      expect(resultA[0].labels).toEqual([
+        { id: 'label-a', title: 'Nhãn A', icon: null, color: '#123456', createdAt: labelA.createdAt }
+      ]);
+      expect(resultB[0].labels).toEqual([
+        { id: 'label-b', title: 'Nhãn B', icon: null, color: '#123456', createdAt: labelB.createdAt }
+      ]);
+    });
   });
 
   describe('getGroupDetail', () => {
@@ -167,12 +213,24 @@ describe('GroupsService', () => {
     it('includes only active members, enriched with display name and avatar', async () => {
       groupRepo.findOne.mockResolvedValue(makeGroup());
       memberRepo.find.mockResolvedValue([makeMember()]);
+      labelMapRepo.find.mockResolvedValue([{ groupId: 'group-1', groupLabelId: 'label-a' } as GroupLabelMapEntity]);
+      labelRepo.find.mockResolvedValue([
+        Object.assign(new GroupLabelEntity(), {
+          id: 'label-a',
+          ownerId: 'user-1',
+          title: 'Của tôi',
+          icon: 'tag',
+          color: null,
+          createdAt: new Date('2026-01-02T00:00:00.000Z')
+        })
+      ]);
       usersService.findByIds.mockResolvedValue([
         { id: 'user-1', displayName: 'An', avatarUrl: 'https://example.com/an.png' }
       ]);
 
-      const result = await service.getGroupDetail('group-1', 'OWNER');
+      const result = await service.getGroupDetail('group-1', 'OWNER', 'user-1');
 
+      expect(result.labels.map((label) => label.title)).toEqual(['Của tôi']);
       expect(result.members).toEqual([
         {
           id: 'member-1',

@@ -52,7 +52,7 @@ export class OwnershipService {
       afterData: { ownerMemberId: toMember.id, ownerUserId: toMember.userId }
     });
 
-    return this.groupsService.getGroupDetail(groupId, GroupMemberRole.MEMBER);
+    return this.groupsService.getGroupDetail(groupId, GroupMemberRole.MEMBER, currentOwner.userId);
   }
 
   async leaveGroup(groupId: string, membership: GroupMemberEntity): Promise<void> {

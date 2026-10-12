@@ -73,7 +73,7 @@ export class GroupsController {
     params: [GROUP_ID_PARAM]
   })
   getGroupDetail(@CurrentMembership() membership: GroupMemberEntity) {
-    return this.groupsService.getGroupDetail(membership.groupId, membership.role);
+    return this.groupsService.getGroupDetail(membership.groupId, membership.role, membership.userId);
   }
 
   @Patch(':id')
@@ -86,7 +86,7 @@ export class GroupsController {
     params: [GROUP_ID_PARAM]
   })
   updateGroup(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: UpdateGroupDto) {
-    return this.groupsService.updateGroup(membership.groupId, dto);
+    return this.groupsService.updateGroup(membership.groupId, dto, membership.userId);
   }
 
   @Patch(':id/settings')

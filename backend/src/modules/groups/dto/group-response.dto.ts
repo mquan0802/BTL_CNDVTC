@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { GroupMemberRole } from '../constants/group-member-role.constant';
+import { GroupLabelResponseDto } from './group-label-response.dto';
 
 export class GroupMemberResponseDto {
   @ApiProperty()
@@ -43,6 +44,9 @@ export class GroupSummaryResponseDto {
       'REQUIRED = trưởng nhóm duyệt yêu cầu vào nhóm, AUTO = tự động thêm — áp dụng chung cho deep link và QR'
   })
   joinApproval: 'REQUIRED' | 'AUTO';
+
+  @ApiProperty({ type: [GroupLabelResponseDto] })
+  labels: GroupLabelResponseDto[];
 }
 
 export class MyGroupSummaryResponseDto extends GroupSummaryResponseDto {

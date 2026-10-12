@@ -15,6 +15,7 @@ import { ExpenseSearchModule } from './modules/expenses/search/expense-search.mo
 import { FriendshipsModule } from './modules/friendships/friendships.module';
 import { GroupInvitesModule } from './modules/groups/invites/group-invites.module';
 import { GroupsModule } from './modules/groups/groups.module';
+import { LabelsModule } from './modules/groups/labels.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { OwnershipModule } from './modules/groups/ownership/ownership.module';
 import { SettlementsModule } from './modules/settlements/settlements.module';
@@ -47,6 +48,7 @@ import { SharedModule } from './shared/shared.module';
     UploadModule,
     UsersModule,
     GroupsModule,
+    LabelsModule,
     GroupInvitesModule,
     OwnershipModule,
     FriendshipsModule,

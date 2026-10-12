@@ -13,10 +13,12 @@ import { CreateGroupDto } from './dto/create-group.dto';
 import { UpdateGroupDto } from './dto/update-group.dto';
 import { UpdateGroupSettingsDto } from './dto/update-group-settings.dto';
 import { GroupMemberEntity } from './entities/group-member.entity';
+import { GroupLabelEntity } from './entities/group-label.entity';
+import { GroupLabelMapEntity } from './entities/group-label-map.entity';
 import { GroupSettingsEntity } from './entities/group-settings.entity';
 import { GroupEntity } from './entities/group.entity';
 import { BALANCE_CHECKER, BalanceChecker } from './interfaces/balance-checker.interface';
-import type { GroupDetail, GroupMemberSummary, GroupSummary, MyGroupSummary } from './interfaces';
+import type { GroupDetail, GroupLabelSummary, GroupMemberSummary, GroupSummary, MyGroupSummary } from './interfaces';
 
 @Injectable()
 export class GroupsService {
@@ -24,6 +26,8 @@ export class GroupsService {
     @InjectRepository(GroupEntity) private readonly groupRepo: Repository<GroupEntity>,
     @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
     @InjectRepository(GroupSettingsEntity) private readonly settingsRepo: Repository<GroupSettingsEntity>,
+    @InjectRepository(GroupLabelEntity) private readonly labelRepo: Repository<GroupLabelEntity>,
+    @InjectRepository(GroupLabelMapEntity) private readonly labelMapRepo: Repository<GroupLabelMapEntity>,
     private readonly usersService: UsersService,
     private readonly ledgerService: LedgerService,
     @Inject(BALANCE_CHECKER) private readonly balanceChecker: BalanceChecker
@@ -39,7 +43,7 @@ export class GroupsService {
     );
     await this.settingsRepo.save(this.settingsRepo.create({ groupId: group.id }));
 
-    return this.getGroupDetail(group.id, GroupMemberRole.OWNER);
+    return this.getGroupDetail(group.id, GroupMemberRole.OWNER, ownerId);
   }
 
   async listMyGroups(userId: string): Promise<MyGroupSummary[]> {
@@ -60,6 +64,7 @@ export class GroupsService {
     const groups = await this.groupRepo.findBy({ id: In(groupIds) });
     const groupsById = new Map(groups.map((g) => [g.id, g]));
     const settingsByGroupId = await this.getSettingsMap(groupIds);
+    const labelsByGroupId = await this.getLabelsMap(groupIds, userId);
 
     const rows = await Promise.all(
       groupIds.map(async (groupId): Promise<MyGroupSummary | null> => {
@@ -68,13 +73,17 @@ export class GroupsService {
         const membership = membershipByGroupId.get(groupId);
         if (!group || !settings) return null;
         const balances = await this.balanceChecker.getBalances(groupId);
-        return { ...this.toSummary(group, membership.role, settings), myBalance: balances[membership.id] ?? '0' };
+        return {
+          ...this.toSummary(group, membership.role, settings),
+          labels: labelsByGroupId.get(groupId) ?? [],
+          myBalance: balances[membership.id] ?? '0'
+        };
       })
     );
     return rows.filter((row): row is MyGroupSummary => row !== null);
   }
 
-  async getGroupDetail(groupId: string, myRole: GroupMemberRole): Promise<GroupDetail> {
+  async getGroupDetail(groupId: string, myRole: GroupMemberRole, userId?: string): Promise<GroupDetail> {
     const group = await this.findGroupOrThrow(groupId);
     const settings = await this.findSettingsOrThrow(groupId);
     const activeMembers = await this.getActiveMembers(groupId);
@@ -93,7 +102,8 @@ export class GroupsService {
       };
     });
 
-    return { ...this.toSummary(group, myRole, settings), members };
+    const labels = userId ? ((await this.getLabelsMap([groupId], userId)).get(groupId) ?? []) : [];
+    return { ...this.toSummary(group, myRole, settings), labels, members };
   }
 
   /** Dùng bởi module khác (ví dụ luồng chấp nhận lời mời) để biết nhóm có cần duyệt hay không. */
@@ -130,7 +140,7 @@ export class GroupsService {
     }
   }
 
-  async updateGroup(groupId: string, dto: UpdateGroupDto): Promise<GroupDetail> {
+  async updateGroup(groupId: string, dto: UpdateGroupDto, userId?: string): Promise<GroupDetail> {
     await this.assertGroupWritable(groupId);
     const group = await this.findGroupOrThrow(groupId);
 
@@ -142,7 +152,7 @@ export class GroupsService {
     }
     await this.groupRepo.save(group);
 
-    return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
+    return this.getGroupDetail(groupId, GroupMemberRole.OWNER, userId);
   }
 
   /** `actorUserId`: người thực hiện thao tác thêm — trưởng nhóm thêm trực tiếp, hoặc chính
@@ -239,7 +249,7 @@ export class GroupsService {
       afterData: { status: 'ARCHIVED' }
     });
 
-    return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
+    return this.getGroupDetail(groupId, GroupMemberRole.OWNER, actorUserId);
   }
 
   /** `actorUserId`: người thực hiện thao tác bỏ lưu trữ — xem ghi chú ở `addMember`. */
@@ -258,7 +268,7 @@ export class GroupsService {
       afterData: { status: 'ACTIVE' }
     });
 
-    return this.getGroupDetail(groupId, GroupMemberRole.OWNER);
+    return this.getGroupDetail(groupId, GroupMemberRole.OWNER, actorUserId);
   }
 
   private async findGroupOrThrow(groupId: string): Promise<GroupEntity> {
@@ -283,6 +293,41 @@ export class GroupsService {
     return new Map(settings.map((s) => [s.groupId, s]));
   }
 
+  private async getLabelsMap(groupIds: string[], userId: string): Promise<Map<string, GroupLabelSummary[]>> {
+    if (groupIds.length === 0) return new Map();
+
+    const mappings = await this.labelMapRepo.find({ where: { groupId: In(groupIds) } });
+    const labelIds = [...new Set(mappings.map((mapping) => mapping.groupLabelId))];
+    if (labelIds.length === 0) return new Map();
+
+    const labels = await this.labelRepo.find({
+      where: { id: In(labelIds), ownerId: userId },
+      order: { title: 'ASC' }
+    });
+    const labelsById = new Map(labels.map((label) => [label.id, this.toLabelSummary(label)]));
+    const result = new Map<string, GroupLabelSummary[]>();
+
+    for (const mapping of mappings) {
+      const label = labelsById.get(mapping.groupLabelId);
+      if (!label) continue;
+      const groupLabels = result.get(mapping.groupId) ?? [];
+      groupLabels.push(label);
+      result.set(mapping.groupId, groupLabels);
+    }
+
+    return result;
+  }
+
+  private toLabelSummary(label: GroupLabelEntity): GroupLabelSummary {
+    return {
+      id: label.id,
+      title: label.title,
+      icon: label.icon,
+      color: label.color,
+      createdAt: label.createdAt
+    };
+  }
+
   private toSummary(group: GroupEntity, myRole: GroupMemberRole, settings: GroupSettingsEntity): GroupSummary {
     return {
       id: group.id,
@@ -290,7 +335,8 @@ export class GroupsService {
       avatarUrl: group.avatarUrl,
       status: group.status,
       myRole,
-      joinApproval: settings.joinApproval
+      joinApproval: settings.joinApproval,
+      labels: []
     };
   }
 }
