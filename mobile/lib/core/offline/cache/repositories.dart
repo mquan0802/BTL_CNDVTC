@@ -2,16 +2,18 @@ import 'dart:async';
 
 import '../../../features/groups/data/groups_service.dart';
 import '../../../features/search/data/expense_search_service.dart';
+import '../queue/outbox_store.dart';
 import '../storage/local_store.dart';
 import 'expense_filter.dart';
 import 'group_finance.dart';
 import 'group_sync_engine.dart';
+import 'ledger_cache.dart';
 import 'sync_models.dart';
 
 /// Phát giá trị hiện tại, rồi phát lại mỗi khi một trong [boxes] đổi. Dùng
 /// StreamController thay vì `async*` + `await for`: cancel của `await for` không
 /// hủy được subscription nguồn khi nguồn đang im lặng, khiến `sub.cancel()` treo.
-Stream<T> _watchStore<T>(LocalStore store, List<String> boxes, Future<T> Function() read) {
+Stream<T> _watchStore<T>(LocalStore store, List<String> boxes, Future<T> Function() read, {Stream<void>? extra}) {
   StreamSubscription<void>? source;
   Future<void> pending = Future.value();
   late final StreamController<T> controller;
@@ -32,7 +34,7 @@ Stream<T> _watchStore<T>(LocalStore store, List<String> boxes, Future<T> Functio
   controller = StreamController<T>(
     onListen: () {
       emit();
-      source = store.watch(boxes).listen((_) => emit());
+      source = (extra == null ? store.watch(boxes) : mergeChanges([store.watch(boxes), extra])).listen((_) => emit());
     },
     onCancel: () async {
       await source?.cancel();
@@ -70,18 +72,53 @@ class GroupsRepository {
         final json = await _store.get(Boxes.syncMeta, key);
         return json == null ? SyncMeta.empty : SyncMeta.fromJson(json);
       });
+
+  Stream<CachedLedger?> watchLedger(String groupId) => _watchStore(_store, const [Boxes.groups], () async {
+        final json = await _store.get(Boxes.groups, Boxes.ledgerKey(groupId));
+        return json == null ? null : CachedLedger.fromJson(json);
+      });
 }
 
 class GroupFinanceRepository {
-  GroupFinanceRepository(this._store);
+  GroupFinanceRepository(this._store, {OutboxStore? outbox, Future<String?> Function()? currentUserId})
+      : _outbox = outbox,
+        _currentUserId = currentUserId ?? (() async => null);
 
   final LocalStore _store;
+  final OutboxStore? _outbox;
+  final Future<String?> Function() _currentUserId;
 
-  Stream<FilteredExpenses> watchExpenses(String groupId, ExpenseSearchFilter filter) =>
-      _watchStore(_store, const [Boxes.expenses], () async {
-        final items = applyExpenseFilter(await readCachedExpenses(_store, groupId), filter);
-        return FilteredExpenses(items: items, totalAmount: sumAmounts(items), totalCount: items.length);
-      });
+  /// Bản đã đồng bộ + mục hàng đợi của người đang đăng nhập (spec G3-7, Mục 4.3).
+  Future<List<CachedExpense>> _readWithQueue(String groupId) async {
+    final synced = await readCachedExpenses(_store, groupId);
+    final outbox = _outbox;
+    final owner = outbox == null ? null : await _currentUserId();
+    if (outbox == null || owner == null) return synced;
+    return [
+      ...synced,
+      for (final op in await outbox.pending(owner, groupId: groupId))
+        CachedExpense.fromJson(
+          op.preview,
+          syncState: outbox.isSending(op.localId) ? SyncState.sending : SyncState.pending,
+        ),
+      for (final op in await outbox.dead(owner, groupId: groupId))
+        CachedExpense.fromJson(op.preview, syncState: SyncState.dead),
+    ];
+  }
+
+  Stream<FilteredExpenses> watchExpenses(String groupId, ExpenseSearchFilter filter) => _watchStore(
+        _store,
+        const [Boxes.expenses],
+        () async {
+          final items = applyExpenseFilter(await _readWithQueue(groupId), filter);
+          return FilteredExpenses(
+            items: items,
+            totalAmount: sumAmounts(items),
+            totalCount: items.where((e) => e.counts).length,
+          );
+        },
+        extra: _outbox?.watch(),
+      );
 
   Stream<GroupFinanceSummary> watchFinance(String groupId) => _watchStore(
         _store,
@@ -90,13 +127,24 @@ class GroupFinanceRepository {
           final detailJson = await _store.get(Boxes.groups, Boxes.detailKey(groupId));
           final metaJson = await _store.get(Boxes.syncMeta, groupId);
           return summarizeGroup(
-            await readCachedExpenses(_store, groupId),
+            await _readWithQueue(groupId),
             await readCachedSettlements(_store, groupId),
             members: detailJson == null ? const [] : GroupDetail.fromJson(detailJson).members,
             synced: metaJson != null && SyncMeta.fromJson(metaJson).lastSyncedAt != null,
           );
         },
+        extra: _outbox?.watch(),
       );
+
+  /// Nhóm còn thao tác chờ gửi — một điều kiện của nhãn "tạm tính".
+  Stream<bool> watchHasPending(String groupId) {
+    final outbox = _outbox;
+    if (outbox == null) return Stream.value(false);
+    return _watchStore(_store, const <String>[], () async {
+      final owner = await _currentUserId();
+      return owner != null && (await outbox.pending(owner, groupId: groupId)).isNotEmpty;
+    }, extra: outbox.watch());
+  }
 
   Stream<List<CachedSettlement>> watchSettlements(String groupId) =>
       _watchStore(_store, const [Boxes.settlements], () => readCachedSettlements(_store, groupId));

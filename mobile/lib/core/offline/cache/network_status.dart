@@ -141,3 +141,16 @@ final isProvisionalProvider = Provider.autoDispose.family<bool, String>((ref, gr
   final failed = ref.watch(groupSyncMetaProvider(groupId)).value?.lastSyncFailed ?? false;
   return offline || failed;
 });
+
+/// Hai lý do một thao tác ghi không gửi được lúc này: máy thật sự mất mạng, hay máy
+/// có mạng nhưng máy chủ không với tới được. Cả hai đều khiến thao tác phải vào hàng
+/// đợi, nhưng người dùng cần thông báo khác nhau — không gộp chung thành "mất mạng"
+/// (spec G3-7, phát hiện sau khi nghiệm thu: BE chết mà máy vẫn có mạng vẫn báo nhầm
+/// "cần có mạng").
+enum ConnectivityState { online, deviceOffline, serverDown }
+
+final connectivityStateProvider = Provider.autoDispose<ConnectivityState>((ref) {
+  if (!ref.watch(deviceOnlineProvider)) return ConnectivityState.deviceOffline;
+  if (ref.watch(networkStatusProvider) == NetworkStatus.offline) return ConnectivityState.serverDown;
+  return ConnectivityState.online;
+});

@@ -112,6 +112,7 @@ void main() {
     groups.groups = [const GroupSummary(id: 'g1', name: 'X', avatarUrl: null, status: 'ACTIVE', myRole: 'MEMBER')];
     await engine.syncMyGroups();
 
+    await store.putAll(Boxes.groups, {Boxes.ledgerKey('g1'): {'items': <dynamic>[], 'total': 0}});
     groups.detailError = httpError(403);
     await engine.refresh('g1');
 
@@ -119,6 +120,7 @@ void main() {
     expect(await store.get(Boxes.groups, Boxes.detailKey('g1')), isNull);
     final list = (await store.get(Boxes.groups, Boxes.listKey))!['items'] as List<dynamic>;
     expect(list, isEmpty);
+    expect(await store.get(Boxes.groups, Boxes.ledgerKey('g1')), isNull);
   });
 
   test('syncMyGroups lưu danh sách, mốc đồng bộ và làm mới từng nhóm', () async {
@@ -159,5 +161,20 @@ void main() {
     await down.syncMyGroups(force: true);
 
     expect(groups.detailCalls, greaterThan(0));
+  });
+
+  test('verify lệch → xóa kho nhóm nhưng hàng đợi còn nguyên', () async {
+    await store.putAll(Boxes.outbox, {
+      'q1': {'localId': 'q1', 'groupId': 'g1'},
+    });
+    api.pages[0] = ChangesPage(
+      expenses: [expenseJson('e1', 'A', paidBy: 'm1', amount: '100', shares: {'m1': '50', 'm2': '50'})],
+      settlements: const [],
+      revision: 1,
+      hasMore: false,
+    );
+    groups.balances = {'m1': '70', 'm2': '-70'};
+    await engine.refresh('g1', verify: true);
+    expect(await store.get(Boxes.outbox, 'q1'), isNotNull);
   });
 }

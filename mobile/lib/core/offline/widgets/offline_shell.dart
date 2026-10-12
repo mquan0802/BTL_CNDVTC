@@ -46,14 +46,16 @@ class _OfflineShellState extends ConsumerState<OfflineShell> with WidgetsBinding
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _syncAll();
+    // Spec G3-7 Mục 5.2: hẹn giờ thử lại chỉ chạy khi app ở foreground.
+    if (state == AppLifecycleState.paused) ref.read(outboxSenderProvider).cancelRetry();
   }
 
-  // ponytail: chưa đăng nhập thì lượt đồng bộ nhận 401 và chỉ ghi log; thêm kiểm tra
-  // phiên đăng nhập ở đây nếu log gây nhiễu.
   // Shell bọc cả màn đăng nhập: chưa có phiên thì không gọi API nào (tránh 401 khi khởi động).
+  // Gửi hàng đợi TRƯỚC khi kéo: lượt kéo nhận luôn các khoản chi vừa gửi.
   Future<void> _syncAll() async {
     if (ref.read(networkStatusProvider) == NetworkStatus.offline) return;
     if (await ref.read(authServiceProvider).checkSession() != AuthStatus.authenticated) return;
+    await ref.read(outboxSenderProvider).flush();
     ref.read(groupSyncEngineProvider).syncMyGroups();
   }
 

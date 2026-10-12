@@ -2,13 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/format/formatters.dart';
-import '../../../core/widgets/async_value_view.dart';
+import '../../../core/offline/cache/ledger_cache.dart';
+import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../data/groups_service.dart';
 import '../data/ledger_service.dart';
 
-final _ledgerProvider = FutureProvider.autoDispose.family<LedgerPage, String>(
-  (ref, groupId) => ref.watch(ledgerServiceProvider).getLedger(groupId),
+/// Tải trang mới nhất và ghi đè bản lưu; màn hình luôn đọc bản lưu.
+final _ledgerFetchProvider = FutureProvider.autoDispose.family<void, String>((ref, groupId) async {
+  final page = await ref.watch(ledgerServiceProvider).getLedger(groupId);
+  await saveLedger(ref.read(localStoreProvider), groupId, page);
+});
+
+final _cachedLedgerProvider = StreamProvider.autoDispose.family<CachedLedger?, String>(
+  (ref, groupId) => ref.watch(groupsRepositoryProvider).watchLedger(groupId),
 );
 
 /// Mô tả cách hiển thị một loại sự kiện nhật ký: icon, màu và cách dựng
@@ -123,26 +133,39 @@ class LedgerTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ledgerAsync = ref.watch(_ledgerProvider(group.id));
+    final fetch = ref.watch(_ledgerFetchProvider(group.id));
+    final cached = ref.watch(_cachedLedgerProvider(group.id)).value;
 
-    return AsyncValueView(
-      value: ledgerAsync,
-      onRetry: () => ref.invalidate(_ledgerProvider(group.id)),
-      empty: (page) => page.items.isEmpty,
-      loading: (context) => ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        children: [for (var i = 0; i < 5; i++) const SkeletonListTile()],
-      ),
-      data: (page) => _LedgerList(group: group, page: page),
+    if (cached != null) {
+      if (cached.page.items.isEmpty) return const EmptyStateView();
+      // Lượt tải mới lỗi (thường là mất mạng) → đang xem bản lưu, nói rõ mốc của nó.
+      return _LedgerList(group: group, page: cached.page, staleAt: fetch.hasError ? cached.fetchedAt : null);
+    }
+    if (fetch.hasError) {
+      // Máy mất mạng thật: chưa có gì để tải. Máy chủ chết (máy vẫn có mạng) hoặc lỗi
+      // khác: AppErrorView đã tự ra đúng câu "Không thể kết nối máy chủ" kèm nút thử lại.
+      return ref.watch(connectivityStateProvider) == ConnectivityState.deviceOffline
+          ? const EmptyStateView(
+              message: 'Chưa có nhật ký ngoại tuyến cho nhóm này. Cần kết nối mạng một lần để tải.',
+              icon: Icons.cloud_off_rounded,
+            )
+          : AppErrorView(failure: fetch.error!, onRetry: () => ref.invalidate(_ledgerFetchProvider(group.id)));
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      children: [for (var i = 0; i < 5; i++) const SkeletonListTile()],
     );
   }
 }
 
 class _LedgerList extends StatelessWidget {
-  const _LedgerList({required this.group, required this.page});
+  const _LedgerList({required this.group, required this.page, this.staleAt});
 
   final GroupDetail group;
   final LedgerPage page;
+
+  /// Khác null khi lượt tải mới lỗi: hiện mốc của bản đang xem (đã lưu từ trước).
+  final DateTime? staleAt;
 
   String _actorName(String userId) {
     for (final member in group.members) {
@@ -193,6 +216,14 @@ class _LedgerList extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
+        if (staleAt != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Nhật ký cập nhật lúc ${formatDateTimeForDisplay(staleAt!.toLocal())}',
+              style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+            ),
+          ),
         for (var i = 0; i < page.items.length; i++)
           _LedgerRow(
             entry: page.items[i],

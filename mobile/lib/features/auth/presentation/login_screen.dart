@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,6 +44,8 @@ class _LoginScreenState extends State<LoginScreen> {
     await ref.read(localStoreProvider).clearAll();
     ref.invalidate(authStatusProvider);
     ref.invalidate(userProfileNotifierProvider);
+    // Gửi tiếp khoản chi chưa đồng bộ của chính tài khoản này (spec G3-7, quyết định 6).
+    unawaited(ref.read(outboxSenderProvider).flush());
   }
 
   String _getErrorMessage(Object error) {

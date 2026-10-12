@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/core/offline/cache/group_finance.dart';
 import 'package:group_expense/core/offline/cache/group_sync_engine.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/cache/sync_api.dart';
 import 'package:group_expense/core/offline/cache/sync_models.dart';
@@ -63,9 +64,33 @@ class _RecordingBalancesService extends BalancesService {
   }
 }
 
+class _Offline extends NetworkStatusNotifier {
+  @override
+  NetworkStatus build() => NetworkStatus.offline;
+}
+
+class _Online extends NetworkStatusNotifier {
+  @override
+  NetworkStatus build() => NetworkStatus.online;
+}
+
+class _DeviceOffline extends DeviceOnlineNotifier {
+  @override
+  bool build() => false;
+}
+
+class _DeviceOnline extends DeviceOnlineNotifier {
+  @override
+  bool build() => true;
+}
+
 List<Override> _overrides({
   required GroupFinanceSummary summary,
   required BalancesService service,
+  // Máy mất mạng thật (device + server đều coi là offline) — khác với máy có mạng
+  // nhưng chỉ server chết (chỉ set networkStatusProvider), vì QT-22 phải báo đúng lý do.
+  bool offline = false,
+  bool serverDown = false,
 }) =>
     [
       balancesServiceProvider.overrideWithValue(service),
@@ -74,6 +99,8 @@ List<Override> _overrides({
       suggestionsProvider('g1').overrideWith((ref) async => const <SettlementSuggestionItem>[]),
       groupSyncEngineProvider.overrideWithValue(_NoNetworkSyncEngine()),
       userProfileNotifierProvider.overrideWith(() => _FakeProfile()),
+      networkStatusProvider.overrideWith((offline || serverDown) ? _Offline.new : _Online.new),
+      deviceOnlineProvider.overrideWith(offline ? _DeviceOffline.new : _DeviceOnline.new),
     ];
 
 void main() {
@@ -181,5 +208,79 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Không có thành viên nào đang nợ nhóm'), findsOneWidget);
+  });
+
+  testWidgets('ngoại tuyến: nút tạo yêu cầu thanh toán vô hiệu, kèm giải thích', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: _overrides(summary: finance({'me': '30000', 'b': '-30000'}), service: _RecordingBalancesService(), offline: true),
+      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+    ));
+    await tester.pumpAndSettle();
+
+    final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Tạo yêu cầu thanh toán'));
+    expect(button.onPressed, isNull);
+    expect(find.text('Cần có mạng để thực hiện'), findsOneWidget);
+  });
+
+  testWidgets('máy chủ chết (máy vẫn có mạng): nút tạo yêu cầu vô hiệu, báo đúng lý do', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: _overrides(
+        summary: finance({'me': '30000', 'b': '-30000'}),
+        service: _RecordingBalancesService(),
+        serverDown: true,
+      ),
+      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+    ));
+    await tester.pumpAndSettle();
+
+    final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Tạo yêu cầu thanh toán'));
+    expect(button.onPressed, isNull);
+    expect(find.text('Không kết nối được máy chủ. Vui lòng thử lại sau.'), findsOneWidget);
+    expect(find.text('Cần có mạng để thực hiện'), findsNothing);
+  });
+
+  testWidgets('máy chủ chết giữa lúc sheet yêu cầu đang mở (máy vẫn có mạng) → vô hiệu, báo đúng lý do', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: _overrides(summary: finance({'me': '30000', 'b': '-30000'}), service: _RecordingBalancesService()),
+      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tạo yêu cầu thanh toán'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('debtor-b')));
+    await tester.enterText(find.byKey(const Key('amount')), '10000');
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(tester.element(find.byType(SettlementPlanScreen)));
+    // Chỉ server chết — máy vẫn có mạng (deviceOnlineProvider không đổi).
+    container.read(networkStatusProvider.notifier).set(NetworkStatus.offline);
+    await tester.pumpAndSettle();
+
+    final send = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Gửi yêu cầu'));
+    expect(send.onPressed, isNull);
+    expect(find.text('Không kết nối được máy chủ. Vui lòng thử lại sau.'), findsWidgets);
+    expect(find.text('Cần có mạng để thực hiện'), findsNothing);
+  });
+
+  testWidgets('máy mất mạng thật giữa lúc sheet yêu cầu đang mở → vô hiệu, báo cần mạng', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: _overrides(summary: finance({'me': '30000', 'b': '-30000'}), service: _RecordingBalancesService()),
+      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tạo yêu cầu thanh toán'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('debtor-b')));
+    await tester.enterText(find.byKey(const Key('amount')), '10000');
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(tester.element(find.byType(SettlementPlanScreen)));
+    container.read(deviceOnlineProvider.notifier).set(false);
+    container.read(networkStatusProvider.notifier).set(NetworkStatus.offline);
+    await tester.pumpAndSettle();
+
+    final send = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Gửi yêu cầu'));
+    expect(send.onPressed, isNull);
+    expect(find.text('Cần có mạng để thực hiện'), findsWidgets);
   });
 }

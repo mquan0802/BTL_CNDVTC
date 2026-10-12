@@ -1,20 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
+import 'package:group_expense/core/offline/cache/offline_providers.dart';
+import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
 import 'package:group_expense/features/groups/data/ledger_service.dart';
 import 'package:group_expense/features/groups/presentation/ledger_tab.dart';
+
+import '../../support/in_memory_local_store.dart';
+import '../../support/offline_fakes.dart';
 
 class FakeLedgerService implements LedgerService {
   FakeLedgerService(this.page);
 
   final LedgerPage page;
+  Object? error;
 
   @override
-  Future<LedgerPage> getLedger(String groupId, {int limit = 20, int offset = 0}) async => page;
+  Future<LedgerPage> getLedger(String groupId, {int limit = 20, int offset = 0}) async {
+    if (error != null) throw error!;
+    return page;
+  }
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DeviceOnline extends DeviceOnlineNotifier {
+  @override
+  bool build() => true;
+}
+
+class _DeviceOffline extends DeviceOnlineNotifier {
+  @override
+  bool build() => false;
+}
+
+class _ServerDown extends NetworkStatusNotifier {
+  @override
+  NetworkStatus build() => NetworkStatus.offline;
 }
 
 GroupDetail _detailWith(List<GroupMember> members) {
@@ -33,10 +58,23 @@ GroupMember _member(String userId, String name) {
   return GroupMember(id: 'm-$userId', userId: userId, displayName: name, avatarUrl: null, role: 'MEMBER', joinedAt: DateTime(2026, 1, 1));
 }
 
-Future<void> _pumpTab(WidgetTester tester, {required GroupDetail group, required LedgerPage page}) async {
+Future<void> _pumpTab(
+  WidgetTester tester, {
+  required GroupDetail group,
+  required LedgerPage page,
+  InMemoryLocalStore? store,
+  Object? error,
+  bool deviceOnline = true,
+  bool serverDown = false,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [ledgerServiceProvider.overrideWithValue(FakeLedgerService(page))],
+      overrides: [
+        ledgerServiceProvider.overrideWithValue(FakeLedgerService(page)..error = error),
+        localStoreProvider.overrideWithValue(store ?? InMemoryLocalStore()),
+        deviceOnlineProvider.overrideWith(deviceOnline ? _DeviceOnline.new : _DeviceOffline.new),
+        if (serverDown) networkStatusProvider.overrideWith(_ServerDown.new),
+      ],
       child: MaterialApp(home: Scaffold(body: LedgerTab(group: group))),
     ),
   );
@@ -178,5 +216,62 @@ void main() {
     );
 
     expect(find.text('Chưa có dữ liệu'), findsOneWidget);
+  });
+
+  testWidgets('tải được thì lưu trang vào kho; ngoại tuyến mở lại vẫn xem được kèm mốc cập nhật', (tester) async {
+    final store = InMemoryLocalStore();
+    final group = _detailWith([_member('u1', 'An')]);
+    final page = LedgerPage(
+      items: [
+        LedgerEntry(
+          id: 'e1',
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'GROUP_CREATED',
+          targetType: 'group',
+          targetId: 'group-1',
+          beforeData: null,
+          afterData: const {'name': 'Đà Lạt'},
+          createdAt: DateTime.utc(2026, 10, 1),
+        ),
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    );
+    await _pumpTab(tester, group: group, page: page, store: store);
+    expect(await store.get(Boxes.groups, Boxes.ledgerKey('group-1')), isNotNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await _pumpTab(tester, group: group, page: page, store: store, error: connectionError(), deviceOnline: false);
+    expect(find.text('Tạo nhóm'), findsOneWidget);
+    expect(find.textContaining('Nhật ký cập nhật lúc'), findsOneWidget);
+  });
+
+  testWidgets('ngoại tuyến và chưa có bản lưu → trạng thái rỗng có ý nghĩa', (tester) async {
+    await _pumpTab(
+      tester,
+      group: _detailWith(const []),
+      page: const LedgerPage(items: [], total: 0, limit: 20, offset: 0),
+      error: connectionError(),
+      deviceOnline: false,
+    );
+    expect(
+      find.text('Chưa có nhật ký ngoại tuyến cho nhóm này. Cần kết nối mạng một lần để tải.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('máy có mạng nhưng máy chủ chết → báo lỗi máy chủ kèm nút thử lại, không nói "cần mạng"', (tester) async {
+    await _pumpTab(
+      tester,
+      group: _detailWith(const []),
+      page: const LedgerPage(items: [], total: 0, limit: 20, offset: 0),
+      error: connectionError(),
+      serverDown: true,
+    );
+    // AppErrorView (có nút Thử lại), không phải thông báo "cần mạng" của trạng thái máy mất mạng.
+    expect(find.text('Thử lại'), findsOneWidget);
+    expect(find.textContaining('Cần kết nối mạng'), findsNothing);
   });
 }
