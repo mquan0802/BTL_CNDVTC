@@ -43,7 +43,7 @@ const ENTITIES = [
   GroupEntity,
   GroupLabelEntity,
   GroupLabelMapEntity,
-  LedgerEntryEntity
+  LedgerEntryEntity,
   LedgerEntryEntity,
   IdempotencyKeyEntity
 
