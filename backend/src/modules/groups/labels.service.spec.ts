@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
+import { GroupEntity } from './entities/group.entity';
 import { GroupLabelEntity } from './entities/group-label.entity';
 import { GroupLabelMapEntity } from './entities/group-label-map.entity';
 import { GroupsService } from './groups.service';
@@ -10,7 +11,7 @@ describe('LabelsService', () => {
   let service: LabelsService;
   let labels: jest.Mocked<Repository<GroupLabelEntity>>;
   let mappings: jest.Mocked<Repository<GroupLabelMapEntity>>;
-  let groups: jest.Mocked<Pick<GroupsService, 'assertGroupWritable'>>;
+  let groups: jest.Mocked<Pick<GroupsService, 'assertGroupWritable' | 'findGroupOrThrow'>>;
 
   beforeEach(() => {
     labels = {
@@ -24,7 +25,10 @@ describe('LabelsService', () => {
       upsert: jest.fn(),
       delete: jest.fn()
     } as unknown as jest.Mocked<Repository<GroupLabelMapEntity>>;
-    groups = { assertGroupWritable: jest.fn().mockResolvedValue(undefined) };
+    groups = {
+      assertGroupWritable: jest.fn().mockResolvedValue(undefined),
+      findGroupOrThrow: jest.fn().mockResolvedValue(new GroupEntity())
+    };
     service = new LabelsService(labels, mappings, groups as unknown as GroupsService);
   });
 
@@ -57,8 +61,19 @@ describe('LabelsService', () => {
     labels.findOne.mockResolvedValue(null);
 
     await expect(service.addLabelToGroup('user-b', 'group-1', 'label-a')).rejects.toThrow(NotFoundException);
-    expect(groups.assertGroupWritable).not.toHaveBeenCalled();
+    expect(groups.findGroupOrThrow).not.toHaveBeenCalled();
     expect(mappings.upsert).not.toHaveBeenCalled();
+  });
+
+  it('still attaches and detaches a personal label on an archived group', async () => {
+    const label = Object.assign(new GroupLabelEntity(), { id: 'label-a', ownerId: 'user-a' });
+    labels.findOne.mockResolvedValue(label);
+
+    await service.addLabelToGroup('user-a', 'group-1', 'label-a');
+    await service.removeLabelFromGroup('user-a', 'group-1', 'label-a');
+
+    expect(groups.assertGroupWritable).not.toHaveBeenCalled();
+    expect(mappings.delete).toHaveBeenCalledWith({ groupLabelId: 'label-a', groupId: 'group-1' });
   });
 
   it('adds a personal label to a group with a conflict-safe upsert', async () => {

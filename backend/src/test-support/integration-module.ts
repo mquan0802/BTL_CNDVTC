@@ -44,9 +44,7 @@ const ENTITIES = [
   GroupLabelEntity,
   GroupLabelMapEntity,
   LedgerEntryEntity,
-  LedgerEntryEntity,
   IdempotencyKeyEntity
-
 ];
 
 /**
@@ -77,6 +75,7 @@ export async function createIntegrationModule(opts?: { providers?: Provider[] })
         inject: [getRepositoryToken(GroupMemberEntity)],
         useFactory: (members: Repository<GroupMemberEntity>) => ({
           assertGroupWritable: () => Promise.resolve(),
+          findGroupOrThrow: (id: string) => Promise.resolve({ id }),
           getMembership: (groupId: string, userId: string) =>
             members.findOne({ where: { groupId, userId, leftAt: IsNull() } }),
           getActiveMembers: (groupId: string) => members.find({ where: { groupId, leftAt: IsNull() } })

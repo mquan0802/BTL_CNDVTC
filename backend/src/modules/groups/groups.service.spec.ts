@@ -207,7 +207,26 @@ describe('GroupsService', () => {
     it('throws NotFoundException when the group does not exist', async () => {
       groupRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.getGroupDetail('missing-group', 'MEMBER')).rejects.toThrow(NotFoundException);
+      await expect(service.getGroupDetail('missing-group', 'MEMBER', 'user-1')).rejects.toThrow(NotFoundException);
+    });
+
+    it('orders labels by title, not by the order mapping rows come back in', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      memberRepo.find.mockResolvedValue([makeMember()]);
+      labelMapRepo.find.mockResolvedValue([
+        { groupId: 'group-1', groupLabelId: 'label-z' } as GroupLabelMapEntity,
+        { groupId: 'group-1', groupLabelId: 'label-a' } as GroupLabelMapEntity
+      ]);
+      // Thứ tự repo trả về (đã ORDER BY title) ngược với thứ tự `mappings`.
+      labelRepo.find.mockResolvedValue([
+        Object.assign(new GroupLabelEntity(), { id: 'label-a', ownerId: 'user-1', title: 'An' }),
+        Object.assign(new GroupLabelEntity(), { id: 'label-z', ownerId: 'user-1', title: 'Zoo' })
+      ]);
+      usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
+
+      const result = await service.getGroupDetail('group-1', 'OWNER', 'user-1');
+
+      expect(result.labels.map((label) => label.title)).toEqual(['An', 'Zoo']);
     });
 
     it('includes only active members, enriched with display name and avatar', async () => {

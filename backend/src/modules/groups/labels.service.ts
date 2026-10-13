@@ -49,14 +49,14 @@ export class LabelsService {
 
   async addLabelToGroup(ownerId: string, groupId: string, labelId: string): Promise<GroupLabelEntity> {
     const label = await this.findOwnedLabel(ownerId, labelId);
-    await this.groupsService.assertGroupWritable(groupId);
+    // Nhãn là dữ liệu cá nhân, phi tài chính: nhóm lưu trữ vẫn gắn/bỏ nhãn được, chỉ cần nhóm tồn tại.
+    await this.groupsService.findGroupOrThrow(groupId);
     await this.labelMapRepo.upsert({ groupLabelId: labelId, groupId }, ['groupLabelId', 'groupId']);
     return label;
   }
 
   async removeLabelFromGroup(ownerId: string, groupId: string, labelId: string): Promise<void> {
     await this.findOwnedLabel(ownerId, labelId);
-    await this.groupsService.assertGroupWritable(groupId);
     await this.labelMapRepo.delete({ groupLabelId: labelId, groupId });
   }
 

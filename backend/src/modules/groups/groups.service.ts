@@ -83,7 +83,7 @@ export class GroupsService {
     return rows.filter((row): row is MyGroupSummary => row !== null);
   }
 
-  async getGroupDetail(groupId: string, myRole: GroupMemberRole, userId?: string): Promise<GroupDetail> {
+  async getGroupDetail(groupId: string, myRole: GroupMemberRole, userId: string): Promise<GroupDetail> {
     const group = await this.findGroupOrThrow(groupId);
     const settings = await this.findSettingsOrThrow(groupId);
     const activeMembers = await this.getActiveMembers(groupId);
@@ -102,7 +102,7 @@ export class GroupsService {
       };
     });
 
-    const labels = userId ? ((await this.getLabelsMap([groupId], userId)).get(groupId) ?? []) : [];
+    const labels = (await this.getLabelsMap([groupId], userId)).get(groupId) ?? [];
     return { ...this.toSummary(group, myRole, settings), labels, members };
   }
 
@@ -271,7 +271,7 @@ export class GroupsService {
     return this.getGroupDetail(groupId, GroupMemberRole.OWNER, actorUserId);
   }
 
-  private async findGroupOrThrow(groupId: string): Promise<GroupEntity> {
+  async findGroupOrThrow(groupId: string): Promise<GroupEntity> {
     const group = await this.groupRepo.findOne({ where: { id: groupId } });
     if (!group) {
       throw new NotFoundException('Không tìm thấy nhóm');
@@ -304,15 +304,21 @@ export class GroupsService {
       where: { id: In(labelIds), ownerId: userId },
       order: { title: 'ASC' }
     });
-    const labelsById = new Map(labels.map((label) => [label.id, this.toLabelSummary(label)]));
-    const result = new Map<string, GroupLabelSummary[]>();
-
+    const groupIdsByLabel = new Map<string, string[]>();
     for (const mapping of mappings) {
-      const label = labelsById.get(mapping.groupLabelId);
-      if (!label) continue;
-      const groupLabels = result.get(mapping.groupId) ?? [];
-      groupLabels.push(label);
-      result.set(mapping.groupId, groupLabels);
+      const ids = groupIdsByLabel.get(mapping.groupLabelId) ?? [];
+      ids.push(mapping.groupId);
+      groupIdsByLabel.set(mapping.groupLabelId, ids);
+    }
+
+    // Lặp theo `labels` (đã sắp theo title) để mỗi nhóm nhận nhãn đúng thứ tự, không phụ thuộc thứ tự `mappings`.
+    const result = new Map<string, GroupLabelSummary[]>();
+    for (const label of labels) {
+      for (const groupId of groupIdsByLabel.get(label.id) ?? []) {
+        const groupLabels = result.get(groupId) ?? [];
+        groupLabels.push(this.toLabelSummary(label));
+        result.set(groupId, groupLabels);
+      }
     }
 
     return result;
