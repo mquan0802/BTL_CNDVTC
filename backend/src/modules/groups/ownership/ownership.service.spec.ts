@@ -76,7 +76,8 @@ describe('OwnershipService', () => {
         status: 'ACTIVE',
         myRole: 'MEMBER',
         joinApproval: 'REQUIRED',
-        members: []
+        members: [],
+        labels: []
       });
 
       await service.transferOwnership('group-1', owner, target.id);

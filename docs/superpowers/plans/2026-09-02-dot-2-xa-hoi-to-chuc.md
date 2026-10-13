@@ -155,16 +155,17 @@ POST /groups/:id/invite-qrs/:inviteId/revoke  [OWNER]
 
 **Mục tiêu.** Nhãn phân loại nhóm do người dùng tự tạo, có tên, biểu tượng và màu.
 
-**Phạm vi file (sở hữu độc quyền).** `backend/src/modules/labels/**`
+**Phạm vi file.** `backend/src/modules/groups/**` (entity và bảng nối nhãn dùng chung với nhóm; API nhãn được đăng ký qua `LabelsModule`).
 
 **Giao diện công khai.**
 
 ```
 GET    /labels
-POST   /labels                    { name, icon, color }
-PATCH  /labels/:id                { name?, icon?, color? }
+POST   /labels                    { title, icon?, color? }
+PATCH  /labels/:id                { title?, icon?, color? }
 DELETE /labels/:id
-PUT    /groups/:id/labels         { labelIds }   -> gán nhãn cho nhóm, thay toàn bộ
+POST   /groups/:id/labels/:labelId -> gắn nhãn cá nhân vào nhóm
+DELETE /groups/:id/labels/:labelId -> gỡ nhãn cá nhân khỏi nhóm
 ```
 
 **Ràng buộc quan trọng nhất của gói này** (Mục 7.3). Nhãn **thuộc sở hữu riêng của từng người dùng và chỉ người đó nhìn thấy**. Cùng một nhóm có thể được A gắn nhãn "Du lịch" và B gắn nhãn "Bạn cấp 3" mà không ảnh hưởng lẫn nhau. Nghĩa là:
