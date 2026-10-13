@@ -9,6 +9,7 @@ import { SettlementBalanceViewEntity } from 'src/modules/balances/entities/settl
 import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
 import { ExpenseShareEntity } from 'src/modules/expenses/entities/expense-share.entity';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
+import { IdempotencyKeyEntity } from 'src/modules/expenses/entities/idempotency-key.entity';
 import { CreateExpenseDto, ExpenseResponseDto } from 'src/modules/expenses/dto/expense.dto';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
@@ -43,6 +44,9 @@ const ENTITIES = [
   GroupLabelEntity,
   GroupLabelMapEntity,
   LedgerEntryEntity
+  LedgerEntryEntity,
+  IdempotencyKeyEntity
+
 ];
 
 /**

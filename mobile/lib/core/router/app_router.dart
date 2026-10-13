@@ -131,6 +131,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => CreateExpenseScreen(
           groupId: state.uri.queryParameters['groupId'],
           expenseId: state.uri.queryParameters['expenseId'],
+          pendingLocalId: state.uri.queryParameters['pendingLocalId'],
+          deadLocalId: state.uri.queryParameters['deadLocalId'],
         ),
       ),
 

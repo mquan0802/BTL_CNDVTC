@@ -44,16 +44,36 @@ void _contract(String name, Future<LocalStore> Function() create, Future<void> F
       expect(await store.get(Boxes.expenses, 'g2|e3'), {'id': 'e3'});
     });
 
-    test('clearAll xóa sạch mọi box', () async {
-      for (final box in Boxes.all) {
+    test('clearAll xóa sạch các box bản sao', () async {
+      for (final box in Boxes.cache) {
         await store.putAll(box, {
           'k': {'v': 1},
         });
       }
       await store.clearAll();
-      for (final box in Boxes.all) {
+      for (final box in Boxes.cache) {
         expect(await store.get(box, 'k'), isNull);
       }
+    });
+
+    test('clearAll giữ nguyên hàng đợi và hàng đợi chết', () async {
+      await store.putAll(Boxes.outbox, {
+        'a': {'v': 1},
+      });
+      await store.putAll(Boxes.outboxDead, {
+        'b': {'v': 2},
+      });
+      await store.clearAll();
+      expect(await store.get(Boxes.outbox, 'a'), {'v': 1});
+      expect(await store.get(Boxes.outboxDead, 'b'), {'v': 2});
+    });
+
+    test('getByPrefix với tiền tố rỗng trả mọi mục của box', () async {
+      await store.putAll(Boxes.outbox, {
+        'a': {'v': 1},
+        'b': {'v': 2},
+      });
+      expect((await store.getByPrefix(Boxes.outbox, '')).length, 2);
     });
 
     test('watch phát sự kiện khi box đang theo dõi thay đổi', () async {

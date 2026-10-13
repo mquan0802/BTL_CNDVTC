@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:group_expense/core/network/api_exception.dart';
 import 'package:group_expense/core/offline/cache/sync_api.dart';
 import 'package:group_expense/core/offline/cache/sync_models.dart';
+import 'package:group_expense/core/offline/sync/outbox_api.dart';
+import 'package:group_expense/core/offline/sync/outbox_sender.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
 
 DioException connectionError() => DioException(
@@ -10,10 +12,10 @@ DioException connectionError() => DioException(
       error: ApiException.network('offline'),
     );
 
-DioException httpError(int status) => DioException(
+DioException httpError(int status, {String code = 'X'}) => DioException(
       requestOptions: RequestOptions(path: '/'),
       type: DioExceptionType.badResponse,
-      error: ApiException(statusCode: status, errorCode: 'X', message: 'lỗi $status'),
+      error: ApiException(statusCode: status, errorCode: code, message: 'lỗi $status'),
     );
 
 Map<String, dynamic> expenseJson(
@@ -103,6 +105,49 @@ class FakeGroupsService implements GroupsService {
 
   @override
   Future<Map<String, String>> getBalances(String groupId) async => balances;
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Máy chủ giả có chống trùng: cùng khóa thì trả lại đúng bản đã tạo.
+class FakeOutboxApi implements OutboxApi {
+  final keys = <String>[];
+  final created = <String, Map<String, dynamic>>{};
+
+  /// Mỗi lần gọi lấy lỗi đầu danh sách (nếu có) thay vì trả kết quả.
+  final errors = <Object>[];
+
+  @override
+  Future<Map<String, dynamic>> createExpense(String groupId, Map<String, dynamic> body,
+      {required String idempotencyKey}) async {
+    keys.add(idempotencyKey);
+    if (errors.isNotEmpty) throw errors.removeAt(0);
+    return created.putIfAbsent(
+      idempotencyKey,
+      () => {
+        ...expenseJson('srv-${created.length + 1}', body['title'] as String,
+            amount: body['amount'] as String? ?? '10000'),
+        'groupId': groupId,
+        'version': 1,
+      },
+    );
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Bộ gửi giả cho widget test: chỉ đếm số lần được gọi.
+class CountingOutboxSender implements OutboxSender {
+  int flushes = 0;
+  int cancels = 0;
+
+  @override
+  Future<void> flush() async => flushes++;
+
+  @override
+  void cancelRetry() => cancels++;
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

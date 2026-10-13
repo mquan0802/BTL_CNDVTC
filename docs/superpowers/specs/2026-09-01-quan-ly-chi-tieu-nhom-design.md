@@ -156,7 +156,7 @@ Lý do dồn cho người trả: họ là người chủ động chi, việc ch�
 | **Chia đều** | Danh sách người tham gia | Ít nhất một người |
 | **Số tiền cụ thể** | Số tiền cho từng người | Tổng phải **bằng đúng** số tiền khoản chi, sai thì báo lỗi |
 | **Theo phần trăm** | Tỷ lệ cho từng người | Tổng phải **bằng đúng 100%**, sai thì báo lỗi; phần dư sau quy đổi dồn cho người trả |
-| **Theo suất** | Số suất cho từng người (ví dụ người lớn 2 suất, trẻ em 1 suất) | Tổng số suất > 0 |
+| **Theo suất** | Số tiền của từng suất (mỗi người nhập số tiền riêng); phần còn lại của tổng tiền về người trả | Tổng số tiền các suất không được lớn hơn tổng tiền |
 
 Hệ thống **không tự điều chỉnh** dữ liệu sai. Tổng phần trăm bằng 99% là lỗi đầu vào, phải trả về lỗi cho người dùng, không được im lặng làm tròn.
 

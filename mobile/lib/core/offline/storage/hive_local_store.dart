@@ -69,8 +69,8 @@ class HiveLocalStore implements LocalStore {
 
   @override
   Future<void> clearAll() async {
-    for (final b in _boxes.values) {
-      await b.clear();
+    for (final name in Boxes.cache) {
+      await _box(name).clear();
     }
   }
 

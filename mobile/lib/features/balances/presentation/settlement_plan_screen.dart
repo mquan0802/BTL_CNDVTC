@@ -89,7 +89,8 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
   Widget build(BuildContext context) {
     final group = widget.group;
     final scheme = Theme.of(context).colorScheme;
-    final offline = ref.watch(networkStatusProvider) == NetworkStatus.offline;
+    final connectivity = ref.watch(connectivityStateProvider);
+    final offline = connectivity != ConnectivityState.online;
     final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
     final myMemberId = myMemberIdOf(group, myUserId);
     final finance = ref.watch(groupFinanceProvider(group.id)).value;
@@ -128,7 +129,12 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           _OptimizeBanner(count: suggestionItems.length, balanced: balanced),
           if (offline) ...[
             const SizedBox(height: 8),
-            Text('Cần có mạng để thực hiện', style: TextStyle(color: scheme.error, fontSize: 12)),
+            Text(
+              connectivity == ConnectivityState.deviceOffline
+                  ? 'Cần có mạng để thực hiện'
+                  : 'Không kết nối được máy chủ. Vui lòng thử lại sau.',
+              style: TextStyle(color: scheme.error, fontSize: 12),
+            ),
           ],
           const SizedBox(height: 12),
           if (!balanced) ...[
@@ -540,7 +546,7 @@ class _PartyAvatar extends StatelessWidget {
 }
 
 /// Form tạo yêu cầu. Trần tính bằng `maxPayableAmount`; vượt trần thì nút gửi bị vô hiệu kèm lý do.
-class _RequestSheet extends StatefulWidget {
+class _RequestSheet extends ConsumerStatefulWidget {
   const _RequestSheet({
     required this.debtors,
     required this.balances,
@@ -554,10 +560,10 @@ class _RequestSheet extends StatefulWidget {
   final Future<void> Function(String toMemberId, String amount) onSend;
 
   @override
-  State<_RequestSheet> createState() => _RequestSheetState();
+  ConsumerState<_RequestSheet> createState() => _RequestSheetState();
 }
 
-class _RequestSheetState extends State<_RequestSheet> {
+class _RequestSheetState extends ConsumerState<_RequestSheet> {
   GroupMember? _selected;
   final _amount = TextEditingController();
   bool _sending = false;
@@ -569,7 +575,11 @@ class _RequestSheetState extends State<_RequestSheet> {
   }
 
   /// Lý do chưa gửi được, null khi đủ điều kiện. Luôn có lý do để người dùng biết vì sao nút tắt.
-  String? _blockedReason(String cap) {
+  String? _blockedReason(String cap, {required ConnectivityState connectivity}) {
+    // QT-22: cấm cả hai trường hợp (máy mất mạng, hoặc máy chủ không với tới được),
+    // nhưng người dùng cần biết đúng chuyện gì đang xảy ra — không gộp chung "cần mạng".
+    if (connectivity == ConnectivityState.deviceOffline) return 'Cần có mạng để thực hiện';
+    if (connectivity == ConnectivityState.serverDown) return 'Không kết nối được máy chủ. Vui lòng thử lại sau.';
     if (widget.debtors.isEmpty) return 'Không có thành viên nào đang nợ nhóm';
     if (_selected == null) return 'Chọn người cần trả';
     if (BigInt.parse(cap) == BigInt.zero) return 'Bạn không có khoản nào được nhận trong nhóm này';
@@ -588,7 +598,8 @@ class _RequestSheetState extends State<_RequestSheet> {
     final cap = selected == null
         ? '0'
         : maxPayableAmount(widget.balances[selected.id] ?? '0', widget.balances[widget.myMemberId] ?? '0');
-    final reason = _blockedReason(cap);
+    final connectivity = ref.watch(connectivityStateProvider);
+    final reason = _blockedReason(cap, connectivity: connectivity);
     final canSend = reason == null && !_sending;
 
     final scheme = Theme.of(context).colorScheme;

@@ -137,7 +137,7 @@ class GroupSyncEngine {
   Future<void> _purge(String groupId) async {
     await _store.deleteByPrefix(Boxes.expenses, Boxes.groupPrefix(groupId));
     await _store.deleteByPrefix(Boxes.settlements, Boxes.groupPrefix(groupId));
-    await _store.deleteAll(Boxes.groups, [Boxes.detailKey(groupId)]);
+    await _store.deleteAll(Boxes.groups, [Boxes.detailKey(groupId), Boxes.ledgerKey(groupId)]);
     await _store.deleteAll(Boxes.syncMeta, [groupId]);
     final list = await _store.get(Boxes.groups, Boxes.listKey);
     if (list != null) {

@@ -1,14 +1,24 @@
 import '../../../features/expenses/data/expenses_service.dart';
 
+/// Nguồn của một dòng khoản chi: kho bản sao, hay hàng đợi (spec G3-7, Mục 4.3).
+enum SyncState { synced, pending, sending, dead }
+
 /// Một khoản chi trong kho. Tái dùng `ExpenseSummary` cho giao diện; thêm mô tả để tìm kiếm.
 class CachedExpense {
-  const CachedExpense({required this.summary, required this.description});
+  const CachedExpense({required this.summary, required this.description, this.syncState = SyncState.synced});
 
   final ExpenseSummary summary;
   final String? description;
+  final SyncState syncState;
 
-  factory CachedExpense.fromJson(Map<String, dynamic> json) =>
-      CachedExpense(summary: ExpenseSummary.fromJson(json), description: json['description'] as String?);
+  /// Mục bị máy chủ từ chối hiện trong danh sách nhưng không tính vào số liệu (spec quyết định 9).
+  bool get counts => syncState != SyncState.dead;
+
+  factory CachedExpense.fromJson(Map<String, dynamic> json, {SyncState syncState = SyncState.synced}) => CachedExpense(
+        summary: ExpenseSummary.fromJson(json),
+        description: json['description'] as String?,
+        syncState: syncState,
+      );
 }
 
 class CachedSettlement {

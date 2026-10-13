@@ -13,6 +13,7 @@ Map<String, String> computeGroupBalances(Iterable<CachedExpense> expenses, Itera
       map[key] = (map[key] ?? BigInt.zero) + parseMoney(amount);
 
   for (final e in expenses) {
+    if (!e.counts) continue;
     final s = e.summary;
     if (s.status != 'ACTIVE' && s.status != 'LOCKED') continue;
     add(paid, s.paidByMemberId, s.amount);
@@ -74,7 +75,9 @@ GroupFinanceSummary summarizeGroup(
   required List<GroupMember> members,
   required bool synced,
 }) {
-  final live = expenses.where((e) => e.summary.status == 'ACTIVE' || e.summary.status == 'LOCKED').toList();
+  final live = expenses
+      .where((e) => e.counts && (e.summary.status == 'ACTIVE' || e.summary.status == 'LOCKED'))
+      .toList();
   DateTime? latest;
   for (final e in live) {
     if (latest == null || e.summary.spentAt.isAfter(latest)) latest = e.summary.spentAt;

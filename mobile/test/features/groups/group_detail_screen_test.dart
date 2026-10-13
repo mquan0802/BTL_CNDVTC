@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/cache/sync_models.dart';
+import 'package:group_expense/core/offline/queue/outbox_store.dart';
 import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/features/expenses/data/expenses_service.dart';
 import 'package:group_expense/features/groups/data/group_invites_service.dart';
@@ -96,12 +97,36 @@ final _members = [
 ChangesPage _page(List<Map<String, dynamic>> expenses) =>
     ChangesPage(expenses: expenses, settlements: const [], revision: expenses.length, hasMore: false);
 
+Future<String> _enqueue(OutboxStore outbox, String title, {String amount = '20000'}) => outbox.enqueueCreate(
+      groupId: 'g1',
+      ownerUserId: 'u1',
+      body: {
+        'title': title,
+        'amount': amount,
+        'paidByMemberId': 'm1',
+        'spentAt': '2026-10-09T05:00:00.000Z',
+        'split': {'kind': 'EQUAL', 'participants': ['m1', 'm2']},
+      },
+      preview: {
+        'title': title,
+        'description': null,
+        'amount': amount,
+        'paidByMemberId': 'm1',
+        'spentAt': '2026-10-09T05:00:00.000Z',
+        'shares': [
+          {'groupMemberId': 'm1', 'amount': amount},
+        ],
+      },
+    );
+
 Future<void> _pumpScreen(
   WidgetTester tester, {
   required GroupDetail detail,
   InMemoryLocalStore? store,
   FakeSyncApi? syncApi,
   FakeGroupsService? groups,
+  OutboxStore? outbox,
+  CountingOutboxSender? sender,
   bool offline = false,
   bool deviceOffline = false,
   FakeGroupInvitesService? invites,
@@ -114,16 +139,20 @@ Future<void> _pumpScreen(
   // Gỡ cây cũ trước để mọi provider (kể cả trạng thái mạng) được dựng lại từ đầu.
   await tester.pumpWidget(const SizedBox());
 
+  final s = store ?? InMemoryLocalStore();
+
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        localStoreProvider.overrideWithValue(store ?? InMemoryLocalStore()),
+        localStoreProvider.overrideWithValue(s),
         syncApiProvider.overrideWithValue(syncApi ?? FakeSyncApi()),
         groupsServiceProvider.overrideWithValue(groups ?? FakeGroupsService(detail: detail)),
         groupInvitesServiceProvider.overrideWithValue(invites ?? FakeGroupInvitesService()),
         expensesServiceProvider.overrideWithValue(FakeExpensesService()),
         profileStorageProvider.overrideWithValue(FakeProfileStorage()),
         profileServiceProvider.overrideWithValue(FakeProfileService()),
+        outboxStoreProvider.overrideWithValue(outbox ?? OutboxStore(s)),
+        outboxSenderProvider.overrideWithValue(sender ?? CountingOutboxSender()),
         // Luôn có đủ override dù online hay offline: Riverpod không cho đổi số lượng override khi pump lại.
         networkStatusProvider.overrideWith(offline ? _OfflineStatus.new : _OnlineStatus.new),
         deviceOnlineProvider.overrideWith(deviceOffline ? _DeviceOffline.new : _DeviceOnline.new),
@@ -317,5 +346,114 @@ void main() {
     expect(groups.detailCalls, 0);
     expect(api.calls, isEmpty);
     expect(find.text('Chuyến đi Đà Lạt'), findsOneWidget);
+  });
+
+  testWidgets('dòng chờ hiện "Chờ đồng bộ" và được cộng vào tổng; dòng chết hiện đỏ, không cộng', (tester) async {
+    final store = InMemoryLocalStore();
+    final outbox = OutboxStore(store);
+    await _enqueue(outbox, 'Chờ gửi', amount: '20000');
+    final dead = await _enqueue(outbox, 'Bị từ chối', amount: '70000');
+    await outbox.markDead(dead, status: 400, code: 'GROUP_ARCHIVED', message: 'x');
+
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, outbox: outbox);
+
+    expect(find.text('Chờ đồng bộ'), findsOneWidget);
+    expect(find.text('Chưa lưu được lên máy chủ'), findsOneWidget);
+    expect(find.text('Tổng cộng (1)'), findsOneWidget);
+    expect(find.text('20k'), findsWidgets);
+  });
+
+  testWidgets('chạm dòng chờ → sheet Sửa / Xóa; Xóa có xác nhận rồi bỏ khỏi hàng đợi', (tester) async {
+    final store = InMemoryLocalStore();
+    final outbox = OutboxStore(store);
+    await _enqueue(outbox, 'Chờ gửi');
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, outbox: outbox);
+
+    await tester.tap(find.text('Chờ gửi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Khoản chi đang chờ gửi lên máy chủ'), findsOneWidget);
+    expect(find.text('Sửa'), findsOneWidget);
+
+    await tester.tap(find.text('Xóa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
+    await tester.pumpAndSettle();
+
+    expect(await outbox.pending('u1'), isEmpty);
+    expect(find.text('Chờ gửi'), findsNothing);
+  });
+
+  testWidgets('chạm dòng chết → hiện đề xuất theo mã lỗi; Gửi lại đưa về hàng chờ và gọi gửi', (tester) async {
+    final store = InMemoryLocalStore();
+    final outbox = OutboxStore(store);
+    final sender = CountingOutboxSender();
+    final id = await _enqueue(outbox, 'Bị từ chối');
+    await outbox.markDead(id, status: 400, code: 'GROUP_ARCHIVED', message: 'Nhóm đã lưu trữ');
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, outbox: outbox, sender: sender);
+
+    await tester.tap(find.text('Bị từ chối'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhóm đã được lưu trữ trong lúc bạn ngoại tuyến'), findsOneWidget);
+
+    await tester.tap(find.text('Gửi lại'));
+    await tester.pumpAndSettle();
+    expect((await outbox.pending('u1')).single.localId, id);
+    expect(sender.flushes, 1);
+  });
+
+  testWidgets('Bỏ một dòng chết phải xác nhận', (tester) async {
+    final store = InMemoryLocalStore();
+    final outbox = OutboxStore(store);
+    final id = await _enqueue(outbox, 'Bị từ chối');
+    await outbox.markDead(id, status: 403, code: 'FORBIDDEN', message: 'x');
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, outbox: outbox);
+
+    await tester.tap(find.text('Bị từ chối'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bỏ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Khoản chi này chưa từng được lưu lên máy chủ. Bỏ đi sẽ mất vĩnh viễn.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Bỏ'));
+    await tester.pumpAndSettle();
+    expect(await outbox.dead('u1'), isEmpty);
+  });
+
+  testWidgets('ngoại tuyến: khoản chi đã đồng bộ không sửa được, có giải thích', (tester) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
+    await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): expenseJson('e1', 'Ăn trưa', paidBy: 'm1')});
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(members: _members),
+      store: store,
+      offline: true,
+      deviceOffline: true,
+      syncApi: FakeSyncApi()..error = connectionError(),
+      groups: FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError(),
+    );
+
+    final edit = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.edit_outlined));
+    expect(edit.onPressed, isNull);
+    expect(find.byTooltip('Cần có mạng để sửa khoản chi'), findsOneWidget);
+  });
+
+  testWidgets('máy có mạng nhưng máy chủ chết: nút sửa vô hiệu, tooltip nói rõ máy chủ chứ không nói "cần mạng"', (tester) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
+    await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): expenseJson('e1', 'Ăn trưa', paidBy: 'm1')});
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(members: _members),
+      store: store,
+      offline: true,
+      deviceOffline: false,
+      syncApi: FakeSyncApi()..error = connectionError(),
+      groups: FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError(),
+    );
+
+    final edit = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.edit_outlined));
+    expect(edit.onPressed, isNull);
+    expect(find.byTooltip('Không kết nối được máy chủ'), findsOneWidget);
+    expect(find.byTooltip('Cần có mạng để sửa khoản chi'), findsNothing);
   });
 }
