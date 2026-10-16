@@ -1,9 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { VIETQR_BANK_CODES } from '../constants/vietqr-banks.constant';
 
 export class UpsertPayoutAccountDto {
-  @ApiProperty({ example: 'VCB', maxLength: 20 })
+  @ApiProperty({ example: 'VCB', maxLength: 20, enum: VIETQR_BANK_CODES })
   @Transform(({ value }) => {
     const input: unknown = value;
     return typeof input === 'string' ? input.trim().toUpperCase() : input;
@@ -11,6 +12,7 @@ export class UpsertPayoutAccountDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(20)
+  @IsIn(VIETQR_BANK_CODES, { message: `bankCode phải là một trong: ${VIETQR_BANK_CODES.join(', ')}` })
   bankCode: string;
 
   @ApiProperty({ example: '0123456789', minLength: 4, maxLength: 50 })

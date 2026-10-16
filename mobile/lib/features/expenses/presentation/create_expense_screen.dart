@@ -598,8 +598,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   /// không gọi tạo khoản chi nếu ảnh không lên được.
   Future<String> _uploadReceipt(XFile file) async {
     final dio = ref.read(dioProvider);
+    final bytes = await file.readAsBytes();
+    if (bytes.length > 1024 * 1024) {
+      throw Exception('Ảnh vượt quá giới hạn 1MB');
+    }
     final formData = FormData.fromMap({
-      'file': await MultipartFile.fromFile(file.path, filename: file.name),
+      'file': MultipartFile.fromBytes(bytes, filename: file.name),
     });
     final response = await dio.post<Map<String, dynamic>>('/upload/image', data: formData);
     final payload = response.data ?? {};

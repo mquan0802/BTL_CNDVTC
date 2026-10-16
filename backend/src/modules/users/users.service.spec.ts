@@ -141,4 +141,16 @@ describe('UsersService', () => {
 
     expect(await service.getPublicProfile('user-1')).not.toHaveProperty('isAdmin');
   });
+
+  it('danh sách ngân hàng cho bộ chọn VietQR có MB, VCB, VPB kèm đúng mã BIN', () => {
+    const banks = service.getBanks();
+
+    expect(banks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'MB', bin: '970422' }),
+        expect.objectContaining({ code: 'VCB', bin: '970436' }),
+        expect.objectContaining({ code: 'VPB', bin: '970432' })
+      ])
+    );
+  });
 });

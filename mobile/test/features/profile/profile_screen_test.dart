@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/features/friends/data/friends_service.dart';
+import 'package:group_expense/features/profile/data/payout_account_service.dart';
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
+import 'package:group_expense/features/profile/domain/payout_account.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/features/profile/presentation/profile_screen.dart';
 
@@ -64,6 +66,36 @@ class FakeFriendsService implements FriendsService {
   Future<List<Friend>> getFriends() async => const [];
 }
 
+/// Fake để tránh gọi mạng thật khi ProfileScreen tải tài khoản nhận tiền và
+/// danh sách ngân hàng. `payoutAccount: null` mô phỏng người dùng chưa
+/// thiết lập — đây là trạng thái mặc định khi tạo tài khoản mới.
+class FakePayoutAccountService implements PayoutAccountService {
+  FakePayoutAccountService({this.payoutAccount});
+
+  PayoutAccount? payoutAccount;
+  int upsertCallCount = 0;
+
+  @override
+  Future<PayoutAccount?> getPayoutAccount() async => payoutAccount;
+
+  @override
+  Future<PayoutAccount> upsertPayoutAccount({
+    required String bankCode,
+    required String accountNumber,
+    required String accountName,
+  }) async {
+    upsertCallCount++;
+    payoutAccount = PayoutAccount(bankCode: bankCode, accountNumber: accountNumber, accountName: accountName);
+    return payoutAccount!;
+  }
+
+  @override
+  Future<List<Bank>> getBanks() async => const [
+        Bank(code: 'MB', name: 'MB Bank'),
+        Bank(code: 'VCB', name: 'Vietcombank'),
+      ];
+}
+
 void main() {
   group('ProfileScreen Widget Tests', () {
     testWidgets('renders all profile sections and user information', (tester) async {
@@ -77,6 +109,7 @@ void main() {
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -116,6 +149,7 @@ void main() {
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -146,6 +180,7 @@ void main() {
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -174,6 +209,7 @@ void main() {
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -205,6 +241,7 @@ void main() {
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -225,6 +262,7 @@ void main() {
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService(isAdmin: true)),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -232,6 +270,101 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Quản trị'), findsOneWidget);
+    });
+
+    testWidgets('hiện "Chưa thiết lập" khi chưa có tài khoản nhận tiền', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tài khoản nhận tiền'), findsOneWidget);
+      expect(find.textContaining('Chưa thiết lập'), findsOneWidget);
+    });
+
+    testWidgets('hiện ngân hàng và 4 số cuối khi đã có tài khoản nhận tiền', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(
+              FakePayoutAccountService(
+                payoutAccount: const PayoutAccount(
+                  bankCode: 'MB',
+                  accountNumber: '0123456789',
+                  accountName: 'NGUYEN VAN A',
+                ),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('MB •• 6789'), findsOneWidget);
+    });
+
+    testWidgets('lưu tài khoản nhận tiền mới qua dialog', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final fakePayoutService = FakePayoutAccountService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(fakePayoutService),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Tài khoản nhận tiền'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ngân hàng'), findsOneWidget);
+
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MB Bank').last);
+      await tester.pumpAndSettle();
+
+      // `pump()` sau mỗi enterText: nút Lưu chỉ bật lại ở khung hình kế tiếp,
+      // tap ngay không qua pump sẽ rơi vào đúng nút còn vô hiệu của khung cũ.
+      await tester.enterText(find.widgetWithText(TextField, 'Số tài khoản'), '0123456789');
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, 'Tên chủ tài khoản'), 'NGUYEN VAN A');
+      await tester.pump();
+
+      await tester.tap(find.text('Lưu'));
+      await tester.pumpAndSettle();
+
+      expect(fakePayoutService.upsertCallCount, 1);
+      expect(find.textContaining('MB •• 6789'), findsOneWidget);
     });
   });
 }

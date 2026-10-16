@@ -17,11 +17,15 @@ import { createTransactionalDataSource } from './transactional.config';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         type: 'postgres' as const,
-        host: config.get<string>('database.host'),
-        port: config.get<number>('database.port'),
-        username: config.get<string>('database.username'),
-        password: config.get<string>('database.password'),
-        database: config.get<string>('database.database'),
+        ...(config.get<string>('database.url')
+          ? { url: config.get<string>('database.url') }
+          : {
+              host: config.get<string>('database.host'),
+              port: config.get<number>('database.port'),
+              username: config.get<string>('database.username'),
+              password: config.get<string>('database.password'),
+              database: config.get<string>('database.database')
+            }),
         ssl: config.get<boolean>('database.ssl') ? { rejectUnauthorized: false } : false,
 
         autoLoadEntities: true,

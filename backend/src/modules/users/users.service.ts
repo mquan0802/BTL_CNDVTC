@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { isAdminEmail } from '../admin/is-admin-email';
 import { UserEntity } from '../auth/entities/user.entity';
+import { VIETQR_BANKS, VietQrBank } from './constants/vietqr-banks.constant';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpsertPayoutAccountDto } from './dto/upsert-payout-account.dto';
 import type { OwnProfile, PayoutAccount, UserSummary } from './interfaces';
@@ -50,6 +51,11 @@ export class UsersService {
   async getPayoutAccount(userId: string): Promise<PayoutAccount | null> {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     return user ? this.toPayoutAccount(user) : null;
+  }
+
+  /** Danh sách ngân hàng cho bộ chọn ở màn Hồ sơ — hằng số tĩnh, không truy vấn DB. */
+  getBanks(): readonly VietQrBank[] {
+    return VIETQR_BANKS;
   }
 
   async findByIds(ids: string[]): Promise<UserSummary[]> {
