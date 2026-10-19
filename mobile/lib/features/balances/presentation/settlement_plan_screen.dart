@@ -11,7 +11,6 @@ import '../../../core/offline/cache/sync_models.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/balances_service.dart';
-import '../domain/max_payable.dart';
 import '../domain/my_member.dart';
 import 'payment_qr_screen.dart';
 import 'settlement_detail_screen.dart';

@@ -377,12 +377,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 textColor: colorScheme.onSurface,
                 iconColor: colorScheme.onSurface,
                 isHighlighted: false,
-                onTap: () => showCreateGroupSheet(context).then((result) {
+                onTap: () async {
+                  final result = await showCreateGroupSheet(context);
                   if (result == null) return;
                   ref.read(groupSyncEngineProvider).syncMyGroups();
-                  if (!mounted) return;
+                  if (!context.mounted) return;
                   context.push('${AppRoute.groups}/${result.id}');
-                }),
+                },
               ),
               const SizedBox(width: 12),
               _buildActionButton(
