@@ -24,6 +24,8 @@
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts",
     "seed:user": "ts-node -r tsconfig-paths/register src/database/seeds/user.seed.ts",
+    "banks:check": "node scripts/check-vietqr-banks.mjs",
+    "banks:update": "node scripts/check-vietqr-banks.mjs --write",
     "prepare": "cd .. && node backend/node_modules/husky/bin.js backend/.husky"
   },
   "lint-staged": {

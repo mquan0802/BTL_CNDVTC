@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../domain/settlement_detail.dart';
 
 class SettlementSuggestionItem {
   const SettlementSuggestionItem({required this.fromMemberId, required this.toMemberId, required this.amount});
@@ -33,8 +34,23 @@ class BalancesService {
     await _dio.post<void>('/groups/$groupId/settlements/manual', data: {'toMemberId': toMemberId, 'amount': amount});
   }
 
+  /*
+  [TẠM ĐÓNG createRequest - ĐÒI NỢ CÁ NHÂN]:
+  Tính năng tạo yêu cầu thanh toán (đòi nợ riêng) tạm thời được đóng để tránh xung đột
+  với các thanh toán đề xuất cân bằng nợ nhóm.
+  Trong tương lai, chức năng này sẽ được chuyển sang module PersonalDebts riêng biệt.
   Future<void> createRequest(String groupId, {required String toMemberId, required String amount}) async {
     await _dio.post<void>('/groups/$groupId/settlements/requests', data: {'toMemberId': toMemberId, 'amount': amount});
+  }
+  */
+
+  /// Người trả tự khởi tạo để thanh toán qua QR ngay (gợi ý của hệ thống).
+  Future<SettlementDetail> createSelfPay(String groupId, {required String toMemberId, required String amount}) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/groups/$groupId/settlements/pay',
+      data: {'toMemberId': toMemberId, 'amount': amount},
+    );
+    return SettlementDetail.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
 
   Future<void> markPaid(String settlementId) async {
@@ -51,6 +67,17 @@ class BalancesService {
 
   Future<void> cancel(String settlementId) async {
     await _dio.post<void>('/settlements/$settlementId/cancel');
+  }
+
+  Future<SettlementDetail> getSettlement(String settlementId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/settlements/$settlementId');
+    return SettlementDetail.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  /// Idempotent phía server: gọi lại trên cùng một thanh toán trả về đúng mã đã tạo.
+  Future<PaymentIntent> createPaymentIntent(String settlementId) async {
+    final response = await _dio.post<Map<String, dynamic>>('/settlements/$settlementId/payment-intent');
+    return PaymentIntent.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
 }
 

@@ -13,6 +13,8 @@ import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/balances_service.dart';
 import '../domain/max_payable.dart';
 import '../domain/my_member.dart';
+import 'payment_qr_screen.dart';
+import 'settlement_detail_screen.dart';
 import 'settlement_error_messages.dart';
 import 'settlement_providers.dart';
 
@@ -162,35 +164,21 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           ..._awaitingSection(open, myMemberId, offline),
         ],
       ),
-      bottomNavigationBar: finance == null || myMemberId == null
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: FilledButton.icon(
-                        onPressed: offline ? null : () => _openRequestSheet(finance.balances, myMemberId),
-                        icon: const Icon(Icons.add_circle_outline),
-                        label: const Text('Tạo yêu cầu thanh toán'),
-                        style: FilledButton.styleFrom(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Gửi yêu cầu nhắc nợ hoặc ghi nhận trả tiền mặt',
-                      style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      /*
+      ========================================================================================
+      [TẠM ĐÓNG NÚT TẠO YÊU CẦU THANH TOÁN]:
+      Tạm thời đóng nút "Tạo yêu cầu thanh toán" (yêu cầu thanh toán tay giữa 2 cá nhân).
+      Lý do:
+      - Gợi ý thanh toán hệ thống (Settlement Suggestions) dùng để cân bằng công nợ nhóm từ các khoản chi.
+      - Yêu cầu thanh toán tay do người dùng tạo có bản chất là đòi nợ cá nhân (chuyển nhầm, vay riêng ngoài nhóm).
+      - Khi gộp chung vào bảng settlements, nếu người nợ trả theo gợi ý hệ thống (balance nhóm về 0)
+        sau đó xác nhận tiếp yêu cầu thanh toán tay đang pending, hệ thống sẽ trừ tiếp và làm đảo nợ vô lý.
+      
+      Định hướng thiết kế tương lai:
+      - Phát triển module riêng: "Đòi nợ / Nhắc nợ cá nhân" (Personal Debts) độc lập với số dư nhóm.
+      ========================================================================================
+      */
+      bottomNavigationBar: null,
     );
   }
 
@@ -221,7 +209,13 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
                 caption: 'Gợi ý chuyển khoản',
                 actions: item.fromMemberId == myMemberId
                     ? [
-                        FilledButton.tonal(
+                        FilledButton(
+                          onPressed: offline || _busy.contains('suggest-pay:${item.toMemberId}')
+                              ? null
+                              : () => _paySuggestion(item),
+                          child: const Text('Thanh toán'),
+                        ),
+                        OutlinedButton(
                           onPressed: offline || _busy.contains('suggest:${item.toMemberId}')
                               ? null
                               : () => _run(
@@ -256,13 +250,21 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           to: _name(s.payeeMemberId),
           amount: s.amount,
           caption: 'Yêu cầu đang chờ người trả',
-          actions: _actionButtons(s, [
+          actions: [
             if (s.payerMemberId == myMemberId) ...[
-              _Action('Trả', (id) => ref.read(balancesServiceProvider).markPaid(id), primary: true),
-              _Action('Từ chối', (id) => ref.read(balancesServiceProvider).decline(id)),
+              FilledButton(
+                onPressed: offline || _busy.contains(s.id) ? null : () => _openPaymentQr(s),
+                child: const Text('Thanh toán'),
+              ),
+              ..._actionButtons(s, [
+                _Action('Tôi đã chuyển', (id) => ref.read(balancesServiceProvider).markPaid(id)),
+                _Action('Từ chối', (id) => ref.read(balancesServiceProvider).decline(id)),
+              ], offline),
             ],
-            if (s.payeeMemberId == myMemberId) _Action('Hủy', (id) => ref.read(balancesServiceProvider).cancel(id)),
-          ], offline),
+            if (s.payeeMemberId == myMemberId)
+              ..._actionButtons(s, [_Action('Hủy', (id) => ref.read(balancesServiceProvider).cancel(id))], offline),
+          ],
+          onTap: () => _openDetail(s.id),
         ),
       const SizedBox(height: 8),
     ];
@@ -287,6 +289,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
             ],
             if (s.payerMemberId == myMemberId) _Action('Hủy', (id) => ref.read(balancesServiceProvider).cancel(id)),
           ], offline),
+          onTap: () => _openDetail(s.id),
         ),
       const SizedBox(height: 8),
     ];
@@ -305,6 +308,61 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
                 ),
       ];
 
+  Future<void> _openPaymentQr(CachedSettlement s) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PaymentQrScreen(
+          settlementId: s.id,
+          amount: s.amount,
+          payeeName: _name(s.payeeMemberId),
+        ),
+      ),
+    );
+    if (changed == true) {
+      await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
+      ref.invalidate(suggestionsProvider(widget.group.id));
+    }
+  }
+
+  /// Gợi ý → tạo thẳng một PENDING do mình là người trả, rồi mở QR luôn.
+  Future<void> _paySuggestion(SettlementSuggestionItem item) async {
+    final key = 'suggest-pay:${item.toMemberId}';
+    if (_busy.contains(key)) return;
+    setState(() => _busy.add(key));
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final detail = await ref.read(balancesServiceProvider).createSelfPay(
+            widget.group.id,
+            toMemberId: item.toMemberId,
+            amount: item.amount,
+          );
+      if (!mounted) return;
+      await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => PaymentQrScreen(
+            settlementId: detail.id,
+            amount: detail.amount,
+            payeeName: _name(item.toMemberId),
+          ),
+        ),
+      );
+      await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
+      ref.invalidate(suggestionsProvider(widget.group.id));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(settlementErrorMessage(_errorCodeText(e)))));
+    } finally {
+      if (mounted) setState(() => _busy.remove(key));
+    }
+  }
+
+  void _openDetail(String settlementId) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => SettlementDetailScreen(group: widget.group, settlementId: settlementId),
+    ));
+  }
+
+  /*
+  [TẠM ĐÓNG _openRequestSheet]:
   Future<void> _openRequestSheet(Map<String, String> balances, String myMemberId) async {
     final debtors = widget.group.members
         .where((m) => m.id != myMemberId && (balances[m.id] ?? '0').startsWith('-'))
@@ -328,6 +386,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
       ref.invalidate(suggestionsProvider(widget.group.id));
     }
   }
+  */
 }
 
 class _Action {
@@ -468,6 +527,7 @@ class _TransferCard extends StatelessWidget {
     required this.amount,
     required this.caption,
     required this.actions,
+    this.onTap,
   });
 
   final String from;
@@ -476,19 +536,21 @@ class _TransferCard extends StatelessWidget {
   final String caption;
   final List<Widget> actions;
 
+  /// Mở màn chi tiết — chỉ có khi thẻ đại diện một settlement thật (có id).
+  /// Gợi ý của hệ thống chưa có id nên không tappable.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: Column(
+    final card = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -517,11 +579,32 @@ class _TransferCard extends StatelessWidget {
             ),
             if (actions.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: actions),
+              actions.first,
+              if (actions.length > 1) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (var i = 1; i < actions.length; i++) ...[
+                      if (i > 1) const SizedBox(width: 8),
+                      Expanded(child: actions[i]),
+                    ],
+                  ],
+                ),
+              ],
             ],
           ],
         ),
-      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: onTap == null
+          ? card
+          : Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(borderRadius: BorderRadius.circular(14), onTap: onTap, child: card),
+            ),
     );
   }
 }
@@ -544,6 +627,14 @@ class _PartyAvatar extends StatelessWidget {
     );
   }
 }
+
+/*
+========================================================================================
+[TẠM ĐÓNG UI _RequestSheet VÀ _DebtorCard]:
+Các widget giao diện này phục vụ form "Tạo yêu cầu thanh toán" nợ nhóm thủ công.
+Tạm đóng để chuẩn bị cho việc tái cấu trúc thành màn hình "Nhắc nợ / Đòi nợ cá nhân" riêng biệt:
+- Sẽ bổ sung trường: "Lý do đòi nợ" (Note), "Thời hạn", "Tài khoản nhận tiền VietQR cá nhân".
+- Không bị ràng buộc bởi số dư nhóm (không áp dụng trần maxPayableAmount của nhóm).
 
 /// Form tạo yêu cầu. Trần tính bằng `maxPayableAmount`; vượt trần thì nút gửi bị vô hiệu kèm lý do.
 class _RequestSheet extends ConsumerStatefulWidget {
@@ -752,3 +843,5 @@ class _DebtorCard extends StatelessWidget {
     );
   }
 }
+========================================================================================
+*/

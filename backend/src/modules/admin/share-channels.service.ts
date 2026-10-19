@@ -13,25 +13,25 @@ const BLOCKED_SCHEMES = ['javascript', 'data', 'file', 'vbscript'];
 export class ShareChannelsService {
   constructor(
     @InjectRepository(ShareChannelEntity)
-    private readonly repo: Repository<ShareChannelEntity>
+    private readonly shareChannelRepo: Repository<ShareChannelEntity>
   ) {}
 
   /** `GET /share-channels` — bảng chọn chia sẻ của người dùng. */
   listEnabled(): Promise<ShareChannelEntity[]> {
-    return this.repo.find({ where: { enabled: true }, order: { sortOrder: 'ASC' } });
+    return this.shareChannelRepo.find({ where: { enabled: true }, order: { sortOrder: 'ASC' } });
   }
 
   /** Màn quản trị — hiện cả kênh đang tắt để bật lại được. */
   listAll(): Promise<ShareChannelEntity[]> {
-    return this.repo.find({ order: { sortOrder: 'ASC' } });
+    return this.shareChannelRepo.find({ order: { sortOrder: 'ASC' } });
   }
 
   async create(dto: CreateShareChannelDto): Promise<ShareChannelEntity> {
-    if ((await this.repo.count({ where: { key: dto.key } })) > 0) {
+    if ((await this.shareChannelRepo.count({ where: { key: dto.key } })) > 0) {
       throw new BusinessException('SHARE_CHANNEL_KEY_EXISTS', 'Mã kênh đã tồn tại', HttpStatus.CONFLICT);
     }
 
-    const channel = this.repo.create({
+    const channel = this.shareChannelRepo.create({
       key: dto.key,
       label: dto.label,
       iconUrl: dto.iconUrl ?? null,
@@ -41,17 +41,17 @@ export class ShareChannelsService {
       sortOrder: dto.sortOrder ?? 0
     });
 
-    return this.repo.save(this.validated(channel));
+    return this.shareChannelRepo.save(this.validated(channel));
   }
 
   async update(id: string, dto: UpdateShareChannelDto): Promise<ShareChannelEntity> {
-    const channel = await this.repo.findOne({ where: { id } });
+    const channel = await this.shareChannelRepo.findOne({ where: { id } });
     if (!channel) {
       throw new NotFoundException('Không tìm thấy kênh chia sẻ');
     }
 
     Object.assign(channel, dto);
-    return this.repo.save(this.validated(channel));
+    return this.shareChannelRepo.save(this.validated(channel));
   }
 
   /** Kiểm tra chéo trường sau khi đã gộp dữ liệu — class-validator không làm được phần này. */

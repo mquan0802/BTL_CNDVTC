@@ -4,6 +4,7 @@ import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/cache/sync_models.dart';
 import '../data/balances_service.dart';
 import '../domain/open_settlements.dart';
+import '../domain/settlement_detail.dart';
 
 /// Thanh toán còn mở, đọc từ kho (không gọi API).
 final openSettlementsProvider = StreamProvider.autoDispose.family<List<CachedSettlement>, String>(
@@ -13,4 +14,11 @@ final openSettlementsProvider = StreamProvider.autoDispose.family<List<CachedSet
 /// Gợi ý luôn lấy từ server; provider này không đụng kho.
 final suggestionsProvider = FutureProvider.autoDispose.family<List<SettlementSuggestionItem>, String>(
   (ref, groupId) => ref.watch(balancesServiceProvider).getSuggestions(groupId),
+);
+
+/// Chi tiết một thanh toán — luôn lấy mới, không cache offline. Màn chi tiết
+/// chỉ mở khi có mạng (từ danh sách đã đồng bộ), và dữ liệu hiếm đổi giữa hai
+/// lần mở nên không cần tầng kho riêng cho nó.
+final settlementDetailProvider = FutureProvider.autoDispose.family<SettlementDetail, String>(
+  (ref, settlementId) => ref.watch(balancesServiceProvider).getSettlement(settlementId),
 );

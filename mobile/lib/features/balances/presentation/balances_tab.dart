@@ -10,7 +10,6 @@ import '../../../core/offline/cache/offline_providers.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../domain/my_member.dart';
-import 'pending_banner.dart';
 import 'settlement_plan_screen.dart';
 
 class BalancesTab extends ConsumerStatefulWidget {
@@ -72,7 +71,6 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
 
         return Column(
           children: [
-            PendingConfirmationBanner(group: group, onTap: () => _openPlan(context)),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.all(16),

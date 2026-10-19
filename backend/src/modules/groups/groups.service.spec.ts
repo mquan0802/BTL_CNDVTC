@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { UsersService } from '../users/users.service';

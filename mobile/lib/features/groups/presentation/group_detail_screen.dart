@@ -17,6 +17,7 @@ import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../../balances/presentation/balances_tab.dart';
 import '../../balances/presentation/pending_banner.dart';
+import '../../balances/presentation/settlement_plan_screen.dart';
 import '../../expenses/data/expenses_service.dart';
 import '../../expenses/domain/debt_label.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
@@ -186,12 +187,11 @@ class _GroupDetailBody extends ConsumerWidget {
                   latestSpentAt: finance?.latestSpentAt,
                 ),
                 ProvisionalLabel(groupId: group.id),
-                // Builder để lấy context nằm dưới DefaultTabController, nơi chứa tab Số dư.
-                Builder(
-                  builder: (tabContext) => PendingConfirmationBanner(
-                    group: group,
-                    onTap: () => DefaultTabController.of(tabContext).animateTo(1),
-                  ),
+                PendingConfirmationBanner(
+                  group: group,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => SettlementPlanScreen(group: group),
+                  )),
                 ),
                 const SizedBox(height: 16),
                 Row(
