@@ -20,6 +20,7 @@ import { LedgerModule } from './modules/ledger/ledger.module';
 import { OwnershipModule } from './modules/groups/ownership/ownership.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { SettlementsModule } from './modules/settlements/settlements.module';
+import { StatisticsModule } from './modules/statistics/statistics.module';
 import { SyncModule } from './modules/sync/sync.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { UsersModule } from './modules/users/users.module';
@@ -60,8 +61,8 @@ import { SharedModule } from './shared/shared.module';
     SyncModule,
     BalancesModule,
     SettlementsModule,
+    StatisticsModule,
     PaymentsModule
-
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ],
   providers: [{ provide: APP_GUARD, useClass: UuidParamsGuard }]

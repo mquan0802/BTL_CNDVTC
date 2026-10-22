@@ -10,6 +10,7 @@ import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-cat
 import { ExpenseShareEntity } from 'src/modules/expenses/entities/expense-share.entity';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
 import { IdempotencyKeyEntity } from 'src/modules/expenses/entities/idempotency-key.entity';
+import { UserEntity } from 'src/modules/auth/entities/user.entity';
 import { CreateExpenseDto, ExpenseResponseDto } from 'src/modules/expenses/dto/expense.dto';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
@@ -34,6 +35,7 @@ const TEST_DB = {
 };
 
 const ENTITIES = [
+  UserEntity,
   SettlementEntity,
   SettlementBalanceViewEntity,
   ExpenseEntity,
