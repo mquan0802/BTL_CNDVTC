@@ -4,10 +4,17 @@ import { IsIn, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { VIETQR_BANK_CODES } from '../constants/vietqr-banks.constant';
 
 export class UpsertPayoutAccountDto {
+  /**
+   * Phải khớp **đúng chữ hoa chữ thường** với mã do `GET /users/banks` trả về.
+   * Cố ý KHÔNG `toUpperCase()`: mã chính thức của VietQR có cả chữ thường
+   * (`momo`, `KBank`, `Ubank`), viết hoa lên là không khớp danh sách nữa và
+   * người dùng chọn đúng vẫn nhận `400`. Giá trị đến từ bộ chọn trên app chứ
+   * không do người gõ tay, nên không cần chuẩn hoá hoa thường.
+   */
   @ApiProperty({ example: 'VCB', maxLength: 20, enum: VIETQR_BANK_CODES })
   @Transform(({ value }) => {
     const input: unknown = value;
-    return typeof input === 'string' ? input.trim().toUpperCase() : input;
+    return typeof input === 'string' ? input.trim() : input;
   })
   @IsString()
   @IsNotEmpty()

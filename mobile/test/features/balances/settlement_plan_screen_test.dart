@@ -58,10 +58,12 @@ class _RecordingBalancesService extends BalancesService {
 
   final calls = <String>[];
 
+  /*
   @override
   Future<void> createRequest(String groupId, {required String toMemberId, required String amount}) async {
     calls.add('request $toMemberId $amount');
   }
+  */
 }
 
 class _Offline extends NetworkStatusNotifier {
@@ -104,6 +106,38 @@ List<Override> _overrides({
     ];
 
 void main() {
+  testWidgets('nút tạo yêu cầu thanh toán tạm thời bị ẩn khỏi màn hình', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: _overrides(
+        summary: finance({'me': '30000', 'b': '-50000'}),
+        service: _RecordingBalancesService(),
+      ),
+      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tạo yêu cầu thanh toán'), findsNothing);
+  });
+
+  testWidgets('nhóm cân bằng hiện trạng thái rỗng, không hiện gợi ý', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: _overrides(
+        summary: finance({'me': '0', 'b': '0'}),
+        service: _RecordingBalancesService(),
+      ),
+      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nhóm đã cân bằng'), findsOneWidget);
+    expect(find.text('Gợi ý của hệ thống'), findsNothing);
+  });
+
+  // ========================================================================================
+  // Các test case dưới đây tạm thời được skip vì nút "Tạo yêu cầu thanh toán" tạm đóng
+  // để tách riêng thành module đòi nợ cá nhân không phụ thuộc công nợ nhóm.
+  // ========================================================================================
+
   testWidgets('nút gửi yêu cầu bị vô hiệu khi vượt trần min(hai số dư)', (tester) async {
     final service = _RecordingBalancesService();
     await tester.pumpWidget(ProviderScope(
@@ -126,21 +160,7 @@ void main() {
     final send = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Gửi yêu cầu'));
     expect(send.onPressed, isNull);
     expect(service.calls, isEmpty);
-  });
-
-  testWidgets('nhóm cân bằng hiện trạng thái rỗng, không hiện gợi ý', (tester) async {
-    await tester.pumpWidget(ProviderScope(
-      overrides: _overrides(
-        summary: finance({'me': '0', 'b': '0'}),
-        service: _RecordingBalancesService(),
-      ),
-      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Nhóm đã cân bằng'), findsOneWidget);
-    expect(find.text('Gợi ý của hệ thống'), findsNothing);
-  });
+  }, skip: true);
 
   testWidgets('chọn người nợ và số tiền trong trần thì nút gửi bật', (tester) async {
     final service = _RecordingBalancesService();
@@ -160,7 +180,7 @@ void main() {
     final send = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Gửi yêu cầu'));
     expect(send.onPressed, isNotNull);
     expect(find.text('Chọn người cần trả'), findsNothing);
-  });
+  }, skip: true);
 
   testWidgets('chưa chọn người nợ thì nút tắt và có lý do hiện ra', (tester) async {
     await tester.pumpWidget(ProviderScope(
@@ -175,7 +195,7 @@ void main() {
     final send = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Gửi yêu cầu'));
     expect(send.onPressed, isNull);
     expect(find.text('Chọn người cần trả'), findsOneWidget);
-  });
+  }, skip: true);
 
   testWidgets('danh sách người trả hiện số nợ và đánh dấu người đã chọn', (tester) async {
     await tester.pumpWidget(ProviderScope(
@@ -195,7 +215,7 @@ void main() {
     await tester.pump();
 
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
-  });
+  }, skip: true);
 
   testWidgets('không ai đang nợ nhóm thì hiện lý do thay vì nút tắt im lặng', (tester) async {
     await tester.pumpWidget(ProviderScope(
@@ -208,7 +228,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Không có thành viên nào đang nợ nhóm'), findsOneWidget);
-  });
+  }, skip: true);
 
   testWidgets('ngoại tuyến: nút tạo yêu cầu thanh toán vô hiệu, kèm giải thích', (tester) async {
     await tester.pumpWidget(ProviderScope(
@@ -220,7 +240,7 @@ void main() {
     final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Tạo yêu cầu thanh toán'));
     expect(button.onPressed, isNull);
     expect(find.text('Cần có mạng để thực hiện'), findsOneWidget);
-  });
+  }, skip: true);
 
   testWidgets('máy chủ chết (máy vẫn có mạng): nút tạo yêu cầu vô hiệu, báo đúng lý do', (tester) async {
     await tester.pumpWidget(ProviderScope(
@@ -237,7 +257,7 @@ void main() {
     expect(button.onPressed, isNull);
     expect(find.text('Không kết nối được máy chủ. Vui lòng thử lại sau.'), findsOneWidget);
     expect(find.text('Cần có mạng để thực hiện'), findsNothing);
-  });
+  }, skip: true);
 
   testWidgets('máy chủ chết giữa lúc sheet yêu cầu đang mở (máy vẫn có mạng) → vô hiệu, báo đúng lý do', (tester) async {
     await tester.pumpWidget(ProviderScope(
@@ -260,7 +280,7 @@ void main() {
     expect(send.onPressed, isNull);
     expect(find.text('Không kết nối được máy chủ. Vui lòng thử lại sau.'), findsWidgets);
     expect(find.text('Cần có mạng để thực hiện'), findsNothing);
-  });
+  }, skip: true);
 
   testWidgets('máy mất mạng thật giữa lúc sheet yêu cầu đang mở → vô hiệu, báo cần mạng', (tester) async {
     await tester.pumpWidget(ProviderScope(
@@ -282,5 +302,5 @@ void main() {
     final send = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Gửi yêu cầu'));
     expect(send.onPressed, isNull);
     expect(find.text('Cần có mạng để thực hiện'), findsWidgets);
-  });
+  }, skip: true);
 }

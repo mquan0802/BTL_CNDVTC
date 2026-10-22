@@ -23,12 +23,12 @@ import {
   TransitionResult
 } from './settlement-rules';
 
-type CreateKind = 'manual' | 'request';
+type CreateKind = 'manual' | 'request' | 'pay';
 
 @Injectable()
 export class SettlementsService {
   constructor(
-    @InjectRepository(SettlementEntity) private readonly repo: Repository<SettlementEntity>,
+    @InjectRepository(SettlementEntity) private readonly settlementRepo: Repository<SettlementEntity>,
     private readonly groupsService: GroupsService,
     private readonly balancesService: BalancesService,
     private readonly expensesService: ExpensesService,
@@ -41,10 +41,22 @@ export class SettlementsService {
     return this.create(membership, dto, 'manual');
   }
 
-  /** Chủ nợ tạo yêu cầu thanh toán — dòng PENDING, đối phương là người nợ. */
+  /**
+   * [TẠM ĐÓNG] createRequest (Yêu cầu thanh toán tay):
+   * Tạm đóng do bản chất yêu cầu thanh toán tay là đòi nợ cá nhân (P2P), không liên quan đến
+   * số dư và các khoản chi chung của nhóm. Nếu để trong settlements sẽ gây xung đột với thanh toán
+   * đề xuất và gây đảo nợ khi cả hai cùng thực hiện.
+   * Xem chi tiết các phương án thiết kế tương lai tại SettlementsController.
+   */
+  // @Transactional()
+  // createRequest(membership: GroupMemberEntity, dto: CreateSettlementDto): Promise<SettlementEntity> {
+  //   return this.create(membership, dto, 'request');
+  // }
+
+  /** Người trả tự khởi tạo để thanh toán qua QR — dòng PENDING, chính mình là người trả. */
   @Transactional()
-  createRequest(membership: GroupMemberEntity, dto: CreateSettlementDto): Promise<SettlementEntity> {
-    return this.create(membership, dto, 'request');
+  createSelfPay(membership: GroupMemberEntity, dto: CreateSettlementDto): Promise<SettlementEntity> {
+    return this.create(membership, dto, 'pay');
   }
 
   private async create(
@@ -58,16 +70,16 @@ export class SettlementsService {
     const amount = this.parsePositiveAmount(dto.amount);
     await this.assertCounterparty(membership, dto.toMemberId);
 
-    const payerMemberId = kind === 'manual' ? membership.id : dto.toMemberId;
-    const payeeMemberId = kind === 'manual' ? dto.toMemberId : membership.id;
+    const payerMemberId = kind === 'request' ? dto.toMemberId : membership.id;
+    const payeeMemberId = kind === 'request' ? membership.id : dto.toMemberId;
 
-    if (kind === 'request') {
+    if (kind !== 'manual') {
       await this.assertNoPendingRequest(groupId, payerMemberId, payeeMemberId);
     }
     await this.assertWithinLimit(groupId, payerMemberId, payeeMemberId, amount);
 
     const saved = await this.saveNewSettlement(
-      this.repo.create({
+      this.settlementRepo.create({
         groupId,
         payerMemberId,
         payeeMemberId,
@@ -130,7 +142,10 @@ export class SettlementsService {
     actualAmount: MoneyString,
     actorUserId: string
   ): Promise<SettlementEntity> {
-    const settlement = await this.repo.findOne({ where: { id: settlementId }, lock: { mode: 'pessimistic_write' } });
+    const settlement = await this.settlementRepo.findOne({
+      where: { id: settlementId },
+      lock: { mode: 'pessimistic_write' }
+    });
     if (!settlement) throw new NotFoundException('Không tìm thấy thanh toán');
 
     const result = evaluateTransition('COMPLETE', settlement.status, new Set<'SYSTEM'>(['SYSTEM']));
@@ -141,7 +156,7 @@ export class SettlementsService {
     settlement.amount = formatMoney(actual);
     settlement.status = result.to;
     settlement.confirmedAt = new Date();
-    const saved = await this.repo.save(settlement);
+    const saved = await this.settlementRepo.save(settlement);
 
     // Cùng transaction: lỗi ở đây thì status ở trên cũng rollback.
     await this.expensesService.lockAllActiveExpenses(saved.groupId, actorUserId);
@@ -159,8 +174,18 @@ export class SettlementsService {
     return saved;
   }
 
+  /**
+   * Đổi `payment_method` sang `GATEWAY` khi sinh mã VietQR cho một yêu cầu (spec Mục 7.5:
+   * "payment_method của yêu cầu mới tạo là MANUAL; cổng thanh toán đổi sang GATEWAY khi
+   * sinh PAYMENT_INTENT"). Chỉ đổi metadata hiển thị, không phải chuyển trạng thái —
+   * không qua `evaluateTransition`, không ghi nhật ký.
+   */
+  async markAsGatewayPayment(settlementId: string): Promise<void> {
+    await this.settlementRepo.update({ id: settlementId }, { paymentMethod: 'GATEWAY' });
+  }
+
   list(membership: GroupMemberEntity, status?: SettlementStatus): Promise<SettlementEntity[]> {
-    return this.repo.find({
+    return this.settlementRepo.find({
       where: { groupId: membership.groupId, ...(status ? { status } : {}) },
       order: { createdAt: 'DESC' }
     });
@@ -168,7 +193,7 @@ export class SettlementsService {
 
   /** Người ngoài nhóm nhận 404 để không lộ sự tồn tại của dòng thanh toán. */
   async get(settlementId: string, actorUserId: string): Promise<SettlementEntity> {
-    const settlement = await this.repo.findOne({ where: { id: settlementId } });
+    const settlement = await this.settlementRepo.findOne({ where: { id: settlementId } });
     if (!settlement || !(await this.groupsService.getMembership(settlement.groupId, actorUserId))) {
       throw new NotFoundException('Không tìm thấy thanh toán');
     }
@@ -180,7 +205,10 @@ export class SettlementsService {
     settlementId: string,
     actorUserId: string
   ): Promise<{ settlement: SettlementEntity; membership: GroupMemberEntity }> {
-    const settlement = await this.repo.findOne({ where: { id: settlementId }, lock: { mode: 'pessimistic_write' } });
+    const settlement = await this.settlementRepo.findOne({
+      where: { id: settlementId },
+      lock: { mode: 'pessimistic_write' }
+    });
     const membership = settlement ? await this.groupsService.getMembership(settlement.groupId, actorUserId) : null;
     if (!settlement || !membership) throw new NotFoundException('Không tìm thấy thanh toán');
     return { settlement, membership };
@@ -200,7 +228,7 @@ export class SettlementsService {
 
     const before = this.toLedgerData(settlement);
     settlement.status = result.to;
-    const saved = await this.repo.save(settlement);
+    const saved = await this.settlementRepo.save(settlement);
 
     this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
@@ -256,7 +284,7 @@ export class SettlementsService {
 
   /** QT-18, lớp kiểm trước: báo lỗi rõ ràng. Lớp cuối là index UQ_settlements_pending_pair. */
   private async assertNoPendingRequest(groupId: string, memberA: string, memberB: string): Promise<void> {
-    const existing = await this.repo.findOne({
+    const existing = await this.settlementRepo.findOne({
       where: [
         { groupId, status: 'PENDING', payerMemberId: memberA, payeeMemberId: memberB },
         { groupId, status: 'PENDING', payerMemberId: memberB, payeeMemberId: memberA }
@@ -296,7 +324,7 @@ export class SettlementsService {
 
   private async saveNewSettlement(entity: SettlementEntity): Promise<SettlementEntity> {
     try {
-      return await this.repo.save(entity);
+      return await this.settlementRepo.save(entity);
     } catch (error) {
       if (this.isUniqueViolation(error)) {
         throw new BusinessException(

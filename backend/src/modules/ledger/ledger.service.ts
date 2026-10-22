@@ -12,7 +12,7 @@ export class LedgerService {
 
   constructor(
     @InjectRepository(LedgerEntryEntity)
-    private readonly repo: Repository<LedgerEntryEntity>
+    private readonly ledgerRepo: Repository<LedgerEntryEntity>
   ) {}
 
   /**
@@ -20,7 +20,7 @@ export class LedgerService {
    * Không có phương thức update hay delete — QT-10.
    */
   async append(payload: AppendLedgerEntry): Promise<LedgerEntryEntity> {
-    const entry = this.repo.create({
+    const entry = this.ledgerRepo.create({
       groupId: payload.groupId,
       actorUserId: payload.actorUserId,
       action: payload.action,
@@ -29,7 +29,7 @@ export class LedgerService {
       beforeData: payload.beforeData ?? null,
       afterData: payload.afterData ?? null
     });
-    return this.repo.save(entry);
+    return this.ledgerRepo.save(entry);
   }
 
   /**
@@ -71,7 +71,7 @@ export class LedgerService {
    * Mọi thành viên đều được đọc — không lọc theo actorId (QT-10).
    */
   async findAll(groupId: string, limit: number, offset: number): Promise<LedgerPageResponseDto> {
-    const [items, total] = await this.repo.findAndCount({
+    const [items, total] = await this.ledgerRepo.findAndCount({
       where: { groupId },
       order: { createdAt: 'DESC' },
       take: limit,

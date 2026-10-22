@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { ArgumentMetadata, ExecutionContext, Logger, ValidationPipe } from '@nestjs/common';
 import { from, lastValueFrom } from 'rxjs';
 import { Repository } from 'typeorm';
@@ -152,5 +151,16 @@ describe('UsersService', () => {
         expect.objectContaining({ code: 'VPB', bin: '970432' })
       ])
     );
+  });
+
+  // Dữ liệu sinh từ api.vietqr.io; các bất biến dưới đây chặn lỗi gõ tay nếu
+  // sau này có người sửa thẳng vào file hằng số thay vì chạy lại lệnh đối chiếu.
+  it('mọi mã BIN đúng 6 chữ số, và không có BIN hay code nào trùng nhau', () => {
+    const banks = service.getBanks();
+
+    expect(banks.filter((b) => !/^\d{6}$/.test(b.bin))).toEqual([]);
+    expect(new Set(banks.map((b) => b.bin)).size).toBe(banks.length);
+    expect(new Set(banks.map((b) => b.code)).size).toBe(banks.length);
+    expect(banks.filter((b) => b.name.trim() === '')).toEqual([]);
   });
 });

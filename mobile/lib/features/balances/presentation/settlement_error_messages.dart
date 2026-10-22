@@ -5,5 +5,10 @@ String settlementErrorMessage(String? errorCode) => switch (errorCode) {
       'AMOUNT_EXCEEDS_LIMIT' => 'Số tiền vượt mức cho phép. Dữ liệu đã được làm mới.',
       'INVALID_SETTLEMENT_AMOUNT' => 'Số tiền phải lớn hơn 0.',
       'INVALID_COUNTERPARTY' => 'Người nhận không hợp lệ.',
+      // Mã QR "Thanh toán trong hệ thống" (POST /settlements/:id/payment-intent)
+      'NOT_PAYER' => 'Chỉ người trả mới tạo được mã QR cho thanh toán này.',
+      'INVALID_SETTLEMENT_STATE' => 'Thanh toán không còn ở trạng thái chờ chuyển tiền. Dữ liệu đã được làm mới.',
+      'PAYEE_PAYOUT_ACCOUNT_MISSING' => 'Người nhận chưa thiết lập tài khoản nhận tiền trong Hồ sơ.',
+      'UNSUPPORTED_BANK' => 'Ngân hàng của người nhận chưa được hỗ trợ tạo mã QR.',
       _ => 'Không thực hiện được. Vui lòng thử lại.',
     };
