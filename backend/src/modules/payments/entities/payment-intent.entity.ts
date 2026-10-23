@@ -1,10 +1,11 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
- * Entity cho bảng `payment_intents` (migration `CreatePaymentIntents1757700013000`,
- * đã có sẵn từ trước, chưa dùng tới). Quan hệ 1-1 với `settlements` qua UNIQUE
- * trên `settlement_id` — một thanh toán chỉ có đúng một mã QR, gọi lại thì trả
- * về chính intent đã tạo (xem `PaymentIntentsService.createOrGet`).
+ * Entity cho bảng `payment_intents` (migration `CreatePaymentIntents1757700013000`).
+ * Một settlement có thể có NHIỀU dòng theo thời gian (mã hết hạn hoặc bị người
+ * dùng thu hồi để tạo mã mới), nhưng tối đa một dòng `revokedAt === null` tại
+ * một thời điểm — ràng buộc bởi partial unique index `uq_payment_intents_active`
+ * (migration `AddPaymentIntentRevocation1757700027000`). Xem `PaymentIntentsService.createOrGet`.
  */
 @Entity('payment_intents')
 export class PaymentIntentEntity {
@@ -22,6 +23,11 @@ export class PaymentIntentEntity {
 
   @Column({ name: 'expires_at', type: 'timestamptz', nullable: true })
   expiresAt: Date | null;
+
+  /** Thu hồi chủ động (hết hạn hoặc người dùng bấm "Tạo mã mới") — khác `expiresAt`
+   * (hết hạn tự nhiên). `null` = còn hiệu lực. */
+  @Column({ name: 'revoked_at', type: 'timestamptz', nullable: true })
+  revokedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

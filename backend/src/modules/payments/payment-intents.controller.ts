@@ -1,4 +1,4 @@
-import { Controller, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
+import { Controller, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { CurrentUser } from 'src/modules/auth/decorators/current-user.decorator';
@@ -26,11 +26,13 @@ export class PaymentIntentsController {
   @HttpCode(HttpStatus.OK)
   @SwaggerDoc({
     summary: 'Người trả tạo mã VietQR để thanh toán trong hệ thống',
-    description: 'Idempotent: gọi lại trên cùng một thanh toán trả về đúng mã đã tạo, không sinh mã mới.',
+    description:
+      'Idempotent: gọi lại trên cùng một thanh toán trả về đúng mã đã tạo, không sinh mã mới. ' +
+      '`?refresh=true` thu hồi mã đang hiệu lực và sinh mã khác (QR cũ không còn được coi là đang chờ thanh toán).',
     responseType: PaymentIntentResponseDto,
     params: [SETTLEMENT_ID_PARAM]
   })
-  async createOrGet(@CurrentUser() user: UserEntity, @Param('id') id: string) {
-    return toPaymentIntentResponse(await this.service.createOrGet(id, user.id));
+  async createOrGet(@CurrentUser() user: UserEntity, @Param('id') id: string, @Query('refresh') refresh?: string) {
+    return toPaymentIntentResponse(await this.service.createOrGet(id, user.id, refresh === 'true'));
   }
 }

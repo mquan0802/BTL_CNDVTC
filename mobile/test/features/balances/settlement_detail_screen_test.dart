@@ -71,7 +71,7 @@ class _RecordingBalancesService extends BalancesService {
   Future<void> cancel(String settlementId) async => calls.add('cancel $settlementId');
 
   @override
-  Future<PaymentIntent> createPaymentIntent(String settlementId) async {
+  Future<PaymentIntent> createPaymentIntent(String settlementId, {bool refresh = false}) async {
     calls.add('createPaymentIntent $settlementId');
     final error = throwOnCreatePaymentIntent;
     if (error != null) throw error;

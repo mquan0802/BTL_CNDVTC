@@ -14,13 +14,20 @@ class _RecordingBalancesService extends BalancesService {
   final calls = <String>[];
   Object? throwOnCreate;
   Object? throwOnMarkPaid;
+  DateTime? expiresAt;
+  String refCodeOnRefresh = 'BTL999999';
 
   @override
-  Future<PaymentIntent> createPaymentIntent(String settlementId) async {
-    calls.add('createPaymentIntent $settlementId');
+  Future<PaymentIntent> createPaymentIntent(String settlementId, {bool refresh = false}) async {
+    calls.add('createPaymentIntent $settlementId refresh=$refresh');
     final error = throwOnCreate;
     if (error != null) throw error;
-    return const PaymentIntent(refCode: 'BTL7K3M4X', qrPayload: '00020101021138...6304ABCD', expiresAt: null);
+    return PaymentIntent(
+      refCode: refresh ? refCodeOnRefresh : 'BTL7K3M4X',
+      qrPayload: '00020101021138...6304ABCD',
+      // Mã mới sinh ra luôn còn hiệu lực — chỉ mã CŨ (trước refresh) mới dùng `expiresAt` của test.
+      expiresAt: refresh ? DateTime.now().add(const Duration(minutes: 15)) : expiresAt,
+    );
   }
 
   @override
@@ -54,7 +61,7 @@ void main() {
     testWidgets('mở màn tự tạo mã QR, hiện mã tham chiếu và số tiền', (tester) async {
       final service = await _pump(tester);
 
-      expect(service.calls, ['createPaymentIntent s1']);
+      expect(service.calls, ['createPaymentIntent s1 refresh=false']);
       expect(find.textContaining('BTL7K3M4X'), findsOneWidget);
       expect(find.textContaining('Bình'), findsAtLeastNWidgets(1)); // tên người nhận hiện ở cả tiêu đề và chú thích
       expect(find.byType(FilledButton), findsOneWidget);
@@ -99,6 +106,61 @@ void main() {
 
       expect(find.textContaining('Chỉ người trả'), findsOneWidget);
       expect(find.text('Tôi đã chuyển khoản'), findsNothing); // nút này chỉ render ở nhánh thành công
+    });
+
+    // Không dùng pumpAndSettle ở hai test này: màn có Timer.periodic (đếm ngược)
+    // chạy mỗi giây, pumpAndSettle có thể không bao giờ thấy "ổn định". Dùng
+    // pump() tường minh để kiểm soát đúng số khung hình cần.
+    testWidgets('có expiresAt thì hiện đếm ngược dạng mm:ss', (tester) async {
+      final service = _RecordingBalancesService()..expiresAt = DateTime.now().add(const Duration(minutes: 5));
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [balancesServiceProvider.overrideWithValue(service)],
+          child: const MaterialApp(home: PaymentQrScreen(settlementId: 's1', amount: '100000', payeeName: 'Bình')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.textContaining('Hết hạn sau 04:5'), findsOneWidget); // 04:59 hoặc 04:58 tùy thời điểm chạy
+    });
+
+    testWidgets('mã đã hết hạn thì che QR và bấm Tạo mã mới sinh mã khác', (tester) async {
+      final service = _RecordingBalancesService()
+        ..expiresAt = DateTime.now().subtract(const Duration(seconds: 1))
+        ..refCodeOnRefresh = 'BTL999999';
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [balancesServiceProvider.overrideWithValue(service)],
+          child: const MaterialApp(home: PaymentQrScreen(settlementId: 's1', amount: '100000', payeeName: 'Bình')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Mã đã hết hạn'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('BTL7K3M4X'), findsNothing); // mã cũ không còn hiện
+
+      // Trước khi mở dialog, chỉ có một "Tạo mã mới" (nút trong lớp phủ QR).
+      await tester.tap(find.text('Tạo mã mới'));
+      await tester.pump();
+
+      // Dialog xác nhận mở — giờ có hai "Tạo mã mới" (nút phủ QR + nút trong dialog).
+      // Lấy đúng nút trong AlertDialog.
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Tạo mã mới')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(service.calls, contains('createPaymentIntent s1 refresh=true'));
+      expect(find.textContaining('BTL999999'), findsOneWidget);
     });
   });
 }

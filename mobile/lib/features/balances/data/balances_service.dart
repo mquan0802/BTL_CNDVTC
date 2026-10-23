@@ -75,8 +75,12 @@ class BalancesService {
   }
 
   /// Idempotent phía server: gọi lại trên cùng một thanh toán trả về đúng mã đã tạo.
-  Future<PaymentIntent> createPaymentIntent(String settlementId) async {
-    final response = await _dio.post<Map<String, dynamic>>('/settlements/$settlementId/payment-intent');
+  /// `refresh: true` thu hồi mã đang hiệu lực và sinh mã khác (nút "Tạo mã mới").
+  Future<PaymentIntent> createPaymentIntent(String settlementId, {bool refresh = false}) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/settlements/$settlementId/payment-intent',
+      queryParameters: refresh ? {'refresh': 'true'} : null,
+    );
     return PaymentIntent.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
 }

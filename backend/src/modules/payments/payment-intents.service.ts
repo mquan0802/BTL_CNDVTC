@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { IsNull, QueryFailedError, Repository } from 'typeorm';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { SettlementsService } from 'src/modules/settlements/settlements.service';
@@ -31,10 +31,18 @@ export class PaymentIntentsService {
     private readonly usersService: UsersService
   ) {}
 
-  /** Idempotent theo UNIQUE(settlement_id) — gọi lại trả về đúng mã đã tạo, không sinh mã mới. */
-  async createOrGet(settlementId: string, actorUserId: string): Promise<PaymentIntentEntity> {
-    const existing = await this.paymentIntentRepo.findOne({ where: { settlementId } });
-    if (existing) return existing;
+  /**
+   * Idempotent theo intent còn hiệu lực (`revokedAt IS NULL`) — gọi lại trả về
+   * đúng mã đã tạo, không sinh mã mới. `forceNew = true` (nút "Tạo mã mới" trên
+   * app) thu hồi mã đang sống rồi sinh mã khác, dù chưa hết hạn.
+   */
+  async createOrGet(settlementId: string, actorUserId: string, forceNew = false): Promise<PaymentIntentEntity> {
+    const existing = await this.paymentIntentRepo.findOne({ where: { settlementId, revokedAt: IsNull() } });
+    if (existing) {
+      const expired = existing.expiresAt !== null && existing.expiresAt <= new Date();
+      if (!forceNew && !expired) return existing;
+      await this.paymentIntentRepo.update({ id: existing.id }, { revokedAt: new Date() });
+    }
 
     const settlement = await this.settlementsService.get(settlementId, actorUserId);
 
@@ -78,9 +86,10 @@ export class PaymentIntentsService {
   }
 
   /**
-   * `ref_code` và `settlement_id` đều UNIQUE. Đụng `settlement_id` nghĩa là một
-   * yêu cầu khác đã thắng cuộc đua — trả về đúng dòng đó. Đụng `ref_code` (hiếm,
-   * 32^6 khả năng) thì sinh mã khác, tối đa vài lần.
+   * `ref_code` UNIQUE toàn cục; `settlement_id` UNIQUE chỉ trong các dòng còn
+   * hiệu lực (`uq_payment_intents_active`). Đụng `settlement_id` nghĩa là một
+   * yêu cầu khác đã thắng cuộc đua tạo mã mới — trả về đúng dòng đó. Đụng
+   * `ref_code` (hiếm, 32^6 khả năng) thì sinh mã khác, tối đa vài lần.
    */
   private async createWithRetry(
     settlementId: string,
@@ -106,7 +115,7 @@ export class PaymentIntentsService {
         return saved;
       } catch (error) {
         if (!this.isUniqueViolation(error)) throw error;
-        const raceWinner = await this.paymentIntentRepo.findOne({ where: { settlementId } });
+        const raceWinner = await this.paymentIntentRepo.findOne({ where: { settlementId, revokedAt: IsNull() } });
         if (raceWinner) return raceWinner;
         if (attempt === MAX_REFCODE_ATTEMPTS) throw error;
       }

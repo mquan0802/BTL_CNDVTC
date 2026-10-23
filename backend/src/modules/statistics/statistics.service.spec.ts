@@ -74,7 +74,11 @@ function makeService(
     findBy: jest.fn().mockResolvedValue(options.shares ?? [])
   };
   const categoryRepo = { findBy: jest.fn().mockResolvedValue(options.categories ?? []) };
-  const memberRepo = { find: jest.fn().mockResolvedValue(options.members ?? []) };
+  const members = options.members ?? [];
+  const memberRepo = {
+    find: jest.fn().mockResolvedValue(members),
+    count: jest.fn().mockResolvedValue(members.filter((m) => m.groupId === GROUP_A && m.leftAt === null).length)
+  };
   const groupRepo = { findBy: jest.fn().mockResolvedValue(options.groups ?? []) };
   const userRepo = { findBy: jest.fn().mockResolvedValue(options.users ?? []) };
 
@@ -117,6 +121,7 @@ describe('StatisticsService', () => {
 
     expect(summary.totalSpent).toBe('9007199254741000');
     expect(summary.expenseCount).toBe(2);
+    expect(summary.memberCount).toBe(2);
     expect(categories.reduce((total, category) => total + BigInt(category.totalAmount), 0n).toString()).toBe(
       summary.totalSpent
     );

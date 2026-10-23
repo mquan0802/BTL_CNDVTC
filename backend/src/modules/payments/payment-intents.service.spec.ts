@@ -61,7 +61,8 @@ describe('PaymentIntentsService', () => {
     repo = {
       findOne: jest.fn(),
       create: jest.fn((v: Partial<PaymentIntentEntity>) => Object.assign(new PaymentIntentEntity(), v)),
-      save: jest.fn()
+      save: jest.fn(),
+      update: jest.fn()
     } as unknown as jest.Mocked<Repository<PaymentIntentEntity>>;
     settlementsService = {
       get: jest.fn(),
@@ -89,13 +90,57 @@ describe('PaymentIntentsService', () => {
   });
 
   it('gọi lại lần hai trả về đúng intent đã tạo, không sinh refCode mới', async () => {
-    const existing = { id: 'intent-1', settlementId: SETTLEMENT_ID, refCode: 'BTL000000' } as PaymentIntentEntity;
+    const existing = {
+      id: 'intent-1',
+      settlementId: SETTLEMENT_ID,
+      refCode: 'BTL000000',
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null
+    } as PaymentIntentEntity;
     repo.findOne.mockResolvedValue(existing);
 
     const result = await service.createOrGet(SETTLEMENT_ID, A.userId);
 
     expect(result).toBe(existing);
     expect(repo.save).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('intent đã hết hạn thì thu hồi và sinh mã mới dù không truyền forceNew', async () => {
+    const expired = {
+      id: 'intent-old',
+      settlementId: SETTLEMENT_ID,
+      refCode: 'BTL000000',
+      expiresAt: new Date(Date.now() - 1000),
+      revokedAt: null
+    } as PaymentIntentEntity;
+    repo.findOne.mockResolvedValueOnce(expired);
+
+    const result = await service.createOrGet(SETTLEMENT_ID, A.userId);
+
+    expect(repo.update).toHaveBeenCalledTimes(1);
+    expect(repo.update.mock.calls[0]?.[0]).toEqual({ id: 'intent-old' });
+    expect(repo.update.mock.calls[0]?.[1]?.revokedAt).toBeInstanceOf(Date);
+    expect(result.refCode).toMatch(/^BTL/);
+    expect(result.refCode).not.toBe('BTL000000');
+  });
+
+  it('forceNew=true thu hồi mã còn hiệu lực (chưa hết hạn) và sinh mã mới', async () => {
+    const live = {
+      id: 'intent-live',
+      settlementId: SETTLEMENT_ID,
+      refCode: 'BTL000000',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      revokedAt: null
+    } as PaymentIntentEntity;
+    repo.findOne.mockResolvedValueOnce(live);
+
+    const result = await service.createOrGet(SETTLEMENT_ID, A.userId, true);
+
+    expect(repo.update).toHaveBeenCalledTimes(1);
+    expect(repo.update.mock.calls[0]?.[0]).toEqual({ id: 'intent-live' });
+    expect(repo.update.mock.calls[0]?.[1]?.revokedAt).toBeInstanceOf(Date);
+    expect(result.refCode).not.toBe('BTL000000');
   });
 
   it('người KHÔNG phải người trả bị từ chối (403, errorCode NOT_PAYER)', async () => {

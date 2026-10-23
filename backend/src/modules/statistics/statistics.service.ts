@@ -49,15 +49,13 @@ export class StatisticsService {
   async getGroupSummary(groupId: string, query: StatisticsQueryDto): Promise<GroupStatisticsSummaryDto> {
     const expenses = await this.getGroupExpenses(groupId, query);
     const total = this.sum(expenses.map((expense) => expense.amount));
-    const members = (await this.memberRepo.find({ where: { groupId, leftAt: IsNull() }, select: ['id'] })).filter(
-      (member) => member.groupId === groupId && member.leftAt === null
-    );
+    const memberCount = await this.memberRepo.count({ where: { groupId, leftAt: IsNull() } });
 
     return {
       totalSpent: formatMoney(total),
       expenseCount: expenses.length,
       averagePerExpense: formatMoney(expenses.length ? total / BigInt(expenses.length) : 0n),
-      memberCount: members.length
+      memberCount
     };
   }
 

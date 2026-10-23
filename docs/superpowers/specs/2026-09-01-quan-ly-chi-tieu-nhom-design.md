@@ -3,7 +3,7 @@
 **Ngày:** 2026-09-01
 **Loại tài liệu:** Đặc tả thiết kế (design spec)
 **Bối cảnh:** Đồ án môn Lập trình di động — nhóm 5 người, 12–15 tuần
-**Stack:** Flutter (mobile) · NestJS + PostgreSQL (backend) · Redis · Mock Payment Gateway
+**Stack:** Flutter (mobile) · Kotlin (dịch vụ lắng nghe thông báo trên Android) · NestJS + PostgreSQL (backend) · Redis · VietQR
 
 > Tài liệu này **không** bao gồm thiết kế cơ sở dữ liệu chi tiết (bảng, cột, khóa, index). Phần đó do nhóm phát triển tự thiết kế dựa trên mô hình khái niệm ở Mục 5.
 
@@ -28,11 +28,13 @@ Mục tiêu thứ tư là ràng buộc quan trọng nhất. Một ứng dụng c
 
 ### Trong phạm vi
 
-Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; tổng nợ song phương với từng bạn bè cộng dồn qua mọi nhóm chung kèm nhắc nợ; yêu cầu thanh toán giữa các thành viên; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; lưu trữ/bỏ lưu trữ nhóm và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
+Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; tổng nợ song phương với từng bạn bè cộng dồn qua mọi nhóm chung kèm nhắc nợ; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; lưu trữ/bỏ lưu trữ nhóm và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
+
+**Đọc thông báo ngân hàng trên máy Android để đối soát tự động** (sửa 2026-10-16, QĐ-5): sinh mã VietQR quét được bằng app ngân hàng thật, rồi đọc thông báo biến động số dư để tự ghi nhận thanh toán. Giới hạn cứng của phạm vi này: **chỉ đọc thông báo đã hiện trên máy**, không gọi API ngân hàng, không truy cập tài khoản, không giữ tiền, không chuyển tiền.
 
 ### Ngoài phạm vi
 
-Kết nối tài khoản ngân hàng thật, chuyển tiền tự động, thanh toán trực tuyến thương mại, quản lý đầu tư cá nhân. Hệ thống **không giữ tiền và không thực hiện giao dịch tài chính**; nó chỉ ghi nhận việc chuyển tiền đã xảy ra bên ngoài.
+Gọi API ngân hàng, truy cập tài khoản ngân hàng bằng thông tin đăng nhập, chuyển tiền tự động, thanh toán trực tuyến thương mại, quản lý đầu tư cá nhân. Hệ thống **không giữ tiền và không thực hiện giao dịch tài chính**; nó chỉ ghi nhận việc chuyển tiền đã xảy ra bên ngoài — kể cả khi việc ghi nhận đó là tự động qua thông báo ngân hàng.
 
 ### Hoãn sang "Hướng phát triển"
 
@@ -62,7 +64,7 @@ Việc giới hạn quản trị viên ở mức chỉ-đọc là có chủ đí
 | **QĐ-2** | **Số dư ròng là nguồn sự thật**, không lưu quan hệ nợ theo từng cặp | Thanh toán tối ưu sinh ra giao dịch giữa hai người vốn không nợ nhau trực tiếp (A nợ B, B nợ C, A sẽ trả C dù A nợ B). Mô hình nợ theo cặp mâu thuẫn với chính tính năng này |
 | **QĐ-3** | **Khoản chi bị khóa sau khi phát sinh thanh toán**; sửa sai bằng khoản chi mới, không sửa bản ghi cũ | Nếu sửa được khoản chi sau khi người khác đã chuyển tiền dựa trên số dư cũ, hệ thống tạo ra tranh chấp mới. Ghi thêm chứ không ghi đè là cách kế toán chuẩn giải quyết việc này, và nó không cần thực thể nào mới: sai ở đâu thì tạo một **khoản chi mới** ghi rõ trong mô tả rằng nó bù cho khoản nào. Không có loại bút toán điều chỉnh riêng, không có tham chiếu ngược, và **không có số tiền âm ở bất kỳ đâu** |
 | **QĐ-4** | **Mọi thành viên nhóm phải là tài khoản đã đăng ký** | Đơn giản hóa mô hình dữ liệu và luồng xác thực. Đánh đổi: người chưa cài ứng dụng không thể tham gia nhóm — bù lại bằng luồng mời qua QR và deep link thật mượt |
-| **QĐ-5** | **Tích hợp thanh toán bằng Mock Payment Gateway tự xây**, kèm đường lui xác nhận thủ công | Cho phép trình diễn trọn vẹn kiến trúc webhook (ký HMAC, chống trùng, chống phát lại, đối soát) mà không phụ thuộc dịch vụ bên thứ ba và không xử lý tiền thật |
+| **QĐ-5** *(sửa 2026-10-16)* | **Tích hợp thanh toán bằng cổng lắng nghe thông báo ngân hàng trên máy Android**, kèm đường lui xác nhận thủ công. Thay cho Mock Payment Gateway ở bản trước | Cổng giả trình diễn được kiến trúc webhook nhưng tiền là tiền giả, nên ca "chuyển sai số tiền" và "tiền về muộn" chỉ là diễn. Cổng lắng nghe giữ **nguyên vẹn ba lớp phòng vệ** (ký HMAC, chống trùng, chống phát lại) trong khi tiền là **tiền thật** chuyển qua VietQR. Hệ thống vẫn **không giữ tiền, không gọi API ngân hàng, không chuyển tiền** — chỉ đọc thông báo đã hiện trên máy. Đặc tả đầy đủ: [spec cổng lắng nghe](2026-10-16-cong-lang-nghe-thong-bao-ngan-hang-design.md) |
 | **QĐ-6** | **Kiến trúc monolith modular + worker nền qua hàng đợi** | Phù hợp nhóm 5 người trong 12–15 tuần. Thể hiện được kiến thức hàng đợi và xử lý bất đồng bộ mà không tiêu tốn thời gian cho hạ tầng microservices |
 | **QĐ-7** | **Mọi số tiền là số nguyên VND, lưu bằng kiểu `decimal`; giá trị đi qua tầng ứng dụng dưới dạng chuỗi và chỉ được chuyển thành số ở tầng service** (có thể mở rộng sang quy đổi các đơn vị tiền tệ khác nếu có thời gian) | Số thực dấu phẩy động gây sai lệch tích lũy. Với hệ thống tài chính, sai một đồng là sai. `decimal` của PostgreSQL là số thập phân chính xác tuyệt đối chứ không phải dấu phẩy động, và driver trả nó về JavaScript dưới dạng chuỗi nên không tầng trung gian nào kịp ép về `double`. Nhờ tầng lưu trữ vẫn giữ kiểu số, cơ sở dữ liệu tự kiểm tra được ràng buộc, cộng dồn và sắp xếp đúng — xem Mục 6.6 |
 
@@ -97,8 +99,10 @@ erDiagram
 - **GROUP_MEMBER** — tư cách thành viên của một người dùng trong một nhóm, kèm vai trò `OWNER` hoặc `MEMBER`, thời điểm tham gia và rời nhóm. **Mọi tính toán tài chính tham chiếu tới bản ghi này, không tham chiếu trực tiếp tới USER** — nhờ đó người rời nhóm vẫn giữ nguyên lịch sử.
 - **EXPENSE** — một khoản chi: nhóm, người đã trả, số tiền, mô tả, thời điểm chi, kiểu chia, ảnh đính kèm, trạng thái.
 - **EXPENSE_SHARE** — phần một thành viên phải chịu trong một khoản chi. Tổng các phần **luôn bằng đúng** số tiền khoản chi.
-- **SETTLEMENT** — một lần chuyển tiền giữa hai thành viên: người trả, người nhận, số tiền, phương thức, trạng thái, **người tạo**, thời điểm xác nhận. Một bản ghi `PENDING` do **chủ nợ** tạo ra chính là một *yêu cầu thanh toán* (Mục 7.5) — không có thực thể riêng cho việc đó.
-- **PAYMENT_INTENT** — yêu cầu thanh toán do hệ thống sinh ra kèm mã tham chiếu duy nhất và mã QR, dùng để đối soát webhook với đúng khoản thanh toán.
+- **SETTLEMENT** — một lần chuyển tiền giữa hai thành viên: người trả, người nhận, số tiền, phương thức, trạng thái, **người tạo**, thời điểm xác nhận. Bản ghi `PENDING` do người trả tự khởi tạo để thanh toán qua cổng VietQR, hoặc `AWAITING_CONFIRMATION` khi trả thủ công ngoài hệ thống (Mục 7.5).
+- **PAYMENT_INTENT** — yêu cầu thanh toán do hệ thống sinh ra kèm mã tham chiếu duy nhất và mã QR, dùng để đối soát sự kiện ngân hàng với đúng khoản thanh toán. Một settlement có thể có **nhiều** payment intent theo thời gian (mã hết hạn hoặc bị người dùng thu hồi để tạo mã mới), nhưng **tối đa một mã đang còn hiệu lực** tại một thời điểm — xem Mục 7.5.
+- **BANK_RULE** — cấu hình cho một kênh thông báo của một ngân hàng: tên gói ứng dụng, biểu thức trích số tiền vào và ra, biểu thức trích mã tham chiếu. Thêm ngân hàng mới là thêm một dòng dữ liệu, không sửa mã nguồn.
+- **LISTENER_DEVICE** — danh tính của một thiết bị được phép gửi sự kiện ngân hàng về máy chủ, để ký HMAC và để thu hồi theo từng máy khi mất điện thoại — độc lập với phiên đăng nhập.
 - **LEDGER_ENTRY** — bản ghi nhật ký **chỉ thêm, không sửa, không xóa**: ai làm gì, lúc nào, dữ liệu trước và sau. Toàn nhóm nhìn thấy.
 - **RECURRING_RULE** — quy tắc chi tiêu định kỳ: chu kỳ, người phụ trách, cách chia mặc định, và cờ cho biết có cần xác nhận số tiền trước khi sinh khoản chi hay không.
 
@@ -136,7 +140,7 @@ Năm điều kiện sau phải đúng tại **mọi thời điểm**, và đư�
 1. `Σ(EXPENSE_SHARE.số_tiền) = EXPENSE.số_tiền` — với mọi khoản chi, kiểm tra ngay khi tạo.
 2. `Σ(số_dư của mọi thành viên trong nhóm) = 0` — với mọi nhóm, tại mọi thời điểm.
 3. **Thực hiện hết mọi giao dịch do Mục 6.5 gợi ý thì số dư của *từng* thành viên bằng 0**, không chỉ tổng bằng 0. Bất biến 2 một mình không đủ: một công thức sai dấu ở 6.1 vẫn cho tổng bằng 0 trong khi từng số dư phân kỳ đối xứng, nên phải kiểm cả hai.
-4. **Thanh toán chỉ triệt tiêu nghĩa vụ, không bao giờ tạo ra nghĩa vụ mới.** Mọi nghĩa vụ trong nhóm sinh ra từ `EXPENSE`; `SETTLEMENT` chỉ làm nghĩa vụ đã có tiến về 0. Hệ quả trực tiếp của bất biến này là giới hạn của yêu cầu thanh toán ở Mục 7.5.
+4. **Thanh toán chỉ triệt tiêu nghĩa vụ, không bao giờ tạo ra nghĩa vụ mới.** Mọi nghĩa vụ trong nhóm sinh ra từ `EXPENSE`; `SETTLEMENT` chỉ làm nghĩa vụ đã có tiến về 0. Hệ quả trực tiếp của bất biến này là giới hạn số tiền thanh toán ở Mục 7.5.
 5. Mọi số tiền là số nguyên không âm, đơn vị VND, lưu bằng kiểu `decimal` với phần thập phân bằng 0 và đi qua tầng ứng dụng dưới dạng chuỗi (Mục 6.6).
 
 ### 6.3 Quy tắc phân bổ đồng lẻ
@@ -180,7 +184,7 @@ flowchart TD
 
 **Đặc tính cần nêu rõ trong báo cáo:** thuật toán tham lam này cho ra **tối đa n−1 giao dịch** với nhóm n người (so với tối đa n(n−1)/2 nếu trả theo từng cặp). Bài toán tìm số giao dịch tối thiểu tuyệt đối là **NP-hard** (quy về bài toán phân hoạch tập hợp), nên đây là **thuật toán xấp xỉ**, không phải tối ưu tuyệt đối. Trình bày trung thực điểm này thể hiện hiểu biết thuật toán tốt hơn là tuyên bố "tối ưu".
 
-Danh sách gợi ý này được **tính lại mỗi lần hiển thị** và không lưu xuống đâu cả. Màn kế hoạch thanh toán còn một mục thứ hai nằm tách rời bên cạnh nó — các yêu cầu thanh toán do thành viên tự tạo (Mục 7.5). Thuật toán ở mục này không biết gì về các yêu cầu đó và không cần biết.
+Danh sách gợi ý này được **tính lại mỗi lần hiển thị** và không lưu xuống đâu cả. Màn kế hoạch thanh toán còn hiển thị các khoản thanh toán đang chờ xử lý (Mục 7.5). Thuật toán ở mục này không biết gì về các khoản đang chờ đó và không cần biết.
 
 **Gợi ý thanh toán không được lưu vào cơ sở dữ liệu.** Chúng được tính lại mỗi lần người dùng mở màn hình. Chỉ khi người dùng thực sự bấm thanh toán thì mới sinh bản ghi `SETTLEMENT`.
 
@@ -320,42 +324,125 @@ Không có cơ chế này, bản cũ sẽ đè lên bản mới mà không ai bi
 
 Đừng nhầm nó với **khóa chống trùng** (QT-23): số phiên bản chặn *ghi đè dữ liệu cũ*, khóa chống trùng chặn *ghi hai lần cùng một thao tác* khi ứng dụng gửi lại. Hai cơ chế giải hai bài toán khác nhau và cần cả hai.
 
+**Khóa chống trùng khi tạo khoản chi (đã triển khai).** `POST /groups/:id/expenses` nhận header `Idempotency-Key` **tùy chọn**, chuỗi 1–128 ký tự do thiết bị sinh **lúc xếp hàng thao tác** chứ không phải lúc gửi (Mục 7.14). Không gửi header thì hành vi như cũ, để các client khác không bị ảnh hưởng. Gửi lại cùng khóa của cùng người dùng thì máy chủ trả **khoản chi đã tạo lần trước**, không ghi thêm bản ghi, không ghi nhật ký và không gửi thông báo lần hai. Khóa đã thuộc người dùng khác thì nhận `409 IDEMPOTENCY_KEY_REUSED`. Dòng khóa được ghi trong **cùng transaction** với khoản chi — hoặc cả hai thành công, hoặc cả hai rollback — nên một yêu cầu bị từ chối vì lỗi nghiệp vụ không để lại khóa và vẫn gửi lại được sau khi điều kiện đổi. Hiện **chỉ** endpoint tạo khoản chi có khóa này, vì chỉ thao tác đó đi qua hàng đợi ngoại tuyến (Mục 7.14).
+
 ### 7.5 Ghi nhận thanh toán
 
-Hai đường ghi nhận, luôn tồn tại song song:
+**Bản chất của thanh toán nhóm (Settlement).** Thanh toán trong nhóm chỉ có một mục đích duy nhất: **triệt tiêu công nợ phát sinh từ các khoản chi tiêu chung (`EXPENSE`)** để đưa số dư (`balances`) của các thành viên về `0`. Mọi thanh toán đều do **người nợ (bên trả)** chủ động khởi tạo dựa trên các gợi ý tối ưu của hệ thống (Mục 6.5) hoặc theo mức nợ thực tế.
 
-**Đường tự động — Thanh toán trong hệ thống (qua Mock Payment Gateway VietQR):** người nợ chọn khoản nợ và bấm **"Thanh toán trong hệ thống"**. Hệ thống khởi tạo `PAYMENT_INTENT` và hiển thị mã QR theo chuẩn VietQR chứa mã tham chiếu duy nhất. Người nợ có thể quét mã qua app ngân hàng hoặc bấm nút **"⚡ Giả lập thanh toán ngay"** được tích hợp sẵn ngay trên màn hình mobile để trigger webhook test về máy chủ. Máy chủ tiếp nhận webhook, kiểm tra chữ ký HMAC-SHA256 & khóa chống trùng (`idempotency_key`), sau đó tự động chuyển trạng thái `SETTLEMENT` sang `COMPLETED` và khóa tất cả các khoản chi `ACTIVE` của nhóm tại thời điểm đó (theo QĐ-3).
+Hai đường ghi nhận luôn tồn tại song song, đều do người nợ khởi tạo:
 
-**Đường thủ công — Đã thanh toán ngoài hệ thống (Xác nhận 2 bước):** dành cho trường hợp người nợ đã chuyển khoản riêng hoặc trả tiền mặt bên ngoài. 
-1. Người nợ bấm **"Tôi đã thanh toán ngoài hệ thống"**. Bản ghi `SETTLEMENT` được ghi nhận với phương thức `MANUAL` và chuyển sang trạng thái `AWAITING_CONFIRMATION`. Hệ thống lập tức gửi thông báo đẩy/email cho người nhận (chủ nợ).
-2. Người nhận mở ứng dụng và nhìn thấy thẻ thông báo yêu cầu xác nhận. Người nhận bấm **"Xác nhận đã nhận"** -> bản ghi chuyển sang `COMPLETED` và tự động khóa các khoản chi `ACTIVE` trong nhóm; nếu bấm **"Từ chối"** -> bản ghi chuyển sang `REJECTED` và số dư không thay đổi. Đây là **đường lui bắt buộc** vừa giúp linh hoạt vừa đảm bảo tính an toàn, chống việc báo sai/báo láo ngoài hệ thống.
+**1. Đường tự động — Thanh toán trong hệ thống (VietQR thật + cổng lắng nghe thông báo ngân hàng):**
+- Người nợ chọn khoản nợ trong danh sách gợi ý và bấm **"Thanh toán trong hệ thống"** (`POST /groups/:id/settlements/pay`).
+- Hệ thống tạo bản ghi `SETTLEMENT` ở trạng thái `PENDING` (người trả là chính mình, phương thức ban đầu `MANUAL`), sau đó khởi tạo `PAYMENT_INTENT` chuyển phương thức sang `GATEWAY` và hiển thị mã QR **chuẩn EMVCo quét được bằng app ngân hàng thật**, chứa mã tham chiếu duy nhất (`ref_code` dạng `BTL` + 6 ký tự) đặt ở đầu nội dung chuyển khoản.
+- Người nợ quét mã bằng app ngân hàng và chuyển tiền thật. **Không có nút giả lập** — cổng giả đã bị bỏ theo QĐ-5 sửa đổi.
+- Thông báo biến động số dư hiện trên máy **người nhận** được dịch vụ lắng nghe (Kotlin, `NotificationListenerService`) đọc, lọc, rồi gửi về máy chủ kèm chữ ký HMAC-SHA256. Máy chủ kiểm **ba lớp phòng vệ** — chữ ký, dấu thời gian, khóa chống trùng — rồi tự động chuyển `SETTLEMENT` sang `COMPLETED` và khóa tất cả khoản chi `ACTIVE` của nhóm tại thời điểm đó (theo QĐ-3).
+- Thông báo **trừ tiền** trên máy người trả cũng được đọc, nhưng chỉ đưa settlement sang `AWAITING_CONFIRMATION` để người trả thấy phản hồi ngay — **không bao giờ** tự chuyển sang `COMPLETED` (QT-28).
 
-**Yêu cầu thanh toán.** Ngoài các gợi ý do Mục 6.5 sinh ra, một thành viên **đang được nhóm nợ** có thể tự tạo một yêu cầu trỏ tới một thành viên **đang nợ nhóm**. Về mặt dữ liệu, yêu cầu chính là một `SETTLEMENT` ở trạng thái `PENDING` do chủ nợ tạo — không thực thể mới, không trạng thái mới, vì Mục 9 đã dùng sẵn `SETTLEMENT (PENDING)` cho luồng cổng thanh toán.
+**Vòng đời mã QR và việc thu hồi.** Mỗi `PAYMENT_INTENT` có hạn **15 phút** (`expires_at`). Hết hạn, hoặc người dùng chủ động bấm **"Tạo mã mới"** trên màn QR, thì intent cũ bị **thu hồi** (`revoked_at`) và hệ thống sinh intent mới. Ràng buộc ở tầng dữ liệu là *unique theo settlement **chỉ trong các intent còn hiệu lực*** (`WHERE revoked_at IS NULL`), không phải unique vĩnh viễn — nhờ đó một settlement có nhiều mã theo thời gian nhưng không bao giờ có hai mã cùng sống.
 
-*Bản ghi là bất biến.* Số tiền cố định tại thời điểm tạo và **không bao giờ được cập nhật**. Nó ghi lại một sự kiện — "B yêu cầu A trả 50.000 lúc T" — chứ không phải một con số nợ đang biến thiên. Nhờ vậy không có chuyện ghi đè, không có chạy đua giữa lúc trả tiền và lúc nhóm phát sinh khoản chi mới, và không bao giờ xuất hiện số tiền âm. Số nợ thực tế vẫn được tính lại từ Mục 6.1 mỗi lần hiển thị. Muốn đòi thêm thì tạo yêu cầu khác, không sửa yêu cầu cũ.
+Phải nói thẳng giới hạn của việc thu hồi, vì nó quyết định cách đọc mọi ca biên phía dưới: **chuỗi VietQR không thể bị vô hiệu hóa ở tầng kỹ thuật.** Chuỗi đó chỉ chứa mã ngân hàng, số tài khoản, số tiền và nội dung chuyển khoản — không có gì trỏ về máy chủ. App ngân hàng của người quét đọc chuỗi rồi gọi thẳng NAPAS, không hỏi hệ thống này câu nào. Thu hồi vì vậy chỉ tắt **hiển thị** và **trạng thái "đang chờ" của mã trong hệ thống**; ai đã chụp màn hình mã QR cũ vẫn chuyển tiền được. Hệ quả bắt buộc: tiền về mang mã đã thu hồi **vẫn được đối soát bình thường** (tra bằng `ref_code`, vốn unique toàn cục), chỉ ghi chú trong nhật ký rằng đó là mã cũ — từ chối tiền thật đã về là sai nặng hơn nhận muộn.
 
-*Giới hạn số tiền* — đây là thứ giữ cho bất biến 4 ở Mục 6.2 không bị phá:
+**2. Đường thủ công — Đã thanh toán ngoài hệ thống (Xác nhận 2 bước):** dành cho trường hợp người nợ đã chuyển khoản riêng hoặc trả tiền mặt bên ngoài.
+1. Người nợ bấm **"Tôi đã chuyển"** (`POST /groups/:id/settlements/manual`). Bản ghi `SETTLEMENT` được tạo thẳng ở trạng thái `AWAITING_CONFIRMATION` với người trả là chính mình và phương thức `MANUAL`. Hệ thống gửi thông báo cho người nhận (chủ nợ).
+2. Người nhận mở ứng dụng, thấy thông báo yêu cầu xác nhận. Người nhận bấm **"Xác nhận đã nhận"** -> bản ghi chuyển sang `COMPLETED` và tự động khóa các khoản chi `ACTIVE` trong nhóm; nếu bấm **"Từ chối"** -> bản ghi chuyển sang `REJECTED` và số dư không thay đổi. Người trả cũng có quyền bấm **"Hủy"** khi chưa hoàn tất. Đây là **đường lui bắt buộc** vừa giúp linh hoạt vừa đảm bảo tính an toàn, chống việc báo khống ngoài hệ thống.
+
+---
+
+#### Thay đổi thiết kế: Loại bỏ chức năng "Chủ nợ tạo yêu cầu thanh toán tay trong nhóm"
+
+**Lỗi thiết kế ở phiên bản trước:**
+Phiên bản trước cho phép một thành viên đang được nhóm nợ (chủ nợ) tự tạo một yêu cầu thanh toán (`createRequest`) trỏ tới thành viên đang nợ nhóm, lưu dưới dạng một dòng `SETTLEMENT (PENDING)`. Thiết kế này đã bộc lộ hai vấn đề nghiêm trọng:
+1. **Xung đột nghiệp vụ và gây hiện tượng đảo nợ vô lý:** 
+   - Ví dụ: B nợ nhóm 100.000đ, A tạo yêu cầu đòi B 100.000đ. Cùng lúc đó, hệ thống cũng đề xuất B chuyển 100.000đ để cân bằng nhóm.
+   - B bấm thanh toán theo đề xuất của hệ thống (hoặc tự trả qua QR): giao dịch hoàn tất, số dư nhóm của B và A đã cân bằng về `0`.
+   - Tuy nhiên, bản ghi yêu cầu thanh toán do A tạo thủ công vẫn đang treo ở trạng thái `PENDING`. Khi B tiếp tục bấm xác nhận yêu cầu này, hệ thống lại trừ tiếp số dư nhóm của B và cộng cho A $\rightarrow$ **dẫn đến hiện tượng đảo nợ vô lý (A bất ngờ trở thành người nợ B 100.000đ)**.
+2. **Nhầm lẫn bản chất giữa công nợ nhóm và đòi nợ cá nhân:**
+   - Yêu cầu thanh toán tay do người dùng chủ động tạo thường xuất phát từ việc cá nhân (chuyển nhầm tiền, vay mượn riêng ngoài nhóm kèm lý do cụ thể). Khoản tiền này **hoàn toàn không liên quan đến chi tiêu chung của nhóm** và không được phép làm sai lệch số dư nhóm.
+   - Ràng buộc QT-17 của nhóm vô tình chặn việc đòi tiền hợp lệ: nếu số dư nhóm của B đang bằng `0`, hệ thống sẽ từ chối không cho A tạo yêu cầu đòi lại 100.000đ mà A đã chuyển nhầm cho B.
+
+**Quyết định thiết kế mới:**
+- **Đóng chức năng tạo yêu cầu thanh toán tay trong nhóm (`createRequest`):** Bảng `SETTLEMENT` của nhóm chỉ dành riêng cho việc tất toán công nợ nhóm do chính con nợ khởi tạo.
+- **Giao diện Màn kế hoạch thanh toán:** Loại bỏ nút "Tạo yêu cầu thanh toán" và form chọn con nợ. Màn hình chỉ tập trung vào:
+  1. *Gợi ý của hệ thống* (Settlement Suggestions từ thuật toán Mục 6.5).
+  2. *Danh sách thanh toán đang chờ xử lý* (`AWAITING_CONFIRMATION` chờ người nhận duyệt, hoặc `PENDING` của luồng VietQR do người nợ tự khởi tạo).
+
+---
+
+#### Định hướng tương lai: Tách module riêng "Đòi nợ / Nhắc nợ cá nhân" (Personal Debts)
+
+Để giải quyết nhu cầu đòi nợ riêng giữa hai cá nhân (ví dụ: chuyển nhầm tiền, vay riêng), hệ thống định hướng xây dựng một module độc lập **`PersonalDebts`** (hoặc `PaymentRequests`), tách biệt hoàn toàn khỏi Bounded Context của nhóm chi tiêu:
+
+- **Thực thể độc lập `PERSONAL_DEBT`:**
+  - `id`: UUID định danh.
+  - `requester_user_id`: Người tạo yêu cầu đòi tiền.
+  - `debtor_user_id`: Người nợ tiền.
+  - `amount`: Số tiền cần đòi.
+  - `reason`: Lý do đòi tiền (bắt buộc, ví dụ: *"Trả tiền chuyển nhầm tiền phòng"*).
+  - `due_date`: Hạn thanh toán (tùy chọn).
+  - `status`: `PENDING` | `PAID` | `DECLINED` | `CANCELLED`.
+  - `payment_qr`: Mã VietQR cá nhân của người đòi tiền.
+- **Nguyên tắc tách biệt:**
+  - Hoạt động độc lập giữa hai người dùng (P2P), không phụ thuộc vào `group_id`.
+  - **Không làm biến động số dư nhóm (`group_balances`)** và không gọi khóa khoản chi (`EXPENSE_LOCKED`).
+  - Không bị chặn bởi trần công nợ nhóm QT-17.
+
+---
+
+**Giới hạn số tiền thanh toán nhóm (QT-17).** Để đảm bảo Bất biến 4 ở Mục 6.2 ("Thanh toán chỉ triệt tiêu nghĩa vụ, không bao giờ tạo ra nghĩa vụ mới"), mọi khoản thanh toán nhóm do người trả khởi tạo (dù thủ công hay qua QR) đều bị chặn trần:
 
 ```
-số tiền yêu cầu ≤ min( |số dư người được yêu cầu|  nếu số dư đó âm,     ngược lại 0
-                     ,  số dư người yêu cầu        nếu số dư đó dương,  ngược lại 0 )
+số tiền thanh toán ≤ min( |số dư người trả|    nếu số dư đó âm,     ngược lại 0
+                        ,  số dư người nhận   nếu số dư đó dương,  ngược lại 0 )
 ```
 
-| Số dư hiện tại | A đòi B 50.000 | Kết quả |
+Quy tắc này ngăn chặn việc người trả thanh toán vượt quá số nợ thực tế của mình hoặc vượt quá số tiền người nhận được quyền nhận từ nhóm.
+
+**Vòng đời bản ghi `SETTLEMENT` (đã cập nhật).** Năm trạng thái: `PENDING`, `AWAITING_CONFIRMATION`, `COMPLETED`, `REJECTED`, `CANCELLED`. Ba trạng thái sau là trạng thái cuối, và **chỉ `COMPLETED` ảnh hưởng số dư nhóm**.
+
+| Từ | Hành động | Ai được làm | Sang |
+| --- | --- | --- | --- |
+| (mới) | tạo thanh toán thủ công (`createManual`) | người trả | `AWAITING_CONFIRMATION` |
+| (mới) | tự khởi tạo thanh toán QR (`createSelfPay`) | người trả | `PENDING` |
+| `PENDING` | bấm đã trả (`mark-paid`) | người trả | `AWAITING_CONFIRMATION` |
+| `PENDING` | từ chối | người trả | `REJECTED` |
+| `AWAITING_CONFIRMATION` | từ chối | người nhận | `REJECTED` |
+| `AWAITING_CONFIRMATION` | xác nhận đã nhận | người nhận | `COMPLETED` |
+| `PENDING` / `AWAITING_CONFIRMATION` | hủy | người tạo bản ghi (người trả) | `CANCELLED` |
+| `PENDING` | sự kiện **tiền ra** trên máy người trả | hệ thống | `AWAITING_CONFIRMATION` |
+| `PENDING` / `AWAITING_CONFIRMATION` | sự kiện **tiền vào** trên máy người nhận | hệ thống | `COMPLETED` |
+
+Mọi thao tác chuyển trạng thái đều khóa dòng bản ghi (pessimistic write lock), đảm bảo hai thao tác đồng thời chỉ một thao tác thành công.
+
+**Ma trận hai trục — `AWAITING_CONFIRMATION` là trạng thái quá cảnh, không chỉ là điểm dừng chờ người.** Khi nghe cả hai vế, một lần chuyển khoản thành công sinh ra **hai** sự kiện độc lập: tiền ra trên máy người trả, tiền vào trên máy người nhận. Hai trục chạy độc lập và hệ thống không có điểm hỏng duy nhất:
+
+Câu hỏi của mỗi trục là **"cái máy đang chạy dịch vụ lắng nghe có nhận được thông báo của ngân hàng đó không"** — hỏi về *thiết bị*, không hỏi về *con người*. Mọi nguyên nhân đều gom về đúng câu đó: chưa cấp quyền, vuốt xóa thông báo, ROM dọn nền, máy chưa mở khóa sau khởi động lại, và **ứng dụng ngân hàng nằm trên máy khác** (người trả chuyển bằng điện thoại thứ hai, máy tính hoặc Internet Banking). Thêm một nguyên nhân mới chỉ là thêm một dòng vào danh sách đó, **không thêm nhánh nào vào hệ thống**.
+
+| Máy người trả nghe được? | Máy người nhận nghe được? | Diễn biến |
 | --- | --- | --- |
-| A `0`, B `0` | `min(0, 0) = 0` | **Từ chối.** "B đang không nợ nhóm khoản nào. Nếu có chi phí phát sinh, hãy tạo khoản chi mới." |
-| A `+100.000`, B `−50.000`, C `−50.000` | `min(50, 100) = 50` | Cho phép |
-| A `+30.000`, B `−50.000`, C `+20.000` | `min(50, 30) = 30` | Chỉ cho đòi 30.000 — A chỉ được nhóm nợ 30.000, phần còn lại của B là của C |
+| ✅ | ✅ | `PENDING` → `AWAITING_CONFIRMATION` (ngay khi trừ tiền) → `COMPLETED` (khi tiền về). Người trả thấy phản hồi tức thì, không phải chờ độ trễ liên ngân hàng |
+| ❌ | ✅ | `PENDING` → `COMPLETED` thẳng. Người trả không có phản hồi trung gian nhưng kết quả vẫn đúng |
+| ✅ | ❌ | `PENDING` → `AWAITING_CONFIRMATION` rồi **dừng**. Người nhận bấm "Xác nhận đã nhận" như đường thủ công |
+| ❌ | ❌ | Đúng bằng hệ thống thủ công hiện tại: người trả bấm "Tôi đã chuyển", người nhận xác nhận |
 
-Ca thứ nhất là lý do tồn tại của giới hạn này: nếu cho phép, B chuyển 50.000 và sổ ghi đúng những gì nó thấy — B vừa cho A tiền mà không vì nghĩa vụ nào, nên A trở thành người nợ B. Số dư nhóm không bao giờ về 0 được nữa. **Chi phí phát sinh là khoản chi, phải vào bằng `EXPENSE`.** Ca thứ ba cho thấy vì sao phải dùng `min` chứ không chỉ kiểm "B có nợ không": chỉ kiểm một vế thì A đòi được 50.000 và tự biến mình thành người nợ nhóm 20.000 — vẫn là nghĩa vụ sinh ra từ thanh toán, chỉ nhỏ hơn.
+Vì vậy `AWAITING_CONFIRMATION` mang **hai nghĩa khác nhau** tùy ngữ cảnh: điểm dừng chờ người xác nhận (đường thủ công, hàng 3 và 4), hoặc trạng thái quá cảnh vài giây giữa lúc tiền rời tài khoản và lúc tiền về (hàng 1). Máy trạng thái không phân biệt hai nghĩa này và **không cần** thêm trạng thái thứ sáu kiểu `PROCESSING` — giao diện phân biệt bằng câu chữ, dữ liệu thì không.
 
-*Chỉ kiểm tại lúc tạo yêu cầu, không kiểm lúc tiền về.* Khi webhook báo tiền đã đến thì tiền đã đến thật, không thể từ chối. Trường hợp đó rơi vào đúng quy tắc "chuyển sai số tiền" ngay bên dưới.
+**Một ca thường trực cần nói trước, không để phát hiện sau.** Nếu người trả chuyển khoản bằng máy khác thì trục tiền-ra **chết vĩnh viễn**, chứ không hỏng nhất thời như các nguyên nhân còn lại — mà quyền đọc thông báo trên máy họ vẫn báo "đã bật", nên hệ thống không thể dựa vào trạng thái quyền để biết. Cách phát hiện: dịch vụ lắng nghe ghi lại **đã từng thấy thông báo ngân hàng nào trên máy này chưa**; chưa từng thì màn QR đổi câu chữ, nhắc người trả rằng sẽ phải bấm xác nhận thủ công. Đây là **suy đoán để đổi lời nhắc**, không bao giờ dùng để chặn tạo mã QR.
 
-*Các ràng buộc còn lại.* Mỗi cặp thành viên trong một nhóm chỉ được có **tối đa một** yêu cầu `PENDING`, để danh sách kế hoạch không bị làm loạn. Yêu cầu kết thúc khi người được yêu cầu bấm trả — đi tiếp vào một trong hai đường ghi nhận ở trên — hoặc bấm từ chối; người tạo cũng hủy được yêu cầu của mình. Mọi bước đều vào nhật ký nhóm. Khi yêu cầu hoàn tất, nó khóa các khoản chi `ACTIVE` giống hệt mọi thanh toán khác (QĐ-3).
+Một hệ quả phải xử lý im lặng: nếu máy người trả mất mạng rồi gửi muộn, sự kiện **tiền ra** có thể tới **sau** khi settlement đã `COMPLETED`. Đây là đường chạy bình thường, không phải bất thường, nên hệ thống ghi nhận rồi bỏ qua **không cảnh báo**. Ngược lại, sự kiện **tiền vào** tới khi settlement đã ở trạng thái cuối thì **có cảnh báo** — đó mới là dấu hiệu chuyển tiền lần hai hoặc chuyển vào mã đã hủy.
 
-**Màn kế hoạch thanh toán có hai mục tách rời:** *Yêu cầu từ thành viên* và *Gợi ý của hệ thống*. Thuật toán Mục 6.5 giữ nguyên, chạy trên số dư thật và không trừ đi các yêu cầu đang chờ. Hai mục vì thế có thể trùng nhau, và điều đó chấp nhận được: trả trùng chỉ làm số dư đảo chiều, đúng như quy tắc ngay dưới đây, và lần hiển thị sau sẽ tự phản ánh.
+**Thông báo đẩy/email:** Khi có thanh toán thủ công cần xác nhận, hệ thống gửi thông báo cho bên nhận. Hiện tại khi chưa có FCM, bên nhận biết được thông qua banner nổi bật ở đầu trang chi tiết nhóm và trong tab Số dư.
 
-**Xử lý chuyển sai số tiền:** hệ thống luôn ghi nhận **đúng số tiền thực nhận** từ webhook, không giả định người dùng chuyển đúng. Nếu chuyển thiếu, phần còn lại vẫn nằm trong số dư; nếu chuyển thừa, số dư đảo chiều. Không có trường hợp ngoại lệ nào cần xử lý riêng vì số dư tự phản ánh đúng thực tế.
+**Xử lý chuyển sai số tiền — và một mâu thuẫn trong bản trước đã được gỡ.** Bản trước yêu cầu đồng thời *"bản ghi bất biến, số tiền không bao giờ được cập nhật"* và *"luôn ghi nhận đúng số tiền thực nhận"*. Hai điều này không thể cùng đúng khi A yêu cầu 100.000đ mà chuyển về 95.000đ.
+
+**Chốt:** thêm cột `settlements.actual_amount` cho phép NULL, số dư tính bằng `COALESCE(actual_amount, amount)`.
+
+- `amount` giữ nguyên **số đã yêu cầu**, không bao giờ sửa — tính bất biến còn nguyên.
+- `actual_amount` ghi **số thực nhận**, chỉ ghi **một lần** lúc chuyển sang `COMPLETED`, không bao giờ sửa lại.
+- Thanh toán thủ công để `actual_amount` NULL, `COALESCE` tự rơi về `amount` — luồng cũ không đổi hành vi.
+- Giao diện hiển thị được *"yêu cầu 100.000 · nhận 95.000"*, thứ mà việc ghi đè `amount` sẽ xóa mất vĩnh viễn.
+
+Chuyển thiếu thì phần nợ còn lại tiếp tục nằm trong số dư nhóm; chuyển thừa thì số dư đảo chiều, phản ánh đúng thực tế.
 
 ### 7.6 Chi tiêu định kỳ
 
@@ -451,7 +538,7 @@ Cùng lý do đó, **mọi thao tác quản lý nhóm cũng bị cấm khi ngo�
 **Mô hình đồng bộ (đã chốt).** Tách riêng chiều đọc và chiều ghi:
 
 - **Ghi (thao tác của chính người dùng):** hàng đợi thao tác cục bộ, gửi lại **theo đúng thứ tự tạo ra** khi có mạng trở lại — không đồng bộ theo mốc thời gian thay đổi, vì cách xử lý xung đột ở trên (xóa luôn thắng, LWW theo timestamp đã hiệu chỉnh) cần biết thứ tự và loại của từng thao tác, thứ mà mô hình theo mốc thời gian không giữ được rõ ràng.
-- **Đọc (dữ liệu do người khác thay đổi):** **pull**, không dùng kênh đẩy (push/WebSocket) — bài toán này là xem số liệu khi mở app, không phải trò chuyện thời gian thực, nên không cần thêm hạ tầng ngoài REST API + hàng đợi đã chọn ở QĐ-6. Pull lại xảy ra khi: mở màn hình / app quay lại foreground; ngay sau khi tự mình ghi một khoản chi; định kỳ mỗi **30 giây** trong lúc màn hình khoản chi đang mở ở foreground (dừng khi xuống nền, để không tốn pin và dữ liệu di động); và khi mạng vừa có lại.
+- **Đọc (dữ liệu do người khác thay đổi):** **pull**, không dùng kênh đẩy (push/WebSocket) — bài toán này là xem số liệu khi mở app, không phải trò chuyện thời gian thực, nên không cần thêm hạ tầng ngoài REST API + hàng đợi đã chọn ở QĐ-6. Pull lại xảy ra khi: mở màn hình / app quay lại foreground; ngay sau khi tự mình ghi một khoản chi; định kỳ mỗi **30 giây** trong lúc tab Khoản chi hoặc tab Số dư đang hiện ở foreground (dừng khi rời tab hoặc xuống nền, để không tốn pin và dữ liệu di động); và khi mạng vừa có lại.
 
   Mỗi lần pull chỉ kéo **phần đã thay đổi**: `GET /groups/:id/changes?since=<revision đã lưu>` trả về các khoản chi và thanh toán có `revision` lớn hơn — kể cả khoản chi đã xóa, để thiết bị xóa nó khỏi kho — cùng `revision` mới để lưu cho lần sau. Không dùng `updated_at` làm mốc: Postgres gắn `now()` theo thời điểm transaction *bắt đầu*, nên một thay đổi bắt đầu sớm nhưng commit muộn sẽ mang mốc nhỏ hơn mốc thiết bị đã lưu và bị bỏ sót vĩnh viễn. `revision` được cấp trong lúc dòng nhóm bị khóa tới khi commit nên luôn tăng đúng thứ tự commit.
 
@@ -483,7 +570,7 @@ flowchart TD
     subgraph DOC["Đọc — pull"]
         Q["Mở màn hình / app resume"] --> R["GET /groups/:id/changes<br/>?since=revision đã lưu"]
         S["Vừa tự ghi một khoản chi thành công"] --> R
-        T["Định kỳ 30s khi màn hình<br/>khoản chi đang mở"] --> R
+        T["Định kỳ 30s khi tab Khoản chi<br/>hoặc tab Số dư đang hiện"] --> R
         V["Mạng vừa có lại"] --> R
         R --> U["Cập nhật kho local storage cục bộ<br/>(xóa khoản đã DELETED, upsert phần còn lại)<br/>lưu revision mới"]
         U --> W["Màn hình đọc kho,<br/>tự tính số dư và tổng"]
@@ -491,6 +578,12 @@ flowchart TD
 ```
 
 **Số dư khi tạo thanh toán luôn mới nhất, không dùng bản đã pull định kỳ.** Vì tạo thanh toán bắt buộc phải có mạng (QT-22), màn hình tạo thanh toán **chạy một lượt đồng bộ ngay khi mở**, rồi mới tự tính số dư để gợi ý số tiền, thay vì dùng số đã pull định kỳ trước đó. Trường hợp số dư giảm giữa lúc mở màn hình và lúc bấm xác nhận (ví dụ người kia vừa trả bớt) đã được QT-17 chặn sẵn ("kiểm tại lúc tạo"): thao tác bị từ chối, người dùng phải tạo lại theo số dư mới. Trường hợp số dư tăng lên không cần xử lý gì thêm — thanh toán thấp hơn số dư mới vẫn là thanh toán một phần hợp lệ, và số dư còn lại tự hiện đúng ở lần pull kế tiếp.
+
+**Trạng thái triển khai của hàng đợi (G3-7).** Hàng đợi hiện **chỉ nhận thao tác tạo khoản chi**; mỗi mục mang trường loại thao tác để thêm loại khác về sau mà không phải chuyển đổi dữ liệu. Sửa và xóa khoản chi **đã đồng bộ** vẫn bắt buộc có mạng; chỉ khoản chi **chưa đồng bộ** (còn trong hàng đợi) mới sửa hoặc xóa được khi ngoại tuyến — máy chủ chưa biết nó nên không ai dựa vào nó được. Đưa sửa/xóa vào hàng đợi, cùng với việc phân xử xung đột Mức 2 ngay dưới đây, thuộc gói G3-8. Mọi thao tác ghi đều **vào hàng đợi trước rồi mới gửi**, kể cả khi đang có mạng, nên trực tuyến và ngoại tuyến đi chung một đường và màn hình đóng ngay không chờ máy chủ.
+
+Lỗi khi gửi chia hai loại. **Tạm thời** (mất mạng, timeout, 5xx, 429, phiên hết hạn): mục ở lại hàng đợi, thử lại theo đợt 30 giây → 1 phút → 2 phút → 5 phút, không giới hạn số lần. **Nghiệp vụ** (4xx còn lại): mục chuyển sang **hàng đợi chết** kèm mã lỗi và đề xuất xử lý — *Gửi lại*, *Sửa và gửi lại*, hoặc *Bỏ* — và không chặn các mục sau. Không có đường nào tự động bỏ một thao tác. Mục trong hàng đợi chết vẫn hiện trong danh sách nhưng **không** được cộng vào số dư, tổng chi tiêu hay tổng tiền kết quả lọc (máy chủ đã từ chối, đó không phải dữ liệu thật); mục đang chờ gửi thì được cộng và làm nhãn tạm tính bật lên.
+
+Giới hạn đã biết của bản hiện tại: **không đồng bộ khi ứng dụng đã tắt hẳn** (thao tác được gửi khi mở lại app, khi app quay lại foreground, hoặc khi có mạng trở lại — đủ cho yêu cầu số 3); hàng đợi chỉ nằm trên máy, không có bản sao trên máy chủ; mỗi mục thuộc về một tài khoản và **sống qua đăng xuất**, tài khoản khác đăng nhập thì mục của người trước chỉ bị ẩn chứ không bị xóa; ngoại tuyến không đính kèm được ảnh hóa đơn (thêm sau khi đồng bộ); nhật ký nhóm xem ngoại tuyến chỉ có 20 dòng mới nhất.
 
 **Xử lý xung đột (đã chốt).** Xung đột ngoại tuyến rơi vào hai mức, xử lý khác nhau.
 
@@ -551,7 +644,11 @@ flowchart TB
         GOOGLE["Google OAuth"]
         FCM["Firebase Cloud Messaging"]
         SMTP["SMTP Email"]
-        MOCK["Mock Payment Gateway<br/>(service tự xây, sinh VietQR)"]
+        BANK["Ngân hàng thật / NAPAS<br/>(chỉ nhận chuyển khoản VietQR)"]
+    end
+
+    subgraph Device["Trên máy Android của người dùng"]
+        LISTEN["Dịch vụ lắng nghe Kotlin<br/>NotificationListenerService"]
     end
 
     APP -->|HTTPS / REST| API
@@ -564,10 +661,13 @@ flowchart TB
     WORKER --> FCM
     WORKER --> SMTP
     WORKER --> PG
-    API -->|tạo yêu cầu thanh toán| MOCK
-    MOCK -->|webhook có ký HMAC| API
+    API -->|sinh chuỗi VietQR, không gọi API ngân hàng| BANK
+    BANK -->|thông báo biến động số dư| LISTEN
+    LISTEN -->|sự kiện có ký HMAC| API
     FCM -->|thông báo đẩy| APP
 ```
+
+Mũi tên từ API sang ngân hàng là **một chiều và không phải lời gọi mạng** — hệ thống chỉ dựng chuỗi VietQR theo chuẩn công khai. Tiền đi thẳng từ app ngân hàng của người trả tới ngân hàng, không qua hệ thống. Đường duy nhất tiền "quay lại" hệ thống là **thông báo hiện trên máy người nhận**.
 
 ### 8.1 Nguyên tắc phân module
 
@@ -575,14 +675,27 @@ Mỗi module là một thư mục độc lập với controller, service và ent
 
 Module `expenses` và `settlements` là lõi tài chính, phụ thuộc lẫn nhau chặt chẽ, nên do **cùng một người** phụ trách.
 
-### 8.2 Mock Payment Gateway
+### 8.2 Cổng lắng nghe thông báo ngân hàng
 
-Một service NestJS nhỏ, tách riêng, đóng vai trò ngân hàng giả lập:
+*Thay cho Mock Payment Gateway ở bản trước (QĐ-5 sửa đổi). Đặc tả đầy đủ: [spec cổng lắng nghe](2026-10-16-cong-lang-nghe-thong-bao-ngan-hang-design.md).*
 
-- Nhận yêu cầu tạo giao dịch từ API chính, trả về mã QR theo chuẩn VietQR chứa mã tham chiếu duy nhất.
-- Có giao diện web đơn giản mô phỏng ứng dụng ngân hàng, cho phép người demo bấm "Xác nhận đã chuyển" và **nhập số tiền tùy ý** (để trình diễn cả trường hợp chuyển sai số).
-- Gửi webhook về API chính kèm **chữ ký HMAC-SHA256**, **khóa chống trùng** (`idempotency_key`) và **dấu thời gian**.
-- Có khả năng gửi lại webhook nhiều lần theo yêu cầu, để chứng minh hệ thống chống xử lý trùng đúng cách.
+**Không còn service riêng.** Vai trò "ngân hàng" do ngân hàng thật đảm nhiệm; phần việc của hệ thống chia làm ba mảnh:
+
+| Thành phần | Nằm ở đâu | Việc |
+| --- | --- | --- |
+| Sinh VietQR | Module `payments` trong API chính | Dựng chuỗi EMVCo chuẩn Napas quét được bằng app ngân hàng thật, gắn mã tham chiếu `BTL`+6 ký tự vào nội dung chuyển khoản. Quản lý vòng đời intent: hết hạn 15 phút, thu hồi khi tạo mã mới |
+| Dịch vụ lắng nghe | **Kotlin** trên máy Android, `NotificationListenerService` | Đọc thông báo ngân hàng, lọc theo `BANK_RULE`, ký HMAC rồi gửi về máy chủ. Có hàng đợi riêng khi mất mạng, trần 10 lần thử lại |
+| Tiếp nhận và đối soát | Module `payments` trong API chính | Ba lớp phòng vệ, parse theo `BANK_RULE`, đối soát trong **một transaction** có `SELECT ... FOR UPDATE` |
+
+**Vì sao phần lắng nghe viết bằng Kotlin chứ không phải Dart.** Nếu phải qua Flutter engine, sự kiện chỉ gửi được khi ứng dụng còn sống — người dùng vuốt tắt app là mất. Kotlin tự ký HMAC bằng khóa thiết bị (`LISTENER_DEVICE`) và tự gửi, nên **không cần phiên đăng nhập và không cần Dart chạy**. Android tự khởi động lại tiến trình để bind listener, nên tắt app vẫn ghi nhận được.
+
+**Ba lớp phòng vệ giữ nguyên giá trị kỹ thuật của bản trước**, chỉ đổi nguồn phát:
+
+1. **Chữ ký HMAC-SHA256**, so sánh bằng `timingSafeEqual`. Phần được ký là `X-Timestamp + "." + thân yêu cầu` — dấu thời gian nằm **trong** vùng ký, nên kẻ gian không thể lấy một yêu cầu cũ rồi sửa dấu thời gian cho mới.
+2. **Dấu thời gian** lệch quá 5 phút thì từ chối.
+3. **Khóa chống trùng** là `UNIQUE` ở tầng cơ sở dữ liệu trên `SHA256(gói + nội dung + thời điểm)`. Trùng khóa mà `processed_at` còn NULL thì **vẫn xử lý lại** — trùng khóa không đồng nghĩa đã xử lý xong, và bỏ qua nhầm chỗ này sẽ làm **mất giao dịch trong im lặng**.
+
+**Thu hồi theo thiết bị.** Mất điện thoại thì thu hồi `LISTENER_DEVICE` của máy đó; quyền gửi sự kiện tắt ngay, độc lập với việc đăng xuất.
 
 ---
 
@@ -621,52 +734,65 @@ sequenceDiagram
 
 Toàn bộ việc ghi dữ liệu nằm trong **một transaction**. Việc gửi thông báo nằm **ngoài** transaction và bất đồng bộ — thông báo lỗi không được phép làm hỏng việc ghi khoản chi.
 
-### 9.2 Thanh toán trong hệ thống (VietQR & Webhook)
+### 9.2 Thanh toán trong hệ thống (VietQR thật & cổng lắng nghe)
 
 ```mermaid
 sequenceDiagram
     participant A as Người nợ (A)
-    participant APP as Flutter App
+    participant APPA as App máy A
+    participant BANK as Ngân hàng thật<br/>(NAPAS)
+    participant KOT as Listener Kotlin<br/>máy B (người nhận)
     participant API as NestJS API
-    participant GW as Mock Gateway
     participant DB as PostgreSQL
 
-    A->>APP: Chọn "Thanh toán trong hệ thống" (100.000đ cho B)
-    APP->>API: POST /groups/:groupId/settlements/gateway-intent
-    API->>DB: Tạo SETTLEMENT (PENDING) và PAYMENT_INTENT<br/>kèm mã tham chiếu duy nhất
-    API->>GW: Sinh giao dịch VietQR với mã tham chiếu
-    GW-->>API: Trả payload & chuỗi mã VietQR
-    API-->>APP: Trả thông tin PaymentIntent & mã VietQR
-    APP->>A: Hiển thị mã QR VietQR + Nút "⚡ Giả lập thanh toán ngay"
+    A->>APPA: Chọn "Thanh toán trong hệ thống" (100.000đ cho B)
+    APPA->>API: POST /settlements/:id/payment-intent
+    API->>DB: Tạo SETTLEMENT (PENDING) + PAYMENT_INTENT<br/>ref_code duy nhất, expires_at = +15 phút
+    API-->>APPA: Trả refCode, qrPayload (EMVCo), expiresAt
+    APPA->>A: Vẽ mã QR + đếm ngược 15:00 + nút "Tạo mã mới"
 
-    alt Cách 1: Quét mã chuyển khoản thực tế qua Ngân hàng
-        A->>GW: Chuyển tiền ngân hàng
-        GW->>API: POST /webhooks/payment<br/>ref, số tiền thực, chữ ký HMAC, idempotency_key, timestamp
-    else Cách 2: Bấm nút "⚡ Giả lập thanh toán ngay" trên App
-        A->>APP: Bấm nút "⚡ Giả lập thanh toán ngay"
-        APP->>API: POST /payments/mock-trigger (gửi payload test)
-        API->>GW: Trigger phát sinh Webhook đối soát
-        GW->>API: POST /webhooks/payment (ký HMAC)
+    opt Mã hết hạn hoặc người dùng bấm "Tạo mã mới"
+        APPA->>API: POST /settlements/:id/payment-intent?refresh=true
+        API->>DB: Thu hồi intent cũ (revoked_at), sinh intent mới
+        Note over DB: unique chỉ áp cho intent<br/>còn hiệu lực (revoked_at IS NULL)
     end
 
-    API->>API: 1. Kiểm tra chữ ký HMAC-SHA256
-    API->>API: 2. Kiểm tra timestamp (chống phát lại)
-    API->>API: 3. Kiểm tra idempotency_key đã xử lý chưa
+    A->>BANK: Quét mã bằng app ngân hàng, chuyển tiền THẬT
+    Note over BANK: Hệ thống không nằm trên đường đi này —<br/>không gọi API ngân hàng, không giữ tiền
 
-    alt Đã xử lý rồi
-        API-->>GW: 200 OK (bỏ qua, không ghi trùng)
-    else Chữ ký sai hoặc quá hạn
-        API-->>GW: 401 — từ chối, ghi log cảnh báo
-    else Hợp lệ và mới
-        API->>DB: Cập nhật SETTLEMENT sang COMPLETED<br/>với đúng số tiền thực nhận
-        API->>DB: Khóa các EXPENSE liên quan (ACTIVE sang LOCKED)
-        API->>DB: Ghi LEDGER_ENTRY
-        API-->>GW: 200 OK
-        API->>APP: Báo kết quả "Thanh toán thành công 🎉"
+    BANK-->>KOT: Thông báo biến động số dư hiện trên máy B
+    KOT->>KOT: Lọc theo BANK_RULE, trích số tiền + ref_code
+    KOT->>KOT: Ký HMAC-SHA256 trên X-Timestamp + "." + body<br/>bằng khóa thiết bị (không cần phiên đăng nhập)
+    KOT->>API: POST /payments/bank-notifications
+
+    API->>API: Lớp 0 — thiết bị có trong LISTENER_DEVICE, chưa thu hồi?
+    API->>API: Lớp 1 — chữ ký HMAC đúng? (timingSafeEqual)
+    API->>API: Lớp 2 — dấu thời gian lệch dưới 5 phút?
+    API->>API: Lớp 3 — khóa chống trùng đã xử lý xong chưa?
+
+    alt Thiết bị lạ, chữ ký sai, hoặc dấu thời gian quá hạn
+        API->>DB: Ghi WEBHOOK_EVENT làm bằng chứng (processed_at = NULL)
+        API-->>KOT: 401 — từ chối
+    else Đã xử lý xong trước đó
+        API-->>KOT: 200 OK — bỏ qua, không ghi trùng
+    else Hợp lệ và chưa xử lý xong
+        API->>DB: BEGIN
+        API->>DB: Tra PAYMENT_INTENT theo ref_code (kể cả mã đã thu hồi)
+        API->>DB: SELECT settlement FOR UPDATE
+        API->>DB: SETTLEMENT sang COMPLETED, ghi actual_amount
+        API->>DB: EXPENSE ACTIVE sang LOCKED (QĐ-3)
+        API->>DB: Ghi LEDGER_ENTRY + đánh dấu processed_at
+        API->>DB: COMMIT
+        API-->>KOT: 200 OK
     end
 ```
 
-Ba lớp phòng vệ của webhook — chữ ký, dấu thời gian, khóa chống trùng — là **hạng mục có giá trị kỹ thuật cao nhất** của đồ án. Cần chuẩn bị sẵn kịch bản demo cho cả ba trường hợp: chữ ký sai bị từ chối, webhook lặp lại không ghi trùng, và webhook cũ bị coi là phát lại.
+Ba lớp phòng vệ — chữ ký, dấu thời gian, khóa chống trùng — vẫn là **hạng mục có giá trị kỹ thuật cao nhất** của đồ án, và **ba kịch bản demo bắt buộc của bản trước còn nguyên**: chữ ký sai bị từ chối, sự kiện lặp lại không ghi trùng, sự kiện cũ bị coi là phát lại. Khác biệt là giờ tiền chuyển trong demo là **tiền thật**, nên ca "chuyển thiếu tiền" không còn là diễn.
+
+Hai điểm đáng nêu khi trình bày:
+
+- **Không có điểm hỏng duy nhất.** Máy người nhận không nghe được thì trục tiền-ra trên máy người trả gánh; cả hai đều không nghe được thì rơi về đường xác nhận thủ công vốn đã có (ma trận hai trục, Mục 7.5). Mất mạng thì hàng đợi trong Kotlin giữ lại và ký lại với dấu thời gian mới khi gửi.
+- **Mã QR không thể vô hiệu hóa thật.** Thu hồi intent chỉ tắt hiển thị và trạng thái chờ trong hệ thống; tiền về bằng mã cũ vẫn được đối soát (Mục 7.5).
 
 ### 9.3 Thanh toán ngoài hệ thống (Xác nhận 2 bước)
 
@@ -724,9 +850,9 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-08 | Không thể xóa thành viên khỏi nhóm khi số dư của họ khác 0 |
 | QT-09 | Không thể xóa nhóm; chỉ lưu trữ, và chỉ khi mọi số dư đều bằng 0. Nhóm đã lưu trữ là chỉ-đọc; chủ nhóm bỏ lưu trữ được bất kỳ lúc nào |
 | QT-10 | Nhật ký nhóm không có API sửa hoặc xóa, với mọi vai trò |
-| QT-11 | Webhook thiếu chữ ký hợp lệ luôn bị từ chối |
-| QT-12 | Webhook trùng khóa chống trùng chỉ được xử lý một lần |
-| QT-13 | Thanh toán luôn ghi nhận số tiền thực nhận, không phải số tiền dự kiến |
+| QT-11 | Sự kiện ngân hàng thiếu chữ ký hợp lệ luôn bị từ chối. Phần được ký phải gồm cả dấu thời gian (`X-Timestamp + "." + thân yêu cầu`), so sánh bằng hàm chống rò rỉ thời gian |
+| QT-12 | Sự kiện ngân hàng trùng khóa chống trùng chỉ được xử lý một lần. **Trùng khóa mà chưa xử lý xong (`processed_at` NULL) thì vẫn phải xử lý lại** — coi trùng khóa là đã xong sẽ làm mất giao dịch trong im lặng |
+| QT-13 | Thanh toán luôn ghi nhận số tiền thực nhận vào `actual_amount`, không ghi đè `amount`; số dư dùng `COALESCE(actual_amount, amount)`. `actual_amount` chỉ được ghi một lần lúc chuyển sang `COMPLETED` |
 | QT-14 | Đăng xuất phải thu hồi refresh token phía máy chủ |
 | QT-15 | Nhắc nợ giới hạn một lần mỗi ngày cho mỗi cặp người |
 | QT-16 | Khoản chi `LOCKED` vẫn cho sửa mô tả, danh mục và ảnh hóa đơn; mọi lần sửa phải vào nhật ký |
@@ -738,6 +864,11 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-23 | Thao tác ngoại tuyến gửi lên phải kèm khóa chống trùng để không ghi hai lần |
 | QT-24 | Mọi phép tính trên số tiền chỉ được thực hiện ở tầng service bằng `BigInt`; DTO phải từ chối số tiền có phần thập phân trước khi ghi, vì cột `decimal(20, 0)` sẽ làm tròn âm thầm. **Ngoại lệ duy nhất:** truy vấn tổng nợ song phương với bạn bè (Mục 7.15) được `SUM()` ở SQL trên cột `decimal(20, 0)` — không có rủi ro làm tròn dấu-phẩy-động vì đây vẫn là kiểu số thập phân chính xác tuyệt đối, không phải `float`/`double` |
 | QT-25 | Mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, bỏ lưu trữ nhóm và chuyển quyền chủ nhóm đều yêu cầu thiết bị đang có mạng; không thao tác nào trong nhóm này được đưa vào hàng đợi ngoại tuyến |
+| QT-26 | Sự kiện **tiền vào** chỉ được chấp nhận khi thiết bị gửi thuộc về đúng `payeeMemberId` của thanh toán đó. Không khớp thì từ chối và **ghi log cảnh báo** — đây là dấu hiệu gian lận duy nhất đáng theo dõi |
+| QT-27 | Sự kiện **tiền ra** chỉ được chấp nhận khi thiết bị gửi thuộc về đúng `payerMemberId` của thanh toán đó |
+| QT-28 | Sự kiện **tiền ra** không bao giờ được chuyển thanh toán sang `COMPLETED`; nhiều nhất là sang `AWAITING_CONFIRMATION`. Chỉ tiền **về tài khoản người nhận** mới là bằng chứng thanh toán hoàn tất |
+| QT-29 | Mỗi thanh toán có **tối đa một** `PAYMENT_INTENT` còn hiệu lực tại một thời điểm, ràng buộc bằng unique một phần trên các dòng chưa thu hồi. Mã đã hết hạn hoặc đã thu hồi **vẫn phải tra ngược được** về đúng thanh toán, và tiền về bằng mã đó vẫn được đối soát |
+| QT-30 | Chỉ **người trả** được tạo hoặc làm mới mã QR của một thanh toán, và chỉ khi thanh toán còn ở `PENDING` |
 
 ---
 
@@ -746,10 +877,10 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | Nhóm | Yêu cầu cụ thể |
 | --- | --- |
 | **Hiệu năng** | API đọc phản hồi dưới 500ms ở phân vị 95 với nhóm 20 thành viên và 500 khoản chi. Màn hình danh sách khoản chi phân trang. Tính số dư có bộ nhớ đệm Redis, vô hiệu khi có thay đổi |
-| **Bảo mật** | Toàn bộ giao tiếp qua HTTPS. Access token 15 phút, refresh token 7 ngày có xoay vòng và thu hồi. Kiểm tra quyền theo nhóm ở mọi endpoint. Webhook ký HMAC-SHA256. Không ghi thông tin nhạy cảm (token, số tài khoản) vào log |
+| **Bảo mật** | Toàn bộ giao tiếp qua HTTPS. Access token 15 phút, refresh token 7 ngày có xoay vòng và thu hồi. Kiểm tra quyền theo nhóm ở mọi endpoint. Sự kiện ngân hàng ký HMAC-SHA256 bằng khóa riêng từng thiết bị, thu hồi được theo máy. Không ghi thông tin nhạy cảm (token, số tài khoản, chữ ký HMAC, nội dung thông báo ngân hàng) vào log |
 | **Tính sẵn sàng** | Lỗi thông báo hoặc lỗi cổng thanh toán không được làm hỏng chức năng lõi. Worker chết thì job vẫn nằm trong hàng đợi, xử lý lại khi worker sống lại |
 | **Khả năng mở rộng** | Ranh giới module rõ ràng cho phép tách service khi cần. Tầng API không lưu trạng thái, nhân bản được |
-| **Ghi log** | Log có cấu trúc dạng JSON kèm mã truy vết cho mỗi request. Ghi log riêng cho mọi thao tác tài chính và mọi webhook nhận được |
+| **Ghi log** | Log có cấu trúc dạng JSON kèm mã truy vết cho mỗi request. Ghi log riêng cho mọi thao tác tài chính và mọi sự kiện ngân hàng nhận được, **kể cả sự kiện bị từ chối** — bằng chứng cho ca giả mạo nằm ở đây |
 | **Giám sát** | Endpoint kiểm tra sức khỏe cho API và worker. Theo dõi độ dài hàng đợi và số job thất bại |
 | **Trải nghiệm ngoại tuyến** | Ứng dụng mở được và xem được dữ liệu đã tải khi không có mạng. Khoản chi tạo lúc ngoại tuyến hiển thị ngay kèm dấu hiệu chờ đồng bộ, và tự gửi lên khi có mạng lại |
 
@@ -777,7 +908,9 @@ gantt
     Tìm kiếm, lọc, chuyển quyền     :m2c, after m2a, 4d
 
     section Mốc 3 — Điểm nhấn kỹ thuật (15/10 – 25/10)
-    Mock gateway và webhook         :m3a, 2026-10-15, 4d
+    VietQR thật và payment intent   :m3a0, 2026-10-15, 3d
+    Cổng lắng nghe, 3 lớp phòng vệ  :m3a, after m3a0, 5d
+    Listener Kotlin trên Android    :m3a2, 2026-10-18, 5d
     Notification worker và queue    :m3b, 2026-10-15, 4d
     Hoạt động ngoại tuyến (mobile)  :m3d, 2026-10-15, 6d
     Chi tiêu định kỳ                :m3c, after m3a, 3d
@@ -795,9 +928,10 @@ gantt
 **Vị trí của các hạng mục bổ sung:**
 
 - **Khóa lạc quan** thuộc Mốc 1, làm cùng module khoản chi. Nó thay đổi mô hình khoản chi nên phải có mặt từ đầu, không thể ghép vào sau.
-- **Yêu cầu thanh toán** làm cùng module thanh toán chứ không tách thành hạng mục riêng: nó chỉ là một `SETTLEMENT` `PENDING` do chủ nợ tạo, cộng một phép kiểm giới hạn ở tầng service.
+- **Thanh toán qua cổng** làm cùng module thanh toán chứ không tách thành hạng mục riêng: nó chỉ là một `SETTLEMENT` `PENDING` do người trả tự khởi tạo, cộng một phép kiểm giới hạn ở tầng service.
+- **Cổng lắng nghe có phần việc nằm ở cả hai phía**: sinh VietQR và ba lớp phòng vệ thuộc backend; dịch vụ lắng nghe Kotlin, màn công bố quyền và hàng đợi gửi thuộc mobile. Hai phần ghép với nhau qua đúng một hợp đồng HTTP, nên làm song song được.
 - **Tìm kiếm, lọc và chuyển quyền chủ nhóm** thuộc Mốc 2 — đây là phần hoàn thiện trải nghiệm, không đụng tới lõi tài chính.
-- **Hoạt động ngoại tuyến** thuộc Mốc 3 và chạy **song song** với công việc webhook của backend, do người mobile phụ trách. Nhờ tách đôi như vậy, hai điểm nhấn kỹ thuật của đồ án — một phía backend, một phía mobile — không tranh nhau thời gian.
+- **Hoạt động ngoại tuyến** thuộc Mốc 3 và chạy **song song** với công việc cổng lắng nghe của backend, do người mobile phụ trách. Nhờ tách đôi như vậy, hai điểm nhấn kỹ thuật của đồ án — một phía backend, một phía mobile — không tranh nhau thời gian.
 - **Lưu trữ nhóm và xuất bảng kê** thuộc Mốc 5, là hạng mục cắt được nếu thiếu thời gian mà không ảnh hưởng phần còn lại.
 
 **Phân công 5 người:**
@@ -806,9 +940,11 @@ gantt
 | --- | --- |
 | **BE-1** (nhóm trưởng kỹ thuật) | `auth`, `users`, `friendships`, `groups`, `labels`, `admin` — và **chốt schema chung trong tuần 1** |
 | **BE-2** (người vững nhất) | `expenses`, `settlements`, `ledger`, `statistics` — **lõi tài chính** |
-| **BE-3** | `payments` + Mock Payment Gateway + `notifications` + worker + scheduler |
+| **BE-3** | `payments` (VietQR, `bank_rules`, `listener_devices`, ba lớp phòng vệ, đối soát) + `notifications` + worker + scheduler |
 | **MB-1** | Ứng dụng: đăng nhập, nhóm, danh sách khoản chi, **màn hình chia tiền** (phức tạp nhất phía giao diện), tìm kiếm và lọc |
-| **MB-2** | Ứng dụng: số dư và gợi ý thanh toán, thống kê và biểu đồ, thông báo, QR và deep link, **hoạt động ngoại tuyến** |
+| **MB-2** | Ứng dụng: số dư và gợi ý thanh toán, màn QR thanh toán, **dịch vụ lắng nghe Kotlin** và màn công bố quyền, thống kê và biểu đồ, thông báo, QR và deep link, **hoạt động ngoại tuyến** |
+
+> **Cảnh báo tải việc:** MB-2 đang gánh cả cổng lắng nghe lẫn hoạt động ngoại tuyến — hai điểm nhấn kỹ thuật nặng nhất phía mobile, cùng nằm ở Mốc 3. Nếu lịch căng thì chuyển phần lắng nghe Kotlin sang MB-1 hoặc BE-3, vì nó ghép với phần còn lại chỉ qua một hợp đồng HTTP.
 
 **Hai quy tắc làm việc bắt buộc:**
 
@@ -841,20 +977,34 @@ Rẻ để viết, giá trị cao nhất. Các ca bắt buộc:
 ### Tầng 2 — Kiểm thử tích hợp cho luồng có transaction (~15 ca)
 
 - Tạo khoản chi lỗi giữa chừng → transaction rollback sạch, không để lại dữ liệu rác.
-- Webhook gửi trùng ba lần → chỉ ghi nhận **một** thanh toán.
-- Webhook sai chữ ký → bị từ chối, không thay đổi dữ liệu.
-- Webhook có dấu thời gian quá cũ → bị coi là phát lại và từ chối.
-- Webhook báo số tiền khác dự kiến → ghi nhận đúng số thực nhận, số dư phản ánh phần còn lại.
+- Sự kiện ngân hàng gửi trùng ba lần → chỉ ghi nhận **một** thanh toán.
+- Sự kiện ngân hàng sai chữ ký → bị từ chối, không thay đổi dữ liệu, nhưng **vẫn ghi `WEBHOOK_EVENT`** làm bằng chứng.
+- Sự kiện có dấu thời gian quá cũ → bị coi là phát lại và từ chối.
+- **Lấy một sự kiện hợp lệ cũ, sửa `X-Timestamp` thành giờ hiện tại rồi gửi lại** → bị chặn ở lớp chữ ký, vì dấu thời gian nằm trong vùng ký.
+- **Sự kiện xếp hàng 3 tiếng vì mất mạng, ký lại với dấu thời gian mới rồi gửi** → phải **qua được** cả lớp dấu thời gian lẫn lớp chữ ký.
+- Sự kiện báo số tiền khác dự kiến → ghi `actual_amount` đúng số thực nhận, `amount` không đổi, số dư phản ánh phần còn lại.
+- **Trùng khóa chống trùng nhưng `processed_at` còn NULL** (lần trước rollback giữa chừng) → **vẫn xử lý lại**, không trả 200 suông làm mất giao dịch.
+- **Sự kiện tiền ra tới sau khi thanh toán đã `COMPLETED`** → ghi nhận rồi bỏ qua **im lặng**, không cảnh báo (ca bình thường của ma trận hai trục).
+- **Sự kiện tiền vào tới khi thanh toán đã ở trạng thái cuối** → **có cảnh báo**, không tự đổi trạng thái.
+- Thiết bị đã bị thu hồi gửi sự kiện → `401`, dù chữ ký đúng.
+- Người gửi sự kiện tiền vào không phải `payeeMemberId` → `409` kèm log cảnh báo (QT-26).
+- **Gọi lại tạo mã QR khi mã cũ còn hiệu lực** → trả về đúng mã cũ, không sinh mã mới.
+- **Gọi với `refresh=true`, hoặc khi mã đã quá hạn** → mã cũ được đánh dấu thu hồi, sinh mã mới; hai mã không bao giờ cùng còn hiệu lực.
+- **Tiền về mang mã đã thu hồi** → vẫn tra ngược ra đúng thanh toán và vẫn được đối soát (QT-29).
+- Chạy ở mức log chi tiết nhất rồi tìm chuỗi chữ ký trong log → **không tìm thấy**.
 - Sửa số tiền của khoản chi đã `LOCKED` → bị từ chối; sửa mô tả của đúng khoản chi đó → được ghi nhận và hiện trong nhật ký.
 - Rời nhóm khi số dư khác 0 → bị từ chối.
 - Xóa thành viên còn nợ → bị từ chối.
 - Đăng xuất rồi dùng lại refresh token cũ → bị từ chối.
 - Hai yêu cầu sửa cùng khoản chi với cùng số phiên bản → yêu cầu đến sau bị từ chối.
-- Tạo yêu cầu thanh toán khi cả hai người đều có số dư bằng 0 → bị từ chối; sổ không cho phép thanh toán sinh ra nghĩa vụ.
-- Tạo yêu cầu thanh toán vượt quá `min(hai số dư)` → bị từ chối, kể cả khi người được yêu cầu đang nợ đủ nhiều.
-- Tạo yêu cầu thứ hai cho cùng một cặp khi yêu cầu cũ còn `PENDING` → bị từ chối.
+- Tạo thanh toán khi cả hai người đều có số dư bằng 0 → bị từ chối; sổ không cho phép thanh toán sinh ra nghĩa vụ.
+- Tạo thanh toán vượt quá `min(hai số dư)` → bị từ chối, kể cả khi người trả đang nợ đủ nhiều ở nhóm khác.
+- Tạo thanh toán thứ hai cho cùng một cặp khi bản ghi cũ còn `PENDING` → bị từ chối.
 - Chủ nhóm rời nhóm khi chưa chuyển quyền → bị từ chối.
 - Gửi lại cùng một thao tác ngoại tuyến hai lần với cùng khóa chống trùng → chỉ ghi một bản ghi.
+- Hai yêu cầu tạo khoản chi **song song** cùng một khóa chống trùng → chỉ một khoản chi và một dòng khóa, không để lại phần chia rác; lần gửi lại không ghi nhật ký và không gửi thông báo lần hai.
+- Khóa chống trùng đã thuộc người dùng khác → `409`; yêu cầu bị từ chối vì lỗi nghiệp vụ không để lại dòng khóa, nên gửi lại cùng khóa sau khi điều kiện đổi vẫn tạo được.
+- Hoàn tất thanh toán khóa **mọi** khoản chi `ACTIVE` của nhóm và không đụng nhóm khác; lỗi giữa chừng thì rollback sạch, khoản chi vẫn `ACTIVE`; khoản chi tạo **sau** thanh toán vẫn `ACTIVE`.
 - Hai transaction ghi cùng một nhóm chạy đồng thời → `revision` được cấp đúng thứ tự commit; khóa khoản chi khi thanh toán hoàn tất cũng làm tăng `revision`; `changes` trả cả khoản chi đã xóa.
 - Gửi số tiền có phần thập phân (`"1.5"`) qua API → DTO từ chối; kèm một ca ghi thẳng xuống cơ sở dữ liệu để chứng minh cột `decimal(20, 0)` làm tròn âm thầm, tức lớp chặn ở DTO là bắt buộc chứ không thừa.
 - Ghi số tiền âm xuống cột không âm → ràng buộc `CHECK (amount >= 0)` từ chối.
@@ -862,15 +1012,17 @@ Rẻ để viết, giá trị cao nhất. Các ca bắt buộc:
 
 ### Tầng 3 — Kiểm thử thủ công theo kịch bản demo
 
-Bảy kịch bản viết sẵn, chạy lại đầy đủ trước buổi bảo vệ:
+Chín kịch bản viết sẵn, chạy lại đầy đủ trước buổi bảo vệ. Kịch bản 3, 4 và 8 cần **hai máy Android thật** đã cấp quyền đọc thông báo và một tài khoản ngân hàng thật:
 
 1. Nhóm du lịch 4 người, 6 khoản chi với đủ 4 kiểu chia, cân bằng công nợ bằng gợi ý tối ưu.
 2. Nhóm ở trọ với chi tiêu định kỳ tiền điện cần xác nhận số tiền.
-3. Thanh toán qua webhook thành công, và thanh toán chuyển thiếu tiền.
-4. Webhook sai chữ ký và webhook lặp lại — chứng minh phòng vệ hoạt động.
+3. **A quét VietQR trên màn hình B bằng app ngân hàng thật, chuyển 2.000đ.** Thông báo hiện trên máy B, vài giây sau thanh toán tự chuyển `COMPLETED` và số dư cập nhật — **không ai gõ gì**. Chạy tiếp một lần nữa với số tiền **thiếu** để thấy hệ thống ghi đúng số thực nhận.
+4. Dùng Postman: sửa một byte trong thân yêu cầu mà giữ nguyên chữ ký → `401`, và `WEBHOOK_EVENT` **vẫn ghi lại** yêu cầu giả mạo; gửi lại đúng một yêu cầu hợp lệ cũ → `200` nhưng số dư **không đổi**; lấy yêu cầu cũ sửa `X-Timestamp` thành giờ hiện tại → `401` ngay ở lớp chữ ký.
 5. Khoản chi đã khóa: sửa **số tiền** bị từ chối, sửa **mô tả** thì được và hiện ngay trong nhật ký; sau đó sửa con số sai bằng một khoản chi bù có mô tả rõ ràng.
-6. Nhóm 3 người, A trả 90.000 chia đều nên B và C mỗi người nợ 30.000. **A tạo yêu cầu thanh toán 30.000 tới B** → B nhận thông báo, thấy dòng đó trong kế hoạch, quét QR trả → webhook về → **số dư B về đúng 0**. Thử cho A đòi tiếp B khi B đã hết nợ → bị từ chối kèm giải thích. Kịch bản này chạy qua QĐ-3, phạm vi khóa từng trường, giới hạn của yêu cầu thanh toán, và công thức số dư ở Mục 6.1.
+6. Nhóm 3 người, A trả 90.000 chia đều nên B và C mỗi người nợ 30.000. **B bấm "Thanh toán trong hệ thống" 30.000** → quét QR trả → sự kiện ngân hàng về → **số dư B về đúng 0**. Thử cho B trả tiếp khi đã hết nợ → bị từ chối kèm giải thích (QT-17). Kịch bản này chạy qua QĐ-3, phạm vi khóa từng trường, trần số tiền thanh toán, và công thức số dư ở Mục 6.1.
 7. **Bật chế độ máy bay**, tạo hai khoản chi, tắt chế độ máy bay và cho cả lớp thấy chúng tự đồng bộ lên máy chủ. Đây là kịch bản gây ấn tượng nhất và cũng đúng trọng tâm môn Lập trình di động.
+8. **Tắt thông báo ngân hàng trên máy người nhận**, rồi chuyển tiền từ máy người trả đang bật lắng nghe → màn hình người trả đổi ngay sang *"đã ghi nhận · đang xử lý"* mà không ai bấm gì, sau 2 phút đổi sang *"chờ xác nhận"*. Tắt lắng nghe **cả hai máy** → màn QR đã cảnh báo trước rằng sẽ phải xác nhận thủ công, và đường thủ công chạy đúng như cũ. Chứng minh **không có điểm hỏng duy nhất**.
+9. Sửa biểu thức trích xuất của một ngân hàng thành biểu thức sai, chuyển tiền → sự kiện không parse được nhưng **vẫn giữ nguyên văn bản**; vào màn quản trị sửa lại rồi bấm **Xử lý lại** → thanh toán hoàn tất. Chứng minh ngân hàng đổi định dạng thông báo **không làm mất giao dịch**.
 
 ### Tiêu chí nghiệm thu mỗi mốc
 
@@ -884,7 +1036,11 @@ Một mốc chỉ được coi là hoàn thành khi hội đủ ba điều kiệ
 | --- | --- | --- |
 | Sai lệch tiền lẻ khi chia | Cao | Số nguyên VND trên cột `decimal` (QĐ-7, Mục 6.6) + tính bằng `BigInt` + quy tắc dồn dư cố định + property test Tầng 1 |
 | Cột `decimal(20, 0)` làm tròn âm thầm giá trị thập phân lọt xuống | Trung bình | DTO từ chối mọi số tiền có dấu thập phân (QT-24); ca kiểm thử Tầng 2 dành riêng cho tình huống này; `CHECK (amount >= 0)` chặn phần còn lại |
-| Webhook không hoạt động đúng lúc demo | Cao | Đường lui xác nhận thủ công luôn tồn tại; kịch bản demo không phụ thuộc hoàn toàn vào webhook |
+| Cổng lắng nghe không hoạt động đúng lúc demo | Cao | Đường lui xác nhận thủ công luôn tồn tại; ma trận hai trục ở Mục 7.5 bảo đảm không có điểm hỏng duy nhất; kịch bản demo không phụ thuộc hoàn toàn vào việc đọc được thông báo |
+| **Demo phụ thuộc máy Android thật và tài khoản ngân hàng thật** | Cao | Chuẩn bị sẵn hai máy đã cấp quyền và đã đăng ký thiết bị, thử trước buổi demo; quay sẵn video dự phòng; luôn còn đường thủ công để diễn tiếp nếu thiết bị hỏng |
+| **Ngân hàng đổi định dạng thông báo bất cứ lúc nào** — định dạng này không được ngân hàng công bố và không có cam kết giữ nguyên | Cao | Đưa toàn bộ biểu thức trích xuất vào bảng `BANK_RULE` thay vì mã nguồn, sửa được từ màn quản trị mà không phát hành lại ứng dụng; sự kiện không parse được vẫn giữ nguyên văn bản để xử lý lại sau khi sửa quy tắc, nên **không mất giao dịch** |
+| **Mã QR đã sinh ra không thể vô hiệu hóa thật** — người dùng chụp màn hình mã cũ vẫn chuyển tiền được | Trung bình | Chấp nhận và thiết kế theo đúng sự thật đó: tiền về bằng mã đã thu hồi vẫn được đối soát (QT-29); sự kiện tiền vào khi thanh toán đã ở trạng thái cuối thì cảnh báo cho cả hai bên thay vì âm thầm bỏ qua |
+| **Người trả chuyển khoản bằng máy khác** nên trục tiền-ra chết vĩnh viễn, trong khi trạng thái quyền vẫn báo "đã bật" → hệ thống im lặng, người dùng chờ phản hồi không bao giờ tới | Trung bình | Không thêm nhánh nghiệp vụ — ca này rơi đúng vào ô đã có của ma trận hai trục. Chỉ bổ sung **phát hiện**: lắng nghe ghi lại đã từng thấy thông báo ngân hàng nào trên máy chưa, chưa từng thì màn QR nói trước rằng cần bấm xác nhận thủ công. Không dùng `PackageManager` vì Android 11 lọc tầm nhìn gói và danh sách ngân hàng là động |
 | 5 người xung đột trên schema | Cao | BE-1 chốt schema tuần 1; một người duy nhất merge migration |
 | Lõi tài chính có lỗi phát hiện muộn | Cao | Người viết không tự kiểm thử; property test chạy từ tuần 3 |
 | Mốc 3 trễ hạn | Trung bình | Mốc 1 và 2 đã đủ tạo thành sản phẩm hoàn chỉnh; Mốc 3 cắt được từng phần mà không vỡ hệ thống |
@@ -907,3 +1063,5 @@ Các nội dung sau nằm ngoài phạm vi triển khai nhưng nên được tr�
 - Đa tiền tệ với tỷ giá tại thời điểm chi.
 - Tích hợp ví điện tử và cổng thanh toán thật.
 - Tách `notifications` thành service độc lập khi lượng thông báo tăng.
+- **Sinh biểu thức trích xuất bằng LLM**: admin dán vài thông báo mẫu của một ngân hàng mới, hệ thống đề xuất sẵn cặp biểu thức vào/ra thay vì phải viết tay. Chỉ là bước *đề xuất* — người vẫn duyệt và chạy thử trước khi lưu, vì đây là đường tiền.
+- **Hỗ trợ iOS cho cổng lắng nghe** khi nào Apple mở API đọc thông báo. Hiện iOS không cho ứng dụng bên thứ ba đọc thông báo của ứng dụng khác, nên trục tự động chỉ chạy trên Android; người dùng iOS đi đường xác nhận thủ công.
