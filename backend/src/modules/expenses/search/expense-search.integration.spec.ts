@@ -170,15 +170,22 @@ describe('ExpenseSearchService — kiểm thử tích hợp (Postgres thật)', 
   it('nhóm 500 khoản chi: phản hồi dưới 500ms ở phân vị 95', async () => {
     const g = await seedGroup(ds, 2);
     const [a, b] = g.memberIds;
-    for (let i = 0; i < 500; i++) {
-      await seedExpense(expenses, {
-        groupId: g.groupId,
-        payerUserId: g.userIds[0],
-        payerMemberId: a,
-        participantMemberIds: [a, b],
-        amount: '1000'
-      });
-    }
+    // Dựng 500 khoản chi (chia đôi 500/500) bằng MỘT câu lệnh thay vì 500 lần gọi ExpensesService:
+    // test này đo tốc độ tìm kiếm, không đo tốc độ tạo khoản chi (đã có test riêng ở trên). Đi qua
+    // service thì mỗi khoản chi là cả một transaction nhiều câu — trên DB ở xa (Neon) riêng việc
+    // dựng dữ liệu đã vượt 60 giây trước khi kịp đo.
+    await ds.query(
+      `WITH inserted AS (
+         INSERT INTO expenses (group_id, title, paid_by_member_id, created_by, amount, split_type, spent_at)
+         SELECT $1, 'Chi test ' || i, $2, $3, 1000, 'EQUAL', now() - make_interval(secs => i)
+         FROM generate_series(1, 500) AS i
+         RETURNING id
+       )
+       INSERT INTO expense_shares (expense_id, group_member_id, amount)
+       SELECT inserted.id, m.member_id, 500
+       FROM inserted CROSS JOIN unnest($4::uuid[]) AS m(member_id)`,
+      [g.groupId, a, g.userIds[0], [a, b]]
+    );
 
     const durations: number[] = [];
     for (let i = 0; i < 20; i++) {

@@ -16,6 +16,25 @@ class _RecordingBalancesService extends BalancesService {
   Object? throwOnMarkPaid;
   DateTime? expiresAt;
   String refCodeOnRefresh = 'BTL999999';
+  String statusOnPoll = 'PENDING';
+  int polls = 0;
+
+  @override
+  Future<SettlementDetail> getSettlement(String settlementId) async {
+    polls++;
+    return SettlementDetail(
+      id: settlementId,
+      groupId: 'g1',
+      payerMemberId: 'me',
+      payeeMemberId: 'b',
+      amount: '100000',
+      paymentMethod: 'GATEWAY',
+      status: statusOnPoll,
+      createdByMemberId: 'me',
+      confirmedAt: statusOnPoll == 'COMPLETED' ? DateTime(2026, 10, 28, 14, 32) : null,
+      createdAt: DateTime(2026, 10, 28),
+    );
+  }
 
   @override
   Future<PaymentIntent> createPaymentIntent(String settlementId, {bool refresh = false}) async {
@@ -161,6 +180,32 @@ void main() {
 
       expect(service.calls, contains('createPaymentIntent s1 refresh=true'));
       expect(find.textContaining('BTL999999'), findsOneWidget);
+    });
+
+    testWidgets('listener ghi nhận tiền ra: màn đổi sang "đang xử lý", nút tự báo bị khoá', (tester) async {
+      final service = await _pump(tester);
+      service.statusOnPoll = 'AWAITING_CONFIRMATION';
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+
+      expect(find.text('Đã ghi nhận chuyển khoản · đang xử lý'), findsOneWidget);
+      expect(find.text('Tôi đã chuyển khoản'), findsNothing);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Đã báo chuyển khoản')).onPressed, isNull);
+    });
+
+    testWidgets('hoàn tất thì hiện giờ hoàn tất, ẩn nút và ngừng hỏi', (tester) async {
+      final service = await _pump(tester);
+      service.statusOnPoll = 'COMPLETED';
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+
+      expect(find.text('Hoàn tất'), findsOneWidget);
+      expect(find.text('Tôi đã chuyển khoản'), findsNothing);
+      final pollsAtFinish = service.polls;
+      await tester.pump(const Duration(seconds: 9));
+      expect(service.polls, pollsAtFinish);
     });
   });
 }

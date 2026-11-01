@@ -18,9 +18,8 @@ const MAX_REFCODE_ATTEMPTS = 5;
 const EXPIRES_IN_MS = 15 * 60 * 1000;
 
 /**
- * Sinh mã QR cho luồng "Thanh toán trong hệ thống". Chỉ phần sinh QR — chưa có
- * bộ lắng nghe thông báo ngân hàng tự động đối soát (gói G3-2′ riêng, chưa xây).
- * Người trả vẫn bấm "Tôi đã chuyển" như luồng thủ công hiện có sau khi quét.
+ * Sinh mã QR cho luồng "Thanh toán trong hệ thống". Đối soát tự động khi tiền về nằm ở
+ * `BankNotificationsService`; nút "Tôi đã chuyển" của đường thủ công luôn còn (spec Mục 9.3).
  */
 @Injectable()
 export class PaymentIntentsService {

@@ -28,6 +28,7 @@ export function makeSettlement(over: Partial<SettlementEntity> = {}): Settlement
     payerMemberId: B.memberId,
     payeeMemberId: A.memberId,
     amount: '30000',
+    actualAmount: null,
     paymentMethod: 'MANUAL',
     status: 'AWAITING_CONFIRMATION',
     createdByMemberId: B.memberId,
@@ -247,7 +248,12 @@ describe('SettlementsService — chuyển trạng thái', () => {
 
       expect(result.status).toBe('AWAITING_CONFIRMATION');
       expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
-        expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_MARKED_PAID, actorUserId: B.userId })
+        expect.objectContaining({
+          action: LedgerEntryType.SETTLEMENT_MARKED_PAID,
+          actorUserId: B.userId,
+          // Phân biệt với trục A (markPaidBySystem) cùng ghi action này (Mục 12.6).
+          afterData: expect.objectContaining({ source: 'USER_CLAIM' }) as unknown
+        })
       );
     });
 
@@ -281,7 +287,10 @@ describe('SettlementsService — chuyển trạng thái', () => {
 
       expect(result.status).toBe('REJECTED');
       expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
-        expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_DECLINED })
+        expect.objectContaining({
+          action: LedgerEntryType.SETTLEMENT_DECLINED,
+          afterData: expect.objectContaining({ source: 'USER_CLAIM' }) as unknown
+        })
       );
     });
 
@@ -304,7 +313,10 @@ describe('SettlementsService — chuyển trạng thái', () => {
       await expect(service.cancel('settlement-1', B.userId)).rejects.toBeInstanceOf(ForbiddenException);
       await expect(service.cancel('settlement-1', A.userId)).resolves.toMatchObject({ status: 'CANCELLED' });
       expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
-        expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_CANCELLED })
+        expect.objectContaining({
+          action: LedgerEntryType.SETTLEMENT_CANCELLED,
+          afterData: expect.objectContaining({ source: 'USER_CLAIM' }) as unknown
+        })
       );
     });
 
@@ -329,9 +341,18 @@ describe('SettlementsService — chuyển trạng thái', () => {
 
       expect(result.status).toBe('COMPLETED');
       expect(result.confirmedAt).toBeInstanceOf(Date);
-      expect(expenses.lockAllActiveExpenses).toHaveBeenCalledWith(GROUP_ID, A.userId);
+      // Đường thủ công không có số thực nhận từ ngân hàng — để NULL, số dư rơi về amount (QĐ-G).
+      expect(result.actualAmount).toBeNull();
+      expect(expenses.lockAllActiveExpenses).toHaveBeenCalledWith(GROUP_ID);
+      expect(ledger.appendAfterCommit).toHaveBeenCalledTimes(1);
       expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
-        expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_CONFIRMED, actorUserId: A.userId })
+        expect.objectContaining({
+          action: LedgerEntryType.SETTLEMENT_CONFIRMED,
+          actorUserId: A.userId,
+          // Phân biệt với đối soát ngân hàng (completeSettlement nguồn BANK_NOTIFICATION, Mục 12.6).
+          // Một thanh toán = MỘT dòng nhật ký; số khoản chi bị khoá nằm trong afterData, không thành dòng riêng.
+          afterData: expect.objectContaining({ source: 'USER_CLAIM', lockedExpenseCount: 2 }) as unknown
+        })
       );
     });
 
@@ -354,19 +375,40 @@ describe('SettlementsService — chuyển trạng thái', () => {
   });
 
   describe('completeSettlement', () => {
-    it('nhận cả PENDING (webhook) và ghi đè amount bằng số thực nhận, số dự kiến vào before_data (QT-13)', async () => {
+    it('nhận cả PENDING (sự kiện ngân hàng): ghi actual_amount, amount giữ nguyên số đã yêu cầu (QĐ-G)', async () => {
       const { service, repo, ledger } = await buildService();
       repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', amount: '30000' }));
 
-      const result = await service.completeSettlement('settlement-1', '28000', B.userId);
+      const result = await service.completeSettlement('settlement-1', '28000', B.userId, 'BANK_NOTIFICATION', {
+        bankEventId: 'evt-1'
+      });
 
-      expect(result).toMatchObject({ status: 'COMPLETED', amount: '28000' });
+      expect(result).toMatchObject({ status: 'COMPLETED', amount: '30000', actualAmount: '28000' });
       expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
         expect.objectContaining({
           action: LedgerEntryType.SETTLEMENT_CONFIRMED,
-          beforeData: expect.objectContaining({ status: 'PENDING', amount: '30000' }) as unknown,
-          afterData: expect.objectContaining({ status: 'COMPLETED', amount: '28000' }) as unknown
+          beforeData: expect.objectContaining({ status: 'PENDING', amount: '30000', actualAmount: null }) as unknown,
+          afterData: expect.objectContaining({
+            status: 'COMPLETED',
+            amount: '30000',
+            actualAmount: '28000',
+            source: 'BANK_NOTIFICATION',
+            bankEventId: 'evt-1'
+          }) as unknown
         })
+      );
+    });
+
+    it('truyền actualAmount = null, nguồn USER_CLAIM (xác nhận thủ công) thì actual_amount để NULL, nhật ký ghi đúng nguồn', async () => {
+      const { service, repo, ledger } = await buildService();
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION', amount: '30000' }));
+
+      const result = await service.completeSettlement('settlement-1', null, A.userId, 'USER_CLAIM');
+
+      expect(result).toMatchObject({ status: 'COMPLETED', amount: '30000', actualAmount: null });
+      // Khác hẳn ca BANK_NOTIFICATION ở trên — không còn suy ra bằng việc "không truyền ghi chú" (Mục 12.6).
+      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+        expect.objectContaining({ afterData: expect.objectContaining({ source: 'USER_CLAIM' }) as unknown })
       );
     });
 
@@ -374,7 +416,7 @@ describe('SettlementsService — chuyển trạng thái', () => {
       const { service, repo } = await buildService();
       repo.findOne.mockResolvedValue(makeSettlement({ status: 'COMPLETED' }));
 
-      await expect(service.completeSettlement('settlement-1', '30000', B.userId)).rejects.toMatchObject({
+      await expect(service.completeSettlement('settlement-1', '30000', B.userId, 'USER_CLAIM')).rejects.toMatchObject({
         errorCode: 'INVALID_TRANSITION'
       });
     });
@@ -383,7 +425,7 @@ describe('SettlementsService — chuyển trạng thái', () => {
       const { service, repo } = await buildService();
       repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
 
-      await expect(service.completeSettlement('settlement-1', '0', B.userId)).rejects.toMatchObject({
+      await expect(service.completeSettlement('settlement-1', '0', B.userId, 'USER_CLAIM')).rejects.toMatchObject({
         errorCode: 'INVALID_SETTLEMENT_AMOUNT'
       });
     });
@@ -393,8 +435,46 @@ describe('SettlementsService — chuyển trạng thái', () => {
       repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
       expenses.lockAllActiveExpenses.mockRejectedValue(new Error('boom'));
 
-      await expect(service.completeSettlement('settlement-1', '30000', B.userId)).rejects.toThrow('boom');
+      await expect(service.completeSettlement('settlement-1', '30000', B.userId, 'USER_CLAIM')).rejects.toThrow('boom');
       expect(ledger.appendAfterCommit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('markPaidBySystem (trục A)', () => {
+    it('PENDING → AWAITING_CONFIRMATION có khoá dòng, không đụng actual_amount, luôn ghi nguồn BANK_NOTIFICATION dù caller không truyền gì', async () => {
+      const { service, repo, ledger } = await buildService();
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING' }));
+
+      const result = await service.markPaidBySystem('settlement-1', B.userId);
+
+      expect(result).toMatchObject({ status: 'AWAITING_CONFIRMATION', actualAmount: null });
+      expect(repo.findOne).toHaveBeenCalledWith(expect.objectContaining({ lock: { mode: 'pessimistic_write' } }));
+      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: LedgerEntryType.SETTLEMENT_MARKED_PAID,
+          actorUserId: B.userId,
+          afterData: expect.objectContaining({
+            status: 'AWAITING_CONFIRMATION',
+            source: 'BANK_NOTIFICATION'
+          }) as unknown
+        })
+      );
+    });
+
+    it('không ở PENDING thì INVALID_TRANSITION', async () => {
+      const { service, repo } = await buildService();
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      await expect(service.markPaidBySystem('settlement-1', B.userId)).rejects.toMatchObject({
+        errorCode: 'INVALID_TRANSITION'
+      });
+    });
+
+    it('không thấy thanh toán thì 404', async () => {
+      const { service, repo } = await buildService();
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(service.markPaidBySystem('khong-co', B.userId)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 

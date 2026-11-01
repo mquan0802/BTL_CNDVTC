@@ -25,6 +25,10 @@ export class SettlementBalanceViewEntity {
   @Column({ type: 'decimal', precision: 20, scale: 0 })
   amount: string;
 
+  /** QĐ-G: số thực nhận nếu ngân hàng đã báo — thắng `amount` khi tính số dư. */
+  @Column({ name: 'actual_amount', type: 'decimal', precision: 20, scale: 0, nullable: true })
+  actualAmount: string | null;
+
   @Column({ type: 'varchar', length: 20 })
   status: SettlementStatus;
 

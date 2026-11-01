@@ -26,6 +26,18 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Spec cổng lắng nghe Mục 3.1. BIND_NOTIFICATION_LISTENER_SERVICE là thuộc tính
+             android:permission CỦA THẺ SERVICE, không phải <uses-permission> — đặt sai chỗ thì hệ
+             thống không bao giờ bind. Không xin READ_SMS: đọc thông báo là đủ. -->
+        <service
+            android:name=".listener.BankNotificationListener"
+            android:exported="false"
+            android:label="Tự động ghi nhận thanh toán"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

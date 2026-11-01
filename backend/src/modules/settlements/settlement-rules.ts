@@ -6,6 +6,17 @@ export type SettlementAction = 'MARK_PAID' | 'DECLINE' | 'CANCEL' | 'CONFIRM' | 
 /** Vai trò của một thành viên đối với một thanh toán cụ thể. */
 export type SettlementRole = 'PAYER' | 'PAYEE' | 'CREATOR' | 'SYSTEM';
 
+/**
+ * Bằng chứng đứng sau một lần MARK_PAID/COMPLETE — chỉ là nhãn phân loại, không chấm điểm (spec
+ * cổng lắng nghe, Phụ lục B: hệ thống cố tình không xây bộ chấm điểm độ khớp giao dịch). Trục A
+ * (MARK_PAID) và trục B (COMPLETE) đều có hai nguồn cho cùng một trạng thái đích — tự bấm hay
+ * Kotlin tự đọc được thông báo ngân hàng thật — và trước nay không ghi lại chỗ nào (Mục 12.6).
+ * Mở để thêm giá trị mới sau này (ví dụ phân tích ảnh bill chuyển khoản do người dùng gửi lên) mà
+ * không cần migration: đây là một chuỗi trong `ledger_entries.after_data`, không phải cột riêng.
+ */
+export const SETTLEMENT_ACTION_SOURCES = ['USER_CLAIM', 'BANK_NOTIFICATION'] as const;
+export type SettlementActionSource = (typeof SETTLEMENT_ACTION_SOURCES)[number];
+
 export type TransitionResult =
   { ok: true; to: SettlementStatus } | { ok: false; reason: 'INVALID_TRANSITION' | 'FORBIDDEN' };
 
@@ -17,7 +28,11 @@ interface Rule {
 
 /** Bảng chuyển trạng thái hợp lệ (spec G1-6, Mục 3). Trạng thái cuối: COMPLETED, REJECTED, CANCELLED. */
 const RULES: Record<SettlementAction, Rule[]> = {
-  MARK_PAID: [{ from: 'PENDING', to: 'AWAITING_CONFIRMATION', role: 'PAYER' }],
+  MARK_PAID: [
+    { from: 'PENDING', to: 'AWAITING_CONFIRMATION', role: 'PAYER' },
+    // Trục A (spec cổng lắng nghe, Mục 9.2): thông báo tiền ra trên máy người trả.
+    { from: 'PENDING', to: 'AWAITING_CONFIRMATION', role: 'SYSTEM' }
+  ],
   DECLINE: [
     { from: 'PENDING', to: 'REJECTED', role: 'PAYER' },
     { from: 'AWAITING_CONFIRMATION', to: 'REJECTED', role: 'PAYEE' }

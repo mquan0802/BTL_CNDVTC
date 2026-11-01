@@ -16,7 +16,10 @@ configureTransactionalContext();
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, {
     // Tạm dùng logger mặc định cho tới khi đọc được cấu hình.
-    bufferLogs: true
+    bufferLogs: true,
+    // Giữ bytes gốc của thân yêu cầu ở `req.rawBody`: chữ ký sự kiện ngân hàng tính trên bytes,
+    // nối chuỗi lại từ JSON đã parse ra bytes khác và chữ ký LUÔN sai (spec cổng lắng nghe, Mục 4.3).
+    rawBody: true
   });
 
   const config = app.get(ConfigService);

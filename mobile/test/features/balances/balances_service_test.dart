@@ -42,4 +42,14 @@ void main() {
     expect(sent, {'toMemberId': 'b', 'amount': '30000'});
   });
   */
+
+  test('getBankWarnings đọc count', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://test'))
+      ..interceptors.add(InterceptorsWrapper(onRequest: (o, h) {
+        expect(o.path, '/settlements/s1/bank-warnings');
+        h.resolve(Response(requestOptions: o, statusCode: 200, data: {'data': {'count': 2}}));
+      }));
+
+    expect(await BalancesService(dio: dio).getBankWarnings('s1'), 2);
+  });
 }

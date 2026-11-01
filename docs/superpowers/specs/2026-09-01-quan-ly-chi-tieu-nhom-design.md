@@ -684,7 +684,7 @@ Module `expenses` và `settlements` là lõi tài chính, phụ thuộc lẫn nh
 | Thành phần | Nằm ở đâu | Việc |
 | --- | --- | --- |
 | Sinh VietQR | Module `payments` trong API chính | Dựng chuỗi EMVCo chuẩn Napas quét được bằng app ngân hàng thật, gắn mã tham chiếu `BTL`+6 ký tự vào nội dung chuyển khoản. Quản lý vòng đời intent: hết hạn 15 phút, thu hồi khi tạo mã mới |
-| Dịch vụ lắng nghe | **Kotlin** trên máy Android, `NotificationListenerService` | Đọc thông báo ngân hàng, lọc theo `BANK_RULE`, ký HMAC rồi gửi về máy chủ. Có hàng đợi riêng khi mất mạng, trần 10 lần thử lại |
+| Dịch vụ lắng nghe | **Kotlin** trên máy Android, `NotificationListenerService` | Đọc thông báo ngân hàng, lọc theo `BANK_RULE`, ký HMAC rồi gửi về máy chủ. Có hàng đợi riêng khi mất mạng, trần 10 lần thử lại. Secret thiết bị và hàng đợi được niêm phong AES-GCM bằng khoá Android Keystore |
 | Tiếp nhận và đối soát | Module `payments` trong API chính | Ba lớp phòng vệ, parse theo `BANK_RULE`, đối soát trong **một transaction** có `SELECT ... FOR UPDATE` |
 
 **Vì sao phần lắng nghe viết bằng Kotlin chứ không phải Dart.** Nếu phải qua Flutter engine, sự kiện chỉ gửi được khi ứng dụng còn sống — người dùng vuốt tắt app là mất. Kotlin tự ký HMAC bằng khóa thiết bị (`LISTENER_DEVICE`) và tự gửi, nên **không cần phiên đăng nhập và không cần Dart chạy**. Android tự khởi động lại tiến trình để bind listener, nên tắt app vẫn ghi nhận được.
@@ -696,6 +696,8 @@ Module `expenses` và `settlements` là lõi tài chính, phụ thuộc lẫn nh
 3. **Khóa chống trùng** là `UNIQUE` ở tầng cơ sở dữ liệu trên `SHA256(gói + nội dung + thời điểm)`. Trùng khóa mà `processed_at` còn NULL thì **vẫn xử lý lại** — trùng khóa không đồng nghĩa đã xử lý xong, và bỏ qua nhầm chỗ này sẽ làm **mất giao dịch trong im lặng**.
 
 **Thu hồi theo thiết bị.** Mất điện thoại thì thu hồi `LISTENER_DEVICE` của máy đó; quyền gửi sự kiện tắt ngay, độc lập với việc đăng xuất.
+
+**Trạng thái triển khai (2026-10-28).** Backend theo [plan 2026-10-27](../plans/2026-10-27-cong-lang-nghe-backend.md), mobile theo [plan 2026-10-28](../plans/2026-10-28-cong-lang-nghe-mobile.md) — đã có mã và test tự động, chưa chạy [kịch bản kiểm thử trên máy thật](../plans/2026-10-28-cong-lang-nghe-kich-ban-test.md). Những chỗ mã làm khác thiết kế ban đầu (ví dụ dùng thẳng Android Keystore thay `EncryptedSharedPreferences` đã bị Google ngừng hỗ trợ) ghi ở Mục 11 của [spec cổng lắng nghe](2026-10-16-cong-lang-nghe-thong-bao-ngan-hang-design.md).
 
 ---
 

@@ -121,6 +121,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
     final myMemberId = myMemberIdOf(widget.group, myUserId);
     final service = ref.read(balancesServiceProvider);
+    final warnings = ref.watch(settlementBankWarningsProvider(detail.id)).value ?? 0;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -155,6 +156,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                 const SizedBox(height: 4),
                 Text(widget.statusLabel, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 12),
+                if (detail.actualAmount != null && detail.actualAmount != detail.amount)
+                  _InfoRow(label: 'Thực nhận', value: formatVndForDisplay(detail.actualAmount!)),
                 _InfoRow(label: 'Phương thức', value: detail.paymentMethod == 'GATEWAY' ? 'VietQR' : 'Thủ công'),
                 _InfoRow(label: 'Tạo lúc', value: formatDateTimeForDisplay(detail.createdAt)),
                 if (detail.confirmedAt != null)
@@ -162,6 +165,20 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
               ],
             ),
           ),
+          if (warnings > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(12)),
+              child: Text(
+                'Có $warnings giao dịch ngân hàng mang mã của thanh toán này về sau khi nó đã kết thúc. '
+                'Hệ thống không tự đổi trạng thái — hai bên kiểm tra lại, chuyển thừa thì hoàn cho nhau rồi '
+                'ghi bằng "Tôi đã thanh toán ngoài hệ thống".',
+                style: TextStyle(color: scheme.onErrorContainer),
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           ..._actions(detail, myMemberId, service),
         ],

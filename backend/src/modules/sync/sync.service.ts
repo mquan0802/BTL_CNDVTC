@@ -39,8 +39,10 @@ const EXPENSES_SQL = `
   GROUP BY e.id
   ORDER BY e.revision`;
 
+// QĐ-G: máy tự tính số dư ngoại tuyến từ `amount`, nên gửi xuống đúng con số được tính vào số dư.
 const SETTLEMENTS_SQL = `
-  SELECT id, payer_member_id, payee_member_id, amount::text AS amount, status, confirmed_at, revision
+  SELECT id, payer_member_id, payee_member_id, COALESCE(actual_amount, amount)::text AS amount,
+         status, confirmed_at, revision
   FROM settlements
   WHERE group_id = $1 AND revision > $2 AND revision <= $3
   ORDER BY revision`;

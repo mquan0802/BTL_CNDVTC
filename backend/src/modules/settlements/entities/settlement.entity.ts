@@ -25,6 +25,13 @@ export class SettlementEntity {
   @Column({ type: 'decimal', precision: 20, scale: 0 })
   amount: string;
 
+  /**
+   * Số thực nhận do ngân hàng báo về (QĐ-G, spec cổng lắng nghe Mục 4.6). NULL với thanh toán
+   * thủ công. Chỉ ghi đúng một lần, lúc chuyển sang COMPLETED. Số dư dùng `actualAmount ?? amount`.
+   */
+  @Column({ name: 'actual_amount', type: 'decimal', precision: 20, scale: 0, nullable: true })
+  actualAmount: string | null;
+
   @Column({ name: 'payment_method', type: 'varchar', length: 20 })
   paymentMethod: SettlementPaymentMethod;
 

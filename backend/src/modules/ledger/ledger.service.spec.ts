@@ -185,7 +185,7 @@ describe('LedgerService', () => {
     const payload = {
       groupId: GROUP_ID,
       actorUserId: ACTOR_A,
-      action: LedgerEntryType.SETTLEMENT_REQUESTED,
+      action: LedgerEntryType.SETTLEMENT_CREATED,
       targetType: 'settlement',
       targetId: EXPENSE_ID
     };
