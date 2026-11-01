@@ -19,6 +19,7 @@ import {
   maxPayableAmount,
   rolesOf,
   SettlementAction,
+  SettlementActionSource,
   SettlementStatus,
   TransitionResult
 } from './settlement-rules';
@@ -91,14 +92,18 @@ export class SettlementsService {
       })
     );
 
-    this.ledgerService.appendAfterCommit({
-      groupId,
-      actorUserId: membership.userId,
-      action: kind === 'manual' ? LedgerEntryType.SETTLEMENT_CREATED : LedgerEntryType.SETTLEMENT_REQUESTED,
-      targetType: LedgerTargetType.SETTLEMENT,
-      targetId: saved.id,
-      afterData: this.toLedgerData(saved)
-    });
+    // Chỉ lời khai "tôi đã trả" mới đáng vào nhật ký. Mở màn QR (PENDING) chưa có tiền nào đi, có thể bỏ dở
+    // hoặc hết hạn — ai tạo, lúc nào, bao nhiêu vẫn còn trong chính bảng settlements.
+    if (kind === 'manual') {
+      this.ledgerService.appendAfterCommit({
+        groupId,
+        actorUserId: membership.userId,
+        action: LedgerEntryType.SETTLEMENT_CREATED,
+        targetType: LedgerTargetType.SETTLEMENT,
+        targetId: saved.id,
+        afterData: this.toLedgerData(saved)
+      });
+    }
 
     return saved;
   }
@@ -127,39 +132,46 @@ export class SettlementsService {
 
     this.assertTransitionOk(evaluateTransition('CONFIRM', settlement.status, rolesOf(settlement, membership.id)));
 
-    return this.completeSettlement(settlementId, settlement.amount, actorUserId);
+    return this.completeSettlement(settlementId, null, actorUserId, 'USER_CLAIM');
   }
 
   /**
-   * Hoàn tất một thanh toán. Hàm dùng chung cho `confirm` (đường thủ công) và webhook
-   * (G3-2): nhận số tiền thực nhận làm tham số (QT-13) và chạy trong transaction của
-   * người gọi. `actorUserId` là người xác nhận (thủ công) hoặc người trả (webhook) — dùng
-   * để ghi nhật ký EXPENSE_LOCKED. Không kiểm lại QT-17: tiền đã đến thật.
+   * Hoàn tất một thanh toán. Dùng chung cho `confirm` (đường thủ công) và đối soát ngân hàng
+   * (spec cổng lắng nghe, Mục 4.5). Chạy trong transaction của người gọi.
+   *
+   * QĐ-G: `amount` (số đã yêu cầu) KHÔNG bao giờ bị sửa. Số thực nhận do ngân hàng báo ghi vào
+   * `actualAmount`, đúng một lần, ngay lúc này; đường thủ công truyền `null` nên cột để NULL và
+   * số dư rơi về `amount`. Không kiểm lại QT-17: tiền đã đến thật.
+   *
+   * `source` ghi vào nhật ký là bằng chứng đứng sau lần hoàn tất này — lời khai của người nhận
+   * hay thông báo ngân hàng thật (Mục 12.6) — bắt buộc truyền, không còn suy ra bằng "có/không
+   * có ghi chú" như trước. `ledgerNote` gộp thêm chi tiết khác vào afterData (mã tham chiếu, đã
+   * thu hồi hay chưa…); không được đặt lại khoá `source`.
    */
   @Transactional()
   async completeSettlement(
     settlementId: string,
-    actualAmount: MoneyString,
-    actorUserId: string
+    actualAmount: MoneyString | null,
+    actorUserId: string,
+    source: SettlementActionSource,
+    ledgerNote?: Record<string, unknown>
   ): Promise<SettlementEntity> {
-    const settlement = await this.settlementRepo.findOne({
-      where: { id: settlementId },
-      lock: { mode: 'pessimistic_write' }
-    });
+    const settlement = await this.findForUpdate(settlementId);
     if (!settlement) throw new NotFoundException('Không tìm thấy thanh toán');
 
     const result = evaluateTransition('COMPLETE', settlement.status, new Set<'SYSTEM'>(['SYSTEM']));
     this.assertTransitionOk(result);
-    const actual = this.parsePositiveAmount(actualAmount);
 
     const before = this.toLedgerData(settlement);
-    settlement.amount = formatMoney(actual);
+    if (actualAmount !== null) {
+      settlement.actualAmount = formatMoney(this.parsePositiveAmount(actualAmount));
+    }
     settlement.status = result.to;
     settlement.confirmedAt = new Date();
     const saved = await this.settlementRepo.save(settlement);
 
     // Cùng transaction: lỗi ở đây thì status ở trên cũng rollback.
-    await this.expensesService.lockAllActiveExpenses(saved.groupId, actorUserId);
+    const lockedExpenseCount = await this.expensesService.lockAllActiveExpenses(saved.groupId);
 
     this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
@@ -168,10 +180,55 @@ export class SettlementsService {
       targetType: LedgerTargetType.SETTLEMENT,
       targetId: saved.id,
       beforeData: before,
-      afterData: this.toLedgerData(saved)
+      afterData: { ...this.toLedgerData(saved), ...ledgerNote, lockedExpenseCount, source }
     });
 
     return saved;
+  }
+
+  /**
+   * Trục A (spec cổng lắng nghe, Mục 9.2): thông báo TIỀN RA trên máy người trả đẩy
+   * PENDING → AWAITING_CONFIRMATION. Không bao giờ COMPLETED và không ghi `actualAmount` —
+   * nó biết tiền đã đi, không biết bao nhiêu đã đến. Chạy trong transaction của người gọi.
+   *
+   * Chỗ gọi duy nhất là đối soát ngân hàng, nên `source: 'BANK_NOTIFICATION'` gắn cứng (Mục
+   * 12.6) — khác `markPaid` (người trả tự bấm, qua `applyTransition`).
+   */
+  @Transactional()
+  async markPaidBySystem(
+    settlementId: string,
+    actorUserId: string,
+    ledgerNote?: Record<string, unknown>
+  ): Promise<SettlementEntity> {
+    const settlement = await this.findForUpdate(settlementId);
+    if (!settlement) throw new NotFoundException('Không tìm thấy thanh toán');
+
+    const result = evaluateTransition('MARK_PAID', settlement.status, new Set<'SYSTEM'>(['SYSTEM']));
+    this.assertTransitionOk(result);
+
+    const before = this.toLedgerData(settlement);
+    settlement.status = result.to;
+    const saved = await this.settlementRepo.save(settlement);
+
+    this.ledgerService.appendAfterCommit({
+      groupId: saved.groupId,
+      actorUserId,
+      action: LedgerEntryType.SETTLEMENT_MARKED_PAID,
+      targetType: LedgerTargetType.SETTLEMENT,
+      targetId: saved.id,
+      beforeData: before,
+      afterData: { ...this.toLedgerData(saved), ...ledgerNote, source: 'BANK_NOTIFICATION' }
+    });
+    return saved;
+  }
+
+  /**
+   * Khoá dòng (SELECT … FOR UPDATE) cho đối soát ngân hàng — không kiểm thành viên như
+   * `loadForWrite`, vì người gọi tự kiểm chủ thiết bị bên trong cùng khoá. TypeORM ném lỗi
+   * nếu gọi ngoài transaction, nên luôn gọi bên trong một `@Transactional()`.
+   */
+  findForUpdate(settlementId: string): Promise<SettlementEntity | null> {
+    return this.settlementRepo.findOne({ where: { id: settlementId }, lock: { mode: 'pessimistic_write' } });
   }
 
   /**
@@ -237,7 +294,9 @@ export class SettlementsService {
       targetType: LedgerTargetType.SETTLEMENT,
       targetId: saved.id,
       beforeData: before,
-      afterData: this.toLedgerData(saved)
+      // Chỉ MARK_PAID có đường hệ thống song song (markPaidBySystem); qua applyTransition luôn là
+      // người tự bấm — gắn nhãn để mọi dòng SETTLEMENT_MARKED_PAID/DECLINED/CANCELLED nhất quán (Mục 12.6).
+      afterData: { ...this.toLedgerData(saved), source: 'USER_CLAIM' }
     });
     return saved;
   }
@@ -345,6 +404,7 @@ export class SettlementsService {
     return {
       status: s.status,
       amount: s.amount,
+      actualAmount: s.actualAmount,
       payerMemberId: s.payerMemberId,
       payeeMemberId: s.payeeMemberId,
       paymentMethod: s.paymentMethod

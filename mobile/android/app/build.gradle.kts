@@ -48,3 +48,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Chỉ cho unit test JVM của listener (src/test/kotlin). Mã chạy trên máy không thêm thư viện nào.
+    testImplementation("junit:junit:4.13.2")
+}

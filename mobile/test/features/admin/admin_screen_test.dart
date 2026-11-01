@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/features/admin/data/bank_rules_admin_service.dart';
 import 'package:group_expense/features/admin/presentation/admin_screen.dart';
 import 'package:group_expense/features/share_channels/data/share_channels_service.dart';
 
@@ -49,8 +50,39 @@ class FakeAdminShareChannelsService implements ShareChannelsService {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class FakeBankRulesAdminService implements BankRulesAdminService {
+  final updates = <String, Map<String, dynamic>>{};
+
+  @override
+  Future<List<BankRule>> listAll() async => const [
+        BankRule(
+          id: 'r1',
+          code: 'MB_PUSH',
+          label: 'MB Bank (app)',
+          channel: 'PUSH',
+          packageName: 'com.mbmobile',
+          creditAmountPattern: r'\+([\d.,]+)\s*VND',
+          debitAmountPattern: null,
+          sampleText: 'GD: +2,000VND ND: BTL7K3M4X',
+          debitSampleText: null,
+          enabled: true,
+          pendingFailures: 3,
+        ),
+      ];
+
+  @override
+  Future<BankRule> update(String id, Map<String, dynamic> body) async {
+    updates[id] = body;
+    return (await listAll()).first;
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late FakeAdminShareChannelsService fake;
+  late FakeBankRulesAdminService rulesFake;
 
   Future<void> pumpAdmin(WidgetTester tester) async {
     tester.view.physicalSize = const Size(800, 1600);
@@ -59,23 +91,29 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [shareChannelsServiceProvider.overrideWithValue(fake)],
+        overrides: [
+          shareChannelsServiceProvider.overrideWithValue(fake),
+          bankRulesAdminServiceProvider.overrideWithValue(rulesFake),
+        ],
         child: const MaterialApp(home: AdminScreen()),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  setUp(() => fake = FakeAdminShareChannelsService());
+  setUp(() {
+    fake = FakeAdminShareChannelsService();
+    rulesFake = FakeBankRulesAdminService();
+  });
 
   testWidgets('liệt kê mọi kênh kể cả đang tắt, kèm hai khối đang phát triển', (tester) async {
     await pumpAdmin(tester);
 
     expect(find.text('SMS / Tin nhắn'), findsOneWidget);
     expect(find.text('Zalo'), findsOneWidget);
-    expect(find.text('Cấu hình hệ thống'), findsOneWidget);
+    expect(find.text('Cấu hình ngân hàng'), findsOneWidget);
     expect(find.text('Đẩy thông báo'), findsOneWidget);
-    expect(find.text('Đang trong quá trình phát triển'), findsNWidgets(2));
+    expect(find.text('Đang trong quá trình phát triển'), findsOneWidget);
   });
 
   testWidgets('gạt switch gửi PATCH enabled và cập nhật danh sách', (tester) async {
@@ -91,7 +129,7 @@ void main() {
   testWidgets('thêm kênh mới qua form rồi thấy ngay trong danh sách', (tester) async {
     await pumpAdmin(tester);
 
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Mã kênh (key)'), 'telegram');
@@ -106,5 +144,21 @@ void main() {
     expect(fake.creates.single, containsPair('key', 'telegram'));
     expect(fake.creates.single, containsPair('launchType', 'url_template'));
     expect(find.text('Telegram'), findsOneWidget);
+  });
+
+  testWidgets('hiện quy tắc ngân hàng kèm huy hiệu số sự kiện chưa đọc được', (tester) async {
+    await pumpAdmin(tester);
+
+    expect(find.text('MB Bank (app)'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+  });
+
+  testWidgets('gạt công tắc quy tắc ngân hàng gửi enabled=false', (tester) async {
+    await pumpAdmin(tester);
+
+    await tester.tap(find.byType(Switch).last);
+    await tester.pumpAndSettle();
+
+    expect(rulesFake.updates['r1'], {'enabled': false});
   });
 }

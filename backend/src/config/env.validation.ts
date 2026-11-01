@@ -35,6 +35,9 @@ export const envValidationSchema = Joi.object({
   JWT_ACCESS_SECRET: Joi.string().min(32).required(),
   JWT_REFRESH_SECRET: Joi.string().min(32).required(),
 
+  // Ai có khoá này là suy ra được secret của mọi thiết bị lắng nghe — cùng mức với khoá JWT.
+  LISTENER_MASTER_KEY: Joi.string().min(32).required(),
+
   CLOUDINARY_CLOUD_NAME: Joi.string().required(),
   CLOUDINARY_API_KEY: Joi.string().required(),
   CLOUDINARY_API_SECRET: Joi.string().required(),

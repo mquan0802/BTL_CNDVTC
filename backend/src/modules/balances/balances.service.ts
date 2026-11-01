@@ -139,7 +139,8 @@ export class BalancesService implements BalanceChecker {
     }
 
     for (const s of completedSettlements) {
-      const amt = parseMoney(s.amount);
+      // QĐ-G: số thực nhận (nếu ngân hàng đã báo) thắng số đã yêu cầu.
+      const amt = parseMoney(s.actualAmount ?? s.amount);
       touchSent(s.payerMemberId, amt);
       touchReceived(s.payeeMemberId, amt);
     }

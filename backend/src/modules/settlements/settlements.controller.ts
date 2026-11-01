@@ -57,7 +57,7 @@ export class SettlementsController {
   Lý do tạm đóng createRequest:
   1. Bản chất khác biệt:
      - Thanh toán nhóm (Settlement): Dùng để cân bằng công nợ chung phát sinh từ các khoản chi (Expense).
-       Khi hoàn tất, các khoản chi ACTIVE bị khóa (EXPENSE_LOCKED) và balance nhóm về 0.
+       Khi hoàn tất, các khoản chi ACTIVE bị khóa (LOCKED) và balance nhóm về 0.
      - Yêu cầu thanh toán tay (Payment Request): Thực chất là đòi nợ cá nhân (ví dụ: chuyển nhầm tiền,
        vay mượn riêng ngoài nhóm). Khoản này KHÔNG liên quan đến các khoản chi chung của nhóm.
   2. Xung đột logic khi gộp chung vào bảng settlements:

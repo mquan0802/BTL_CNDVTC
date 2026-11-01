@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../features/bank_listener/data/bank_listener_bridge.dart';
+import '../../../features/bank_listener/domain/bank_listener_setup.dart';
+import '../../../features/profile/presentation/user_profile_notifier.dart';
 import '../../auth/auth_service.dart';
 import '../../format/formatters.dart';
 import '../cache/network_status.dart';
@@ -57,6 +60,18 @@ class _OfflineShellState extends ConsumerState<OfflineShell> with WidgetsBinding
     if (await ref.read(authServiceProvider).checkSession() != AuthStatus.authenticated) return;
     await ref.read(outboxSenderProvider).flush();
     ref.read(groupSyncEngineProvider).syncMyGroups();
+    // Spec cổng lắng nghe Mục 3.5, 12.4: mở app là một mốc xả hàng đợi bên Kotlin, và là lúc tự khôi
+    // phục danh tính thiết bị. Lỗi ở đây (mất mạng, server ngủ) không được làm hỏng lượt đồng bộ
+    // chính — Kotlin tự giữ sự kiện để lần sau.
+    if (ref.read(bankListenerBridgeProvider).isSupported) {
+      final setup = ref.read(bankListenerSetupProvider);
+      // Chờ hồ sơ tải xong để biết tài khoản nào đang đăng nhập; hỏng thì vẫn xả hàng, bỏ phần khôi phục.
+      ref
+          .read(userProfileNotifierProvider.future)
+          .then<String?>((profile) => profile.id, onError: (Object _) => null)
+          .then(setup.syncOnAppStart)
+          .ignore();
+    }
   }
 
   @override

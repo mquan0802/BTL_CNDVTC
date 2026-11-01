@@ -2,14 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../share_channels/data/share_channels_service.dart';
+import '../data/bank_rules_admin_service.dart';
+import 'bank_rule_failures_screen.dart';
+import 'bank_rule_form_screen.dart';
 import 'share_channel_form_screen.dart';
 
 final _adminChannelsProvider = FutureProvider.autoDispose<List<ShareChannel>>(
   (ref) => ref.watch(shareChannelsServiceProvider).adminListAll(),
 );
 
-/// Màn quản trị (Mục 7.10) — chỉ hiện với admin. Lát cắt này chỉ có cấu hình
-/// kênh chia sẻ; hai khối còn lại là placeholder.
+final _adminBankRulesProvider = FutureProvider.autoDispose<List<BankRule>>(
+  (ref) => ref.watch(bankRulesAdminServiceProvider).listAll(),
+);
+
+/// Màn quản trị (Mục 7.10) — chỉ hiện với admin. Hai lát cắt đã có: kênh chia sẻ và cấu hình ngân
+/// hàng (spec cổng lắng nghe Mục 5); "Đẩy thông báo" còn là placeholder.
 class AdminScreen extends ConsumerWidget {
   const AdminScreen({super.key});
 
@@ -31,9 +38,34 @@ class AdminScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _openBankRule(BuildContext context, WidgetRef ref, [BankRule? rule]) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => BankRuleFormScreen(rule: rule)),
+    );
+    if (saved == true) ref.invalidate(_adminBankRulesProvider);
+  }
+
+  Future<void> _openFailures(BuildContext context, WidgetRef ref, BankRule rule) async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => BankRuleFailuresScreen(rule: rule)));
+    ref.invalidate(_adminBankRulesProvider);
+  }
+
+  Future<void> _toggleBankRule(BuildContext context, WidgetRef ref, BankRule rule, bool enabled) async {
+    try {
+      await ref.read(bankRulesAdminServiceProvider).update(rule.id, {'enabled': enabled});
+      ref.invalidate(_adminBankRulesProvider);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không cập nhật được: $e')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final channelsAsync = ref.watch(_adminChannelsProvider);
+    final rulesAsync = ref.watch(_adminBankRulesProvider);
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Quản trị')),
@@ -70,8 +102,56 @@ class AdminScreen extends ConsumerWidget {
               ),
             ),
           ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Cấu hình ngân hàng', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+              TextButton.icon(
+                onPressed: () => _openBankRule(context, ref),
+                icon: const Icon(Icons.add),
+                label: const Text('Thêm'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          rulesAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (err, _) => Text('Không tải được cấu hình ngân hàng: $err'),
+            data: (rules) => rules.isEmpty
+                ? const Text('Chưa có ngân hàng nào. Hứng mẫu thông báo thật rồi bấm Thêm.')
+                : Card(
+                    child: Column(
+                      children: [
+                        for (final rule in rules)
+                          ListTile(
+                            leading: rule.pendingFailures > 0
+                                ? IconButton(
+                                    tooltip: '${rule.pendingFailures} sự kiện chưa đọc được',
+                                    onPressed: () => _openFailures(context, ref, rule),
+                                    icon: Badge(
+                                      label: Text('${rule.pendingFailures}'),
+                                      child: Icon(Icons.error_outline_rounded, color: scheme.error),
+                                    ),
+                                  )
+                                : const Icon(Icons.account_balance_outlined),
+                            title: Text(rule.label),
+                            subtitle: Text('${rule.code} · ${rule.channel} · ${rule.packageName}'),
+                            onTap: () => _openBankRule(context, ref, rule),
+                            trailing: Switch(
+                              value: rule.enabled,
+                              onChanged: (value) => _toggleBankRule(context, ref, rule, value),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
           const SizedBox(height: 16),
-          const _ComingSoonCard(title: 'Cấu hình hệ thống', icon: Icons.settings_outlined),
           const _ComingSoonCard(title: 'Đẩy thông báo', icon: Icons.notifications_active_outlined),
         ],
       ),

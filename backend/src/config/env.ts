@@ -65,6 +65,15 @@ export const env = {
       .filter((email) => email.length > 0)
   },
 
+  listener: {
+    /**
+     * Khoá gốc suy ra secret của từng thiết bị lắng nghe (spec cổng lắng nghe, Mục 2.2).
+     * Đổi khoá = MỌI máy phải đăng ký lại. Giá trị mặc định chỉ để test chạy được; Joi bắt
+     * buộc giá trị thật ở mọi môi trường khởi động app.
+     */
+    masterKey: process.env.LISTENER_MASTER_KEY ?? 'change-me-listener-master-key-0000'
+  },
+
   log: {
     level: process.env.LOG_LEVEL ?? 'log'
   }

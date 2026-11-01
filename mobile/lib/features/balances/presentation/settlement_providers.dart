@@ -22,3 +22,8 @@ final suggestionsProvider = FutureProvider.autoDispose.family<List<SettlementSug
 final settlementDetailProvider = FutureProvider.autoDispose.family<SettlementDetail, String>(
   (ref, settlementId) => ref.watch(balancesServiceProvider).getSettlement(settlementId),
 );
+
+/// Số sự kiện ngân hàng về sau khi thanh toán đã kết thúc (spec cổng lắng nghe Mục 6.2).
+final settlementBankWarningsProvider = FutureProvider.autoDispose.family<int, String>(
+  (ref, settlementId) => ref.watch(balancesServiceProvider).getBankWarnings(settlementId),
+);

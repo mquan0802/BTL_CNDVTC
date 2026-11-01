@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/bank_listener/presentation/bank_listener_screen.dart';
 import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/my_groups_screen.dart';
@@ -119,6 +120,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdminScreen(),
       ),
 
+      // ── Tự động ghi nhận thanh toán (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: AppRoute.bankListener,
+        name: 'bank-listener',
+        builder: (context, state) => const BankListenerScreen(),
+      ),
+
       // ── Tạo/sửa khoản chi (ngoài shell, có nút quay lại) ──
       // groupId tùy chọn: có sẵn khi mở từ trong một nhóm cụ thể (nút "Thêm
       // khoản chi" / FAB / sửa 1 dòng), không có khi mở từ nút "Thêm chi
@@ -157,5 +165,6 @@ class AppRoute {
   static const String profile = '/profile';
   static const String login = '/login';
   static const String admin = '/admin';
+  static const String bankListener = '/bank-listener';
   static const String createExpense = '/expenses/new';
 }

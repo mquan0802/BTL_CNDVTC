@@ -95,4 +95,15 @@ describe('SyncService.getChanges (Postgres thật)', () => {
     expect(pages).toBe(3);
     expect(seen.sort()).toEqual([...ctx.ids].sort());
   });
+
+  it('thanh toán hoàn tất với số thực nhận: amount gửi xuống máy là số được tính vào số dư (QĐ-G)', async () => {
+    const ctx = await setup(1); // A trả 10.000 chia đôi → B nợ A 5.000
+    const bMembership = await membershipOf(ds, ctx.groupId, ctx.b.userId);
+    const s = await settlements.createSelfPay(bMembership, { toMemberId: ctx.a.memberId, amount: '5000' });
+    await settlements.completeSettlement(s.id, '3000', ctx.a.userId, 'BANK_NOTIFICATION');
+
+    const result = await sync.getChanges(ctx.groupId, 0, 200);
+
+    expect(result.settlements.find((x) => x.id === s.id)?.amount).toBe('3000');
+  });
 });

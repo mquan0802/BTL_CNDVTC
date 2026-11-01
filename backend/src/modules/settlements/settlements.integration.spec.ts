@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { BalancesService } from 'src/modules/balances/balances.service';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
@@ -137,16 +138,20 @@ describe('Settlements — kiểm thử tích hợp (Postgres thật)', () => {
     expect(entries).toBe(0);
   });
 
-  it('nhật ký SETTLEMENT_CONFIRMED và EXPENSE_LOCKED được ghi SAU commit', async () => {
+  it('một thanh toán = MỘT dòng nhật ký SETTLEMENT_CONFIRMED (kèm số khoản chi bị khoá), ghi SAU commit', async () => {
     const ctx = await setupGroup();
     const s = await bPaysA(ctx);
     await settlements.confirm(s.id, ctx.a.userId);
 
     await eventually(async () => {
       const repo = ds.getRepository(LedgerEntryEntity);
-      expect(await repo.count({ where: { targetId: s.id, action: LedgerEntryType.SETTLEMENT_CONFIRMED } })).toBe(1);
-      expect(await repo.count({ where: { targetId: ctx.expenseId, action: LedgerEntryType.EXPENSE_LOCKED } })).toBe(1);
+      const confirmed = await repo.find({ where: { targetId: s.id, action: LedgerEntryType.SETTLEMENT_CONFIRMED } });
+      expect(confirmed).toHaveLength(1);
+      expect(confirmed[0].afterData).toMatchObject({ lockedExpenseCount: 1 });
     });
+    // Khoá hàng loạt không để lại dòng nhật ký riêng cho từng khoản chi: chỉ còn dòng lúc tạo.
+    const expenseEntries = await ds.getRepository(LedgerEntryEntity).find({ where: { targetId: ctx.expenseId } });
+    expect(expenseEntries.map((e) => e.action)).toEqual([LedgerEntryType.EXPENSE_CREATED]);
   });
 
   it('nhật ký lỗi không làm hỏng nghiệp vụ: confirm vẫn thành công', async () => {
@@ -192,5 +197,31 @@ describe('Settlements — kiểm thử tích hợp (Postgres thật)', () => {
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);
     expect(rejected[0].reason).toMatchObject({ errorCode: 'INVALID_TRANSITION' });
+  });
+
+  it('hoàn tất với số thực nhận: amount giữ nguyên, actual_amount ghi số thật, số dư tính theo số thật (QĐ-G)', async () => {
+    const ctx = await setupGroup();
+    const bMembership = await membershipOf(ds, ctx.groupId, ctx.b.userId);
+    const s = await settlements.createSelfPay(bMembership, { toMemberId: ctx.a.memberId, amount: '30000' });
+
+    await settlements.completeSettlement(s.id, '20000', ctx.a.userId, 'BANK_NOTIFICATION');
+
+    const row = await ds.getRepository(SettlementEntity).findOneByOrFail({ id: s.id });
+    expect(row.amount).toBe('30000');
+    expect(row.actualAmount).toBe('20000');
+    const balances = await moduleRef.get(BalancesService).getBalances(ctx.groupId);
+    expect(balances[ctx.b.memberId]).toBe('-10000');
+    expect(balances[ctx.a.memberId]).toBe('40000');
+  });
+
+  it('xác nhận thủ công để actual_amount NULL, số dư tính theo amount', async () => {
+    const ctx = await setupGroup();
+    const s = await bPaysA(ctx);
+    await settlements.confirm(s.id, ctx.a.userId);
+
+    const row = await ds.getRepository(SettlementEntity).findOneByOrFail({ id: s.id });
+    expect(row.actualAmount).toBeNull();
+    const balances = await moduleRef.get(BalancesService).getBalances(ctx.groupId);
+    expect(balances[ctx.b.memberId]).toBe('0');
   });
 });

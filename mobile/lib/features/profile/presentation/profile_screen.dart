@@ -9,6 +9,8 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
+import '../../bank_listener/data/bank_listener_bridge.dart';
+import '../../bank_listener/presentation/listener_hints.dart';
 import '../../friends/data/friends_service.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/payout_account_service.dart';
@@ -161,6 +163,25 @@ class ProfileScreen extends ConsumerWidget {
                   ],
                 ),
 
+                const SizedBox(height: 24),
+
+                // Spec cổng lắng nghe Mục 9.5: trạng thái thật mỗi lần render, không theo cờ tự nhớ.
+                _buildCardGroup(
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  children: [
+                    _buildListTile(
+                      icon: Icons.notifications_active_outlined,
+                      iconBgColor: tileIconBg,
+                      iconColor: tileIconColor,
+                      title: 'Tự động ghi nhận thanh toán',
+                      subtitle: listenerTileSubtitle(ref.watch(listenerStatusProvider).value),
+                      titleColor: titleColor,
+                      subtitleColor: subtitleColor,
+                      onTap: () => context.push(AppRoute.bankListener),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 24),
 
                 if (profile.isAdmin) ...[

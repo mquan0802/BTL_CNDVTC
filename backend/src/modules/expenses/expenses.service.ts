@@ -322,30 +322,17 @@ export class ExpensesService {
   /**
    * Mục 7.4: khi một thanh toán của nhóm chuyển sang hoàn tất, mọi khoản chi đang
    * ACTIVE chuyển sang LOCKED. Module settlements gọi hàm này bên trong transaction
-   * xác nhận thanh toán, với `actorUserId` là người xác nhận.
+   * xác nhận thanh toán. Không ghi nhật ký: một lần thanh toán là một sự kiện, và người gọi ghi
+   * đúng một dòng SETTLEMENT_CONFIRMED kèm số khoản chi vừa bị khoá (trả về ở đây).
    */
-  async lockAllActiveExpenses(groupId: string, actorUserId: string): Promise<number> {
+  async lockAllActiveExpenses(groupId: string): Promise<number> {
     const result = await this.expenseRepo
       .createQueryBuilder()
       .update(ExpenseEntity)
       .set({ status: 'LOCKED', version: () => 'version + 1' })
       .where('group_id = :groupId AND status = :status', { groupId, status: 'ACTIVE' })
-      .returning('id')
       .execute();
-
-    const ids = (result.raw as { id: string }[]).map((r) => r.id);
-    for (const id of ids) {
-      this.ledgerService.appendAfterCommit({
-        groupId,
-        actorUserId,
-        action: LedgerEntryType.EXPENSE_LOCKED,
-        targetType: LedgerTargetType.EXPENSE,
-        targetId: id,
-        beforeData: { status: 'ACTIVE' },
-        afterData: { status: 'LOCKED' }
-      });
-    }
-    return ids.length;
+    return result.affected ?? 0;
   }
 
   /**
