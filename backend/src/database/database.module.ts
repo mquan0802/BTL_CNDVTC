@@ -30,6 +30,9 @@ import { createTransactionalDataSource } from './transactional.config';
 
         autoLoadEntities: true,
         migrations: [__dirname + '/migrations/*{.ts,.js}'],
+        // Image production không có ts-node và thư mục src nên `npm run migration:run` không chạy được
+        // trên Render; app tự áp migration còn thiếu lúc khởi động. Không có gì chờ thì không làm gì.
+        migrationsRun: true,
 
         // Xem giải thích trong data-source.ts: schema chỉ đổi bằng migration.
         synchronize: config.get<boolean>('database.synchronize'),
