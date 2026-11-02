@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { ForbiddenException, Injectable, OnModuleInit } from '@nestjs/common';
 import { v2 as cloudinary, type UploadApiErrorResponse, type UploadApiResponse } from 'cloudinary';
 import { Readable } from 'stream';
 
@@ -17,10 +17,8 @@ export class CloudinaryService implements OnModuleInit {
   /**
    * Upload ảnh từ buffer của Multer lên Cloudinary.
    */
-  async uploadImage(
-    file: Express.Multer.File,
-    folder = env.cloudinary.mainFolder
-  ): Promise<{ url: string; publicId: string }> {
+  async uploadImage(file: Express.Multer.File, userId: string): Promise<{ url: string; publicId: string }> {
+    const folder = this.userFolder(userId);
     const result = await this.uploadToCloudinary(file.buffer, folder);
 
     return {
@@ -32,8 +30,15 @@ export class CloudinaryService implements OnModuleInit {
   /**
    * Xóa ảnh trên Cloudinary theo public_id.
    */
-  async deleteImage(publicId: string): Promise<void> {
+  async deleteImage(publicId: string, userId: string): Promise<void> {
+    if (!publicId.startsWith(`${this.userFolder(userId)}/`)) {
+      throw new ForbiddenException('Bạn không có quyền xóa ảnh này');
+    }
     await cloudinary.uploader.destroy(publicId);
+  }
+
+  private userFolder(userId: string): string {
+    return `${env.cloudinary.mainFolder.replace(/\/+$/, '')}/${userId}`;
   }
 
   private uploadToCloudinary(buffer: Buffer, folder: string): Promise<UploadApiResponse> {

@@ -11,7 +11,9 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
 import '../../friends/data/friends_service.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
+import '../data/payout_account_service.dart';
 import '../data/profile_storage.dart';
+import '../domain/payout_account.dart';
 import '../domain/user_profile.dart';
 import 'user_profile_notifier.dart';
 
@@ -110,6 +112,15 @@ class ProfileScreen extends ConsumerWidget {
                           ),
                         );
                       },
+                    ),
+                    Divider(height: 1, indent: 64, color: dividerColor),
+                    _buildPayoutAccountTile(
+                      context,
+                      ref,
+                      tileIconBg: tileIconBg,
+                      tileIconColor: tileIconColor,
+                      titleColor: titleColor,
+                      subtitleColor: subtitleColor,
                     ),
                     Divider(height: 1, indent: 64, color: dividerColor),
                     _buildListTile(
@@ -498,6 +509,74 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
+  /// Tile "Tài khoản nhận tiền" — đọc `payoutAccountProvider` riêng, không
+  /// qua `UserProfileNotifier`, vì dữ liệu này hiếm đổi và chỉ cần mới nhất
+  /// khi mở dialog chỉnh sửa, không cần cache offline như các tùy chọn khác.
+  Widget _buildPayoutAccountTile(
+    BuildContext context,
+    WidgetRef ref, {
+    required Color tileIconBg,
+    required Color tileIconColor,
+    required Color titleColor,
+    required Color subtitleColor,
+  }) {
+    final payoutAsync = ref.watch(payoutAccountProvider);
+
+    return payoutAsync.when(
+      loading: () => _buildListTile(
+        icon: Icons.account_balance_outlined,
+        iconBgColor: tileIconBg,
+        iconColor: tileIconColor,
+        title: 'Tài khoản nhận tiền',
+        subtitle: 'Đang tải...',
+        titleColor: titleColor,
+        subtitleColor: subtitleColor,
+        trailing: const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+      error: (err, stack) => _buildListTile(
+        icon: Icons.account_balance_outlined,
+        iconBgColor: tileIconBg,
+        iconColor: tileIconColor,
+        title: 'Tài khoản nhận tiền',
+        subtitle: 'Không tải được — chạm để thử lại',
+        titleColor: titleColor,
+        subtitleColor: subtitleColor,
+        onTap: () => ref.invalidate(payoutAccountProvider),
+      ),
+      data: (account) => _buildListTile(
+        icon: Icons.account_balance_outlined,
+        iconBgColor: tileIconBg,
+        iconColor: tileIconColor,
+        title: 'Tài khoản nhận tiền',
+        subtitle: account == null
+            ? 'Chưa thiết lập — cần để nhận thanh toán tự động qua QR'
+            : '${account.bankCode} •• ${_lastDigits(account.accountNumber)}',
+        titleColor: titleColor,
+        subtitleColor: subtitleColor,
+        onTap: () => _showEditPayoutAccountDialog(context, ref, account),
+      ),
+    );
+  }
+
+  /// 4 số cuối để hiện gợi nhớ mà không phô hết số tài khoản trên danh sách.
+  String _lastDigits(String accountNumber) =>
+      accountNumber.length <= 4 ? accountNumber : accountNumber.substring(accountNumber.length - 4);
+
+  void _showEditPayoutAccountDialog(
+    BuildContext context,
+    WidgetRef ref,
+    PayoutAccount? currentAccount,
+  ) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => _EditPayoutAccountDialog(currentAccount: currentAccount),
+    );
+  }
+
   Widget _buildCardGroup({
     required List<Widget> children,
     required Color cardBg,
@@ -664,6 +743,8 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   late TextEditingController _nameController;
 
   String? _uploadedAvatarUrl;
+  XFile? _pickedImage;
+  Uint8List? _pickedImageBytes;
   bool _isUploadingImage = false;
   bool _isSaving = false;
 
@@ -683,9 +764,15 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   Future<void> _handleSave() async {
     setState(() => _isSaving = true);
     try {
+      var avatarUrl = _uploadedAvatarUrl;
+      if (_pickedImage != null) {
+        setState(() => _isUploadingImage = true);
+        avatarUrl = await _uploadImage(_pickedImage!);
+      }
+
       await widget.ref.read(userProfileNotifierProvider.notifier).updateProfile(
             name: _nameController.text.trim(),
-            avatarUrl: _uploadedAvatarUrl,
+            avatarUrl: avatarUrl,
           );
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -698,12 +785,17 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _isUploadingImage = false;
+        });
+      }
     }
   }
 
-  /// Chọn ảnh từ thiết bị và upload ngay lên Cloudinary qua API POST /upload/image
-  Future<void> _pickAndUploadImage() async {
+  /// Chỉ chọn ảnh để xem trước — chưa upload lên Cloudinary.
+  Future<void> _pickImage() async {
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(
       source: ImageSource.gallery,
@@ -712,53 +804,38 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
 
     if (pickedFile == null) return;
 
-    setState(() => _isUploadingImage = true);
+    final bytes = await pickedFile.readAsBytes();
+    setState(() {
+      _pickedImage = pickedFile;
+      _pickedImageBytes = bytes;
+    });
+  }
 
-    try {
-      final dio = widget.ref.read(dioProvider);
-      final fileData = await MultipartFile.fromFile(
-        pickedFile.path,
-        filename: pickedFile.name,
-      );
-
-      final formData = FormData.fromMap({'file': fileData});
-      final response = await dio.post<Map<String, dynamic>>(
-        '/upload/image',
-        data: formData,
-      );
-
-      final payload = response.data ?? {};
-      final data = payload['data'] is Map<String, dynamic>
-          ? payload['data'] as Map<String, dynamic>
-          : payload;
-
-      final imageUrl = data['secure_url'] as String? ?? data['url'] as String?;
-
-      if (imageUrl != null && imageUrl.isNotEmpty) {
-        setState(() {
-          _uploadedAvatarUrl = imageUrl;
-        });
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Tải ảnh lên thành công! Bấm "Lưu" để cập nhật hồ sơ.'),
-              backgroundColor: Color(0xFF006839),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Lỗi tải ảnh lên Cloudinary: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isUploadingImage = false);
+  /// Upload ảnh đã chọn lên Cloudinary qua API POST /upload/image, trả về URL.
+  Future<String> _uploadImage(XFile file) async {
+    final dio = widget.ref.read(dioProvider);
+    final bytes = await file.readAsBytes();
+    if (bytes.length > 1024 * 1024) {
+      throw Exception('Ảnh vượt quá giới hạn 1MB');
     }
+    final formData = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: file.name),
+    });
+    final response = await dio.post<Map<String, dynamic>>(
+      '/upload/image',
+      data: formData,
+    );
+
+    final payload = response.data ?? {};
+    final data = payload['data'] is Map<String, dynamic>
+        ? payload['data'] as Map<String, dynamic>
+        : payload;
+
+    final imageUrl = data['secure_url'] as String? ?? data['url'] as String?;
+    if (imageUrl == null || imageUrl.isEmpty) {
+      throw Exception('Không lấy được đường dẫn ảnh sau khi tải lên');
+    }
+    return imageUrl;
   }
 
   @override
@@ -778,19 +855,22 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
           children: [
             // Avatar picker với icon camera
             GestureDetector(
-              onTap: _isUploadingImage ? null : _pickAndUploadImage,
+              onTap: _isUploadingImage || _isSaving ? null : _pickImage,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   CircleAvatar(
                     radius: 44,
                     backgroundColor: primaryGreen.withValues(alpha: 0.1),
-                    backgroundImage: _uploadedAvatarUrl != null &&
-                            _uploadedAvatarUrl!.isNotEmpty
-                        ? NetworkImage(_uploadedAvatarUrl!)
-                        : null,
-                    child: _uploadedAvatarUrl == null ||
-                            _uploadedAvatarUrl!.isEmpty
+                    backgroundImage: _pickedImageBytes != null
+                        ? MemoryImage(_pickedImageBytes!)
+                        : (_uploadedAvatarUrl != null &&
+                                _uploadedAvatarUrl!.isNotEmpty
+                            ? NetworkImage(_uploadedAvatarUrl!)
+                            : null) as ImageProvider?,
+                    child: _pickedImageBytes == null &&
+                            (_uploadedAvatarUrl == null ||
+                                _uploadedAvatarUrl!.isEmpty)
                         ? Icon(Icons.person, size: 48, color: primaryGreen)
                         : null,
                   ),
@@ -834,7 +914,9 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
             Text(
               _isUploadingImage
                   ? 'Đang tải ảnh lên Cloudinary...'
-                  : 'Chạm vào ảnh để thay đổi',
+                  : (_pickedImage != null
+                      ? 'Ảnh sẽ được tải lên khi bấm "Lưu"'
+                      : 'Chạm vào ảnh để thay đổi'),
               style: TextStyle(
                 fontSize: 12,
                 color: _isUploadingImage ? primaryGreen : colorScheme.onSurfaceVariant,
@@ -912,3 +994,143 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     );
   }
 }
+
+/// Dialog chỉnh sửa tài khoản nhận tiền — bank từ `GET /users/banks`, số tài
+/// khoản và tên chủ tài khoản. Lưu gọi `PUT /users/me/payout-account` rồi
+/// làm mới `payoutAccountProvider` để tile tự cập nhật.
+class _EditPayoutAccountDialog extends ConsumerStatefulWidget {
+  const _EditPayoutAccountDialog({required this.currentAccount});
+
+  final PayoutAccount? currentAccount;
+
+  @override
+  ConsumerState<_EditPayoutAccountDialog> createState() => _EditPayoutAccountDialogState();
+}
+
+class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDialog> {
+  late final TextEditingController _accountNumberController;
+  late final TextEditingController _accountNameController;
+  String? _selectedBankCode;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedBankCode = widget.currentAccount?.bankCode;
+    _accountNumberController = TextEditingController(text: widget.currentAccount?.accountNumber ?? '');
+    _accountNameController = TextEditingController(text: widget.currentAccount?.accountName ?? '');
+  }
+
+  @override
+  void dispose() {
+    _accountNumberController.dispose();
+    _accountNameController.dispose();
+    super.dispose();
+  }
+
+  bool get _canSave =>
+      _selectedBankCode != null &&
+      _accountNumberController.text.trim().isNotEmpty &&
+      _accountNameController.text.trim().isNotEmpty;
+
+  Future<void> _handleSave() async {
+    if (!_canSave) return;
+    setState(() => _isSaving = true);
+    try {
+      await ref.read(payoutAccountServiceProvider).upsertPayoutAccount(
+            bankCode: _selectedBankCode!,
+            accountNumber: _accountNumberController.text.trim(),
+            accountName: _accountNameController.text.trim(),
+          );
+      ref.invalidate(payoutAccountProvider);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Lỗi cập nhật tài khoản nhận tiền: $e'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final banksAsync = ref.watch(_banksProvider);
+
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Text('Tài khoản nhận tiền'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Cần thiết lập để nhận thanh toán tự động qua mã QR trong nhóm.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            banksAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, stack) => Text('Không tải được danh sách ngân hàng: $err'),
+              data: (banks) => DropdownButtonFormField<String>(
+                initialValue: _selectedBankCode,
+                decoration: const InputDecoration(labelText: 'Ngân hàng', border: OutlineInputBorder()),
+                items: [
+                  for (final bank in banks) DropdownMenuItem(value: bank.code, child: Text(bank.name)),
+                ],
+                onChanged: (value) => setState(() => _selectedBankCode = value),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _accountNumberController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Số tài khoản', border: OutlineInputBorder()),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _accountNameController,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Tên chủ tài khoản',
+                hintText: 'NGUYEN VAN AN',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: _isSaving || !_canSave ? null : _handleSave,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Text('Lưu'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Danh sách ngân hàng cho dropdown — tĩnh, không đổi trong một phiên dùng
+/// app, nên không cần `autoDispose` hay làm mới sau khi lưu.
+final _banksProvider = FutureProvider<List<Bank>>((ref) {
+  return ref.watch(payoutAccountServiceProvider).getBanks();
+});

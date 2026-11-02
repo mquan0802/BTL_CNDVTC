@@ -16,6 +16,17 @@ describe('transactional service methods', () => {
       return decorator.mock.calls[0]?.[1];
     });
 
-    expect(decoratedMethods).toEqual(['createGroup', 'googleSignIn', 'refresh']);
+    expect(decoratedMethods).toEqual([
+      'createGroup',
+      'addMember',
+      'removeMember',
+      'archiveGroup',
+      'unarchiveGroup',
+      'googleSignIn',
+      'refresh',
+      'setAccountStatus',
+      'signOut',
+      'signOutAll'
+    ]);
   });
 });

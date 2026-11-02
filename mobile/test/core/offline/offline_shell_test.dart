@@ -7,34 +7,66 @@ import 'package:group_expense/core/offline/cache/group_sync_engine.dart';
 import 'package:group_expense/core/auth/auth_service.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
+import 'package:group_expense/core/offline/queue/outbox_store.dart';
 import 'package:group_expense/core/offline/widgets/offline_shell.dart';
+import 'package:group_expense/features/profile/domain/user_profile.dart';
+import 'package:group_expense/features/profile/presentation/user_profile_notifier.dart';
 
 import '../../support/in_memory_local_store.dart';
+import '../../support/offline_fakes.dart';
 
 class _CountingEngine implements GroupSyncEngine {
-  int syncAllCalls = 0;
+  _CountingEngine(this.log);
+
+  final List<String> log;
+  int get syncAllCalls => log.where((e) => e == 'sync').length;
 
   @override
-  Future<void> syncMyGroups({bool force = false}) async => syncAllCalls++;
+  Future<void> syncMyGroups({bool force = false}) async => log.add('sync');
+
+  @override
+  Future<void> refresh(String groupId, {bool verify = false, bool force = false}) async {}
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _LoggingSender extends CountingOutboxSender {
+  _LoggingSender(this.log);
+
+  final List<String> log;
+
+  @override
+  Future<void> flush() async {
+    await super.flush();
+    log.add('flush');
+  }
+}
+
+class _Me extends UserProfileNotifier {
+  @override
+  Future<UserProfile> build() async => const UserProfile(id: 'u1', name: 'An', email: 'an@x');
+}
+
 void main() {
   late StreamController<bool> connectivity;
+  late List<String> log;
   late _CountingEngine engine;
+  late _LoggingSender sender;
   late ProviderContainer container;
 
   Future<void> pump(WidgetTester tester) async {
     connectivity = StreamController<bool>();
-    engine = _CountingEngine();
+    log = <String>[];
+    engine = _CountingEngine(log);
+    sender = _LoggingSender(log);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           localStoreProvider.overrideWithValue(InMemoryLocalStore()),
           connectivityChangesProvider.overrideWithValue(connectivity.stream),
           groupSyncEngineProvider.overrideWithValue(engine),
+          outboxSenderProvider.overrideWithValue(sender),
           authServiceProvider.overrideWithValue(_SignedInAuth()),
         ],
         child: const MaterialApp(home: OfflineShell(child: Text('nội dung'))),
@@ -54,11 +86,21 @@ void main() {
     expect(find.textContaining('Ngoại tuyến'), findsOneWidget);
   });
 
-  testWidgets('có kết nối lại → tự đồng bộ mọi nhóm', (tester) async {
+  testWidgets('có kết nối lại → gửi hàng đợi TRƯỚC rồi mới kéo dữ liệu', (tester) async {
     await pump(tester);
     connectivity.add(true);
+    await tester.pumpAndSettle();
+    expect(log, ['flush', 'sync']);
+  });
+
+  testWidgets('app xuống nền → dừng hẹn giờ thử lại; quay lại → gửi tiếp', (tester) async {
+    await pump(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
-    expect(engine.syncAllCalls, 1);
+    expect(sender.cancels, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(log, ['flush', 'sync']);
   });
 
   testWidgets('trạng thái chuyển offline → online (do request thành công) → tự đồng bộ', (tester) async {
@@ -94,13 +136,16 @@ void main() {
 
   testWidgets('chưa đăng nhập (đang ở màn đăng nhập): khởi động và quay lại foreground không gọi đồng bộ', (tester) async {
     connectivity = StreamController<bool>();
-    engine = _CountingEngine();
+    log = <String>[];
+    engine = _CountingEngine(log);
+    sender = _LoggingSender(log);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           localStoreProvider.overrideWithValue(InMemoryLocalStore()),
           connectivityChangesProvider.overrideWithValue(connectivity.stream),
           groupSyncEngineProvider.overrideWithValue(engine),
+          outboxSenderProvider.overrideWithValue(sender),
           authServiceProvider.overrideWithValue(_SignedOutAuth()),
         ],
         child: const MaterialApp(home: OfflineShell(child: Text('màn đăng nhập'))),
@@ -111,6 +156,48 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(engine.syncAllCalls, 0);
+  });
+
+  testWidgets('tạo khoản chi lúc mất mạng, có mạng trở lại → tự gửi lên không cần bấm gì', (tester) async {
+    final store = InMemoryLocalStore();
+    final outbox = OutboxStore(store);
+    final api = FakeOutboxApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          outboxStoreProvider.overrideWithValue(outbox),
+          outboxApiProvider.overrideWithValue(api),
+          connectivityChangesProvider.overrideWithValue(const Stream<bool>.empty()),
+          groupSyncEngineProvider.overrideWithValue(_CountingEngine(<String>[])),
+          authServiceProvider.overrideWithValue(_SignedInAuth()),
+          userProfileNotifierProvider.overrideWith(_Me.new),
+        ],
+        child: const MaterialApp(home: OfflineShell(child: Text('nội dung'))),
+      ),
+    );
+    final c = ProviderScope.containerOf(tester.element(find.text('nội dung')));
+    // Không màn nào trong cây này tự đọc hồ sơ người dùng; đọc trước để `UserProfileNotifier`
+    // kịp xong việc trước khi OutboxSender cần `.value` đồng bộ (readCurrentUserId không chờ `.future`).
+    await c.read(userProfileNotifierProvider.future);
+    // Máy chủ không với tới được (mất mạng thật, hoặc Wi-Fi có nhưng chưa ra được internet).
+    c.read(networkStatusProvider.notifier).set(NetworkStatus.offline);
+    await tester.pumpAndSettle();
+    await outbox.enqueueCreate(
+      groupId: 'g1',
+      ownerUserId: 'u1',
+      body: {'title': 'Ăn trưa', 'amount': '10000'},
+      preview: {'title': 'Ăn trưa', 'amount': '10000', 'paidByMemberId': 'm1', 'spentAt': '2026-10-09T05:00:00.000Z', 'shares': <dynamic>[]},
+    );
+    await c.read(outboxSenderProvider).flush(); // đang ngoại tuyến: không gửi
+    expect(api.keys, isEmpty);
+
+    // Có mạng trở lại: trong app thật do heartbeat / request thành công chuyển trạng thái.
+    c.read(networkStatusProvider.notifier).set(NetworkStatus.online);
+    await tester.pumpAndSettle();
+
+    expect(api.keys.length, 1);
+    expect(await outbox.pending('u1'), isEmpty);
   });
 }
 

@@ -51,5 +51,6 @@ List<CachedExpense> applyExpenseFilter(Iterable<CachedExpense> items, ExpenseSea
   return result;
 }
 
-String sumAmounts(Iterable<CachedExpense> items) =>
-    formatMoney(items.fold(BigInt.zero, (total, e) => total + parseMoney(e.summary.amount)));
+String sumAmounts(Iterable<CachedExpense> items) => formatMoney(
+      items.where((e) => e.counts).fold(BigInt.zero, (total, e) => total + parseMoney(e.summary.amount)),
+    );

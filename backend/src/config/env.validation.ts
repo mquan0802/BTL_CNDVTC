@@ -13,13 +13,19 @@ export const envValidationSchema = Joi.object({
   PORT: Joi.number().port().default(3000),
   API_PREFIX: Joi.string().default('api/v1'),
 
-  DB_HOST: Joi.string().required(),
+  // DATABASE_URL (connection string, ví dụ Neon) thay thế được cho cả 4 biến
+  // DB_HOST/USERNAME/PASSWORD/NAME — chỉ bắt buộc 4 biến đó khi không có nó.
+  DATABASE_URL: Joi.string().uri(),
+  DB_HOST: Joi.string().when('DATABASE_URL', { is: Joi.exist(), then: Joi.optional(), otherwise: Joi.required() }),
   DB_PORT: Joi.number().port().default(5432),
-  DB_USERNAME: Joi.string().required(),
-  DB_PASSWORD: Joi.string().allow('').required(),
-  DB_NAME: Joi.string().required(),
+  DB_USERNAME: Joi.string().when('DATABASE_URL', { is: Joi.exist(), then: Joi.optional(), otherwise: Joi.required() }),
+  DB_PASSWORD: Joi.string()
+    .allow('')
+    .when('DATABASE_URL', { is: Joi.exist(), then: Joi.optional(), otherwise: Joi.required() }),
+  DB_NAME: Joi.string().when('DATABASE_URL', { is: Joi.exist(), then: Joi.optional(), otherwise: Joi.required() }),
   DB_SYNCHRONIZE: Joi.boolean().default(false),
   DB_LOGGING: Joi.boolean().default(false),
+  DB_SSL: Joi.boolean().default(false),
 
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'log', 'debug', 'verbose').default('log'),
 
@@ -32,6 +38,8 @@ export const envValidationSchema = Joi.object({
   CLOUDINARY_CLOUD_NAME: Joi.string().required(),
   CLOUDINARY_API_KEY: Joi.string().required(),
   CLOUDINARY_API_SECRET: Joi.string().required(),
+  FIREBASE_PROJECT_ID: Joi.string().allow('').optional(),
+  GOOGLE_APPLICATION_CREDENTIALS: Joi.string().allow('').optional(),
 
   ADMIN_EMAILS: Joi.string().allow('').default('')
 });

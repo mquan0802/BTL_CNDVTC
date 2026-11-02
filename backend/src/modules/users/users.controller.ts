@@ -6,7 +6,12 @@ import { UserEntity } from '../auth/entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpsertPayoutAccountDto } from './dto/upsert-payout-account.dto';
-import { OwnProfileResponseDto, PayoutAccountResponseDto, PublicUserResponseDto } from './dto/user-response.dto';
+import {
+  BankResponseDto,
+  OwnProfileResponseDto,
+  PayoutAccountResponseDto,
+  PublicUserResponseDto
+} from './dto/user-response.dto';
 import { UsersService } from './users.service';
 
 const USER_ID_PARAM = {
@@ -56,6 +61,18 @@ export class UsersController {
     return this.usersService.getPayoutAccount(user.id);
   }
 
+  @Get('banks')
+  @SwaggerDoc({
+    summary: 'List banks supported for VietQR payout accounts',
+    responseType: BankResponseDto,
+    isArray: true
+  })
+  getBanks() {
+    return this.usersService.getBanks();
+  }
+
+  // '/users/banks' phải khai TRƯỚC '/users/:id', không thì Nest khớp 'banks'
+  // vào tham số :id và route này không bao giờ được gọi tới.
   @Get(':id')
   @SwaggerDoc({
     summary: 'Get a public user profile',

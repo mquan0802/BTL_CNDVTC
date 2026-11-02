@@ -1,5 +1,13 @@
 import { applyDecorators, Type } from '@nestjs/common';
-import { ApiBody, ApiOperation, ApiParam, ApiParamOptions, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiOperation,
+  ApiParam,
+  ApiParamOptions,
+  ApiQuery,
+  ApiQueryOptions,
+  ApiResponse
+} from '@nestjs/swagger';
 
 interface SwaggerDocOptions {
   summary: string;
@@ -9,6 +17,7 @@ interface SwaggerDocOptions {
   status?: number;
   isArray?: boolean;
   params?: ApiParamOptions[];
+  queryParams?: ApiQueryOptions[];
 }
 
 export function SwaggerDoc(options: SwaggerDocOptions): MethodDecorator {
@@ -18,12 +27,14 @@ export function SwaggerDoc(options: SwaggerDocOptions): MethodDecorator {
       description: options.description
     }),
     ...(options.params?.map((param) => ApiParam({ ...param, required: true })) ?? []),
+    ...(options.queryParams?.map((param) => ApiQuery(param)) ?? []),
     ...(options.bodyType ? [ApiBody({ type: options.bodyType, isArray: options.isArray })] : []),
     ...(options.responseType
       ? [
           ApiResponse({
             status: options.status ?? 200,
-            type: options.responseType
+            type: options.responseType,
+            isArray: options.isArray
           })
         ]
       : [])

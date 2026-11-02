@@ -23,6 +23,9 @@ export const env = {
   },
 
   database: {
+    // Nếu có DATABASE_URL (connection string, ví dụ Neon) thì dùng luôn nó
+    // thay cho các biến DB_HOST/PORT/USERNAME/PASSWORD/NAME rời rạc.
+    url: process.env.DATABASE_URL,
     host: process.env.DB_HOST ?? 'localhost',
     port: parseInt(process.env.DB_PORT ?? '5432', 10),
     username: process.env.DB_USERNAME ?? 'postgres',
@@ -30,7 +33,8 @@ export const env = {
     database: process.env.DB_NAME ?? 'group_expense',
     synchronize: process.env.DB_SYNCHRONIZE === 'true',
     logging: process.env.DB_LOGGING === 'true',
-    ssl: process.env.DB_SSL === 'true'
+    // DATABASE_URL (Neon) luôn cần SSL; DB_SSL vẫn cho override khi cần.
+    ssl: process.env.DB_SSL === 'true' || !!process.env.DATABASE_URL
   },
 
   auth: {
@@ -52,6 +56,10 @@ export const env = {
     apiKey: process.env.CLOUDINARY_API_KEY ?? '',
     apiSecret: process.env.CLOUDINARY_API_SECRET ?? '',
     mainFolder: process.env.MAIN_FOLDER_UPLOAD_CLOUDINARY ?? 'group-expense'
+  },
+
+  firebase: {
+    projectId: process.env.FIREBASE_PROJECT_ID || undefined
   },
 
   admin: {

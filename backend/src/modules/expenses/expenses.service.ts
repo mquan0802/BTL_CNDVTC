@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Not, Repository } from 'typeorm';
+import { Brackets, Not, QueryFailedError, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import {
@@ -28,6 +28,7 @@ import {
 import { ExpenseCategoryEntity } from './entities/expense-category.entity';
 import { ExpenseEntity, SplitType } from './entities/expense.entity';
 import { ExpenseShareEntity } from './entities/expense-share.entity';
+import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
 
 @Injectable()
 export class ExpensesService {
@@ -37,12 +38,52 @@ export class ExpensesService {
     @InjectRepository(ExpenseEntity) private readonly expenseRepo: Repository<ExpenseEntity>,
     @InjectRepository(ExpenseShareEntity) private readonly shareRepo: Repository<ExpenseShareEntity>,
     @InjectRepository(ExpenseCategoryEntity) private readonly categoryRepo: Repository<ExpenseCategoryEntity>,
+    @InjectRepository(IdempotencyKeyEntity) private readonly idempotencyRepo: Repository<IdempotencyKeyEntity>,
     private readonly groupsService: GroupsService,
     private readonly ledgerService: LedgerService
   ) {}
 
+  /**
+   * Tạo khoản chi, chống ghi trùng theo `Idempotency-Key` (QT-23): gửi lại cùng khóa
+   * thì trả khoản chi đã tạo lần trước. Chạy NGOÀI transaction để bắt được lỗi 23505
+   * của request chạy đua — transaction đã hỏng thì không truy vấn tiếp được.
+   */
+  async createExpenseOnce(
+    groupId: string,
+    actorUserId: string,
+    dto: CreateExpenseDto,
+    idempotencyKey?: string
+  ): Promise<ExpenseResponseDto> {
+    if (idempotencyKey === undefined) return this.createExpense(groupId, actorUserId, dto);
+    if (idempotencyKey.length === 0 || idempotencyKey.length > 128) {
+      throw new BusinessException(
+        ExpenseErrorCode.INVALID_IDEMPOTENCY_KEY,
+        'Idempotency-Key phải dài từ 1 đến 128 ký tự'
+      );
+    }
+    try {
+      return await this.createExpense(groupId, actorUserId, dto, idempotencyKey);
+    } catch (error) {
+      if (!this.isIdempotencyKeyConflict(error)) throw error;
+      const replay = await this.findIdempotentResult(idempotencyKey, actorUserId, groupId);
+      if (!replay) throw error;
+      return replay;
+    }
+  }
+
   @Transactional()
-  async createExpense(groupId: string, actorUserId: string, dto: CreateExpenseDto): Promise<ExpenseResponseDto> {
+  async createExpense(
+    groupId: string,
+    actorUserId: string,
+    dto: CreateExpenseDto,
+    idempotencyKey?: string
+  ): Promise<ExpenseResponseDto> {
+    // Gửi lại một thao tác đã ghi: trả bản cũ trước mọi kiểm tra — nhóm có bị lưu trữ sau đó
+    // thì khoản chi vẫn đã tồn tại; không ghi nhật ký, không gửi thông báo lần hai.
+    if (idempotencyKey) {
+      const replay = await this.findIdempotentResult(idempotencyKey, actorUserId, groupId);
+      if (replay) return replay;
+    }
     await this.groupsService.assertGroupWritable(groupId);
     await this.assertCategoryInGroup(groupId, dto.category);
 
@@ -68,7 +109,19 @@ export class ExpensesService {
     );
     const shareEntities = await this.saveShares(expense.id, shares);
 
-    this.ledgerService.appendAfterCommit({
+    // Ghi khóa TRƯỚC nhật ký/thông báo: request chạy đua vi phạm UNIQUE ở đây và rollback
+    // cả khoản chi lẫn phần chia của nó, không kịp đăng ký nhật ký.
+    if (idempotencyKey) {
+      await this.idempotencyRepo.insert({
+        key: idempotencyKey,
+        userId: actorUserId,
+        groupId,
+        targetType: 'EXPENSE',
+        targetId: expense.id
+      });
+    }
+
+    await this.ledgerService.append({
       groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_CREATED,
@@ -165,15 +218,14 @@ export class ExpensesService {
       );
     }
 
-    // QT-05/QT-16: LOCKED chỉ cho sửa mô tả, danh mục, ảnh hóa đơn.
-    const touchesBalance = dto.amount !== undefined || dto.split !== undefined || dto.paidByMemberId !== undefined;
-    if (expense.status === 'LOCKED' && (touchesBalance || dto.spentAt !== undefined)) {
+    if (expense.status === 'LOCKED') {
       throw new BusinessException(
         ExpenseErrorCode.EXPENSE_LOCKED,
-        'Khoản chi đã bị khóa — chỉ sửa được mô tả, danh mục và ảnh hóa đơn. Hãy tạo khoản chi mới để bù phần chênh lệch.'
+        'Khoản chi đã bị khóa — không thể sửa. Hãy tạo khoản chi mới để bù phần chênh lệch.'
       );
     }
 
+    const touchesBalance = dto.amount !== undefined || dto.split !== undefined || dto.paidByMemberId !== undefined;
     await this.groupsService.assertGroupWritable(expense.groupId);
 
     let shareEntities = await this.shareRepo.find({ where: { expenseId: expense.id } });
@@ -218,7 +270,7 @@ export class ExpensesService {
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
 
-    this.ledgerService.appendAfterCommit({
+    await this.ledgerService.append({
       groupId: saved.groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_UPDATED,
@@ -256,7 +308,7 @@ export class ExpensesService {
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
 
-    this.ledgerService.appendAfterCommit({
+    await this.ledgerService.append({
       groupId: saved.groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_DELETED,
@@ -283,7 +335,7 @@ export class ExpensesService {
 
     const ids = (result.raw as { id: string }[]).map((r) => r.id);
     for (const id of ids) {
-      this.ledgerService.appendAfterCommit({
+      await this.ledgerService.append({
         groupId,
         actorUserId,
         action: LedgerEntryType.EXPENSE_LOCKED,
@@ -470,6 +522,7 @@ export class ExpensesService {
     return {
       id: e.id,
       title: e.title,
+      description: e.description,
       categoryId: e.categoryId,
       paidByMemberId: e.paidByMemberId,
       createdBy: e.createdBy,
@@ -478,6 +531,7 @@ export class ExpensesService {
       status: e.status,
       version: e.version,
       spentAt: e.spentAt.toISOString(),
+      receiptUrl: e.receiptUrl,
       shares: shares.map((s) => ({ groupMemberId: s.groupMemberId, amount: s.amount }))
     };
   }
@@ -501,6 +555,29 @@ export class ExpensesService {
       createdAt: e.createdAt,
       updatedAt: e.updatedAt
     };
+  }
+
+  private async findIdempotentResult(key: string, userId: string, groupId: string): Promise<ExpenseResponseDto | null> {
+    const row = await this.idempotencyRepo.findOne({ where: { key } });
+    if (!row) return null;
+    if (row.userId !== userId || row.groupId !== groupId || row.targetType !== 'EXPENSE' || !row.targetId) {
+      throw new BusinessException(
+        ExpenseErrorCode.IDEMPOTENCY_KEY_REUSED,
+        'Khóa chống trùng đã được dùng cho một thao tác khác',
+        HttpStatus.CONFLICT
+      );
+    }
+    const expense = await this.expenseRepo.findOneOrFail({ where: { id: row.targetId }, relations: ['shares'] });
+    if (expense.groupId !== groupId || !(await this.groupsService.getMembership(expense.groupId, userId))) {
+      throw this.notFound();
+    }
+    return this.toResponse(expense, expense.shares ?? []);
+  }
+
+  private isIdempotencyKeyConflict(error: unknown): boolean {
+    if (!(error instanceof QueryFailedError)) return false;
+    const driver = error.driverError as { code?: string; constraint?: string } | undefined;
+    return driver?.code === '23505' && driver.constraint === 'UQ_idempotency_keys_key';
   }
 
   private dispatchNotificationAsync(payload: Record<string, unknown>): void {

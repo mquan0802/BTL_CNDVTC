@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -11,7 +12,7 @@ import {
   Query,
   UseGuards
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { CursorPaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 import { CurrentUser } from 'src/modules/auth/decorators/current-user.decorator';
@@ -54,6 +55,12 @@ export class ExpensesController {
 
   @Post('groups/:id/expenses')
   @UseGuards(GroupMembershipGuard)
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Khóa chống trùng (QT-23), 1–128 ký tự, do thiết bị sinh lúc xếp hàng thao tác. Gửi lại cùng khóa thì trả khoản chi đã tạo lần trước, không ghi thêm. Khóa đã thuộc người dùng khác → 409 IDEMPOTENCY_KEY_REUSED.'
+  })
   @SwaggerDoc({
     summary: 'Tạo khoản chi mới trong nhóm (4 kiểu chia)',
     description:
@@ -66,9 +73,10 @@ export class ExpensesController {
   createExpense(
     @CurrentMembership() membership: GroupMemberEntity,
     @CurrentUser() user: UserEntity,
-    @Body() dto: CreateExpenseDto
+    @Body() dto: CreateExpenseDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined
   ) {
-    return this.expensesService.createExpense(membership.groupId, user.id, dto);
+    return this.expensesService.createExpenseOnce(membership.groupId, user.id, dto, idempotencyKey);
   }
 
   @Get('groups/:id/expenses')
@@ -110,7 +118,7 @@ export class ExpensesController {
   @SwaggerDoc({
     summary: 'Sửa khoản chi (chỉ người tạo, kèm version cho khóa lạc quan)',
     description:
-      'PATCH phải kèm `version` nhận được từ GET gần nhất. Nếu version không khớp trả về 409 VERSION_CONFLICT. Khoản chi LOCKED chỉ sửa được mô tả, danh mục, ảnh hóa đơn (QT-16); muốn sửa số tiền thì tạo khoản chi mới để bù (Mục 7.4). Đổi số tiền/người trả của khoản chi PERCENTAGE/SHARE phải gửi kèm `split`.',
+      'PATCH phải kèm `version` nhận được từ GET gần nhất. Nếu version không khớp trả về 409 VERSION_CONFLICT. Khoản chi LOCKED không thể sửa bất kỳ trường nào; muốn điều chỉnh hãy tạo khoản chi mới để bù. Đổi số tiền/người trả của khoản chi PERCENTAGE/SHARE phải gửi kèm `split`.',
     bodyType: UpdateExpenseDto,
     responseType: ExpenseResponseDto,
     params: [EXPENSE_ID_PARAM]

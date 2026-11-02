@@ -14,7 +14,7 @@ import { LedgerEntryType } from './enums/ledger-entry-type.enum';
  * ai gọi API.
  *
  * MEMBER_ADDED, MEMBER_REMOVED, GROUP_ARCHIVED, GROUP_UNARCHIVED đã CHUYỂN
- * SANG gọi `ledgerService.appendSafe()` tường minh ngay tại groups.service.ts/
+ * SANG gọi `ledgerService.append()` tường minh ngay tại groups.service.ts/
  * ownership.service.ts. Lý do: entity được lưu xuống DB chỉ mang danh tính
  * *đối tượng bị tác động* (thành viên được thêm/xóa, nhóm bị đổi trạng thái),
  * không mang danh tính *người gọi API* — khi hai bên khác nhau (trưởng nhóm
@@ -37,11 +37,11 @@ export class LedgerSubscriber implements EntitySubscriberInterface {
     this.dataSource.subscribers.push(this);
   }
 
-  afterInsert = (event: InsertEvent<unknown>): void => {
+  afterInsert = async (event: InsertEvent<unknown>): Promise<void> => {
     const entity = event.entity;
 
     if (entity instanceof GroupEntity) {
-      this.ledgerService.appendSafe({
+      await this.ledgerService.append({
         groupId: entity.id,
         actorUserId: entity.createdBy,
         action: LedgerEntryType.GROUP_CREATED,

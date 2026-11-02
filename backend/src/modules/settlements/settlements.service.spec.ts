@@ -1,7 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { QueryFailedError } from 'typeorm';
 import { BalancesService } from 'src/modules/balances/balances.service';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
@@ -43,7 +42,8 @@ export async function buildService() {
     create: jest.fn((v: Partial<SettlementEntity>) => Object.assign(new SettlementEntity(), { id: 'new-1', ...v })),
     save: jest.fn((e: SettlementEntity) => Promise.resolve(e)),
     findOne: jest.fn(),
-    find: jest.fn()
+    find: jest.fn(),
+    update: jest.fn()
   };
   const groups = {
     assertGroupWritable: jest.fn().mockResolvedValue(undefined),
@@ -52,7 +52,7 @@ export async function buildService() {
   };
   const balances = { getBalances: jest.fn() };
   const expenses = { lockAllActiveExpenses: jest.fn().mockResolvedValue(2) };
-  const ledger = { appendAfterCommit: jest.fn() };
+  const ledger = { append: jest.fn() };
 
   const moduleRef = await Test.createTestingModule({
     providers: [
@@ -88,7 +88,7 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
         paymentMethod: 'MANUAL',
         status: 'AWAITING_CONFIRMATION'
       });
-      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+      expect(ledger.append).toHaveBeenCalledWith(
         expect.objectContaining({
           groupId: GROUP_ID,
           actorUserId: B.userId,
@@ -131,13 +131,19 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
     });
   });
 
+  /*
+  [TẠM ĐÓNG TEST CHO createRequest]:
+  Chức năng tạo yêu cầu thanh toán (đòi nợ riêng) tạm thời được đóng để tái thiết kế thành
+  module riêng không ảnh hưởng số dư nhóm. Giữ nguyên test suite dưới đây để tái sử dụng
+  khi chuyển sang module PersonalDebts mới.
+
   describe('createRequest', () => {
     it('tạo dòng PENDING: người yêu cầu là người nhận, đối phương là người trả, phương thức MANUAL', async () => {
       const { service, balances, repo, ledger } = await buildService();
       balances.getBalances.mockResolvedValue(balancesOf);
       repo.findOne.mockResolvedValue(null);
 
-      const result = await service.createRequest(memberOf(A), { toMemberId: B.memberId, amount: '50000' });
+      const result = await (service as any).createRequest(memberOf(A), { toMemberId: B.memberId, amount: '50000' });
 
       expect(result).toMatchObject({
         payerMemberId: B.memberId,
@@ -146,7 +152,7 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
         paymentMethod: 'MANUAL',
         status: 'PENDING'
       });
-      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+      expect(ledger.append).toHaveBeenCalledWith(
         expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_REQUESTED, actorUserId: A.userId })
       );
     });
@@ -157,7 +163,7 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
       repo.findOne.mockResolvedValue(null);
 
       await expect(
-        service.createRequest(memberOf(A), { toMemberId: B.memberId, amount: '50000' })
+        (service as any).createRequest(memberOf(A), { toMemberId: B.memberId, amount: '50000' })
       ).rejects.toMatchObject({ errorCode: 'AMOUNT_EXCEEDS_LIMIT' });
     });
 
@@ -167,10 +173,10 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
       repo.findOne.mockResolvedValue(null);
 
       await expect(
-        service.createRequest(memberOf(A), { toMemberId: B.memberId, amount: '40000' })
+        (service as any).createRequest(memberOf(A), { toMemberId: B.memberId, amount: '40000' })
       ).rejects.toMatchObject({ errorCode: 'AMOUNT_EXCEEDS_LIMIT' });
       await expect(
-        service.createRequest(memberOf(A), { toMemberId: B.memberId, amount: '30000' })
+        (service as any).createRequest(memberOf(A), { toMemberId: B.memberId, amount: '30000' })
       ).resolves.toMatchObject({ amount: '30000', status: 'PENDING' });
     });
 
@@ -180,7 +186,7 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
       repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING' }));
 
       await expect(
-        service.createRequest(memberOf(A), { toMemberId: B.memberId, amount: '10000' })
+        (service as any).createRequest(memberOf(A), { toMemberId: B.memberId, amount: '10000' })
       ).rejects.toMatchObject({ errorCode: 'PENDING_REQUEST_EXISTS' });
 
       const where = (repo.findOne.mock.calls[0] as [{ where: unknown[] }])[0].where;
@@ -199,10 +205,11 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
       );
 
       await expect(
-        service.createRequest(memberOf(A), { toMemberId: B.memberId, amount: '10000' })
+        (service as any).createRequest(memberOf(A), { toMemberId: B.memberId, amount: '10000' })
       ).rejects.toMatchObject({ errorCode: 'PENDING_REQUEST_EXISTS' });
     });
   });
+  */
 });
 
 describe('SettlementsService — chuyển trạng thái', () => {
@@ -239,7 +246,7 @@ describe('SettlementsService — chuyển trạng thái', () => {
       const result = await service.markPaid('settlement-1', B.userId);
 
       expect(result.status).toBe('AWAITING_CONFIRMATION');
-      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+      expect(ledger.append).toHaveBeenCalledWith(
         expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_MARKED_PAID, actorUserId: B.userId })
       );
     });
@@ -273,7 +280,7 @@ describe('SettlementsService — chuyển trạng thái', () => {
       const result = await service.decline('settlement-1', B.userId);
 
       expect(result.status).toBe('REJECTED');
-      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+      expect(ledger.append).toHaveBeenCalledWith(
         expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_DECLINED })
       );
     });
@@ -296,7 +303,7 @@ describe('SettlementsService — chuyển trạng thái', () => {
 
       await expect(service.cancel('settlement-1', B.userId)).rejects.toBeInstanceOf(ForbiddenException);
       await expect(service.cancel('settlement-1', A.userId)).resolves.toMatchObject({ status: 'CANCELLED' });
-      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+      expect(ledger.append).toHaveBeenCalledWith(
         expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_CANCELLED })
       );
     });
@@ -323,7 +330,7 @@ describe('SettlementsService — chuyển trạng thái', () => {
       expect(result.status).toBe('COMPLETED');
       expect(result.confirmedAt).toBeInstanceOf(Date);
       expect(expenses.lockAllActiveExpenses).toHaveBeenCalledWith(GROUP_ID, A.userId);
-      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+      expect(ledger.append).toHaveBeenCalledWith(
         expect.objectContaining({ action: LedgerEntryType.SETTLEMENT_CONFIRMED, actorUserId: A.userId })
       );
     });
@@ -354,7 +361,7 @@ describe('SettlementsService — chuyển trạng thái', () => {
       const result = await service.completeSettlement('settlement-1', '28000', B.userId);
 
       expect(result).toMatchObject({ status: 'COMPLETED', amount: '28000' });
-      expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
+      expect(ledger.append).toHaveBeenCalledWith(
         expect.objectContaining({
           action: LedgerEntryType.SETTLEMENT_CONFIRMED,
           beforeData: expect.objectContaining({ status: 'PENDING', amount: '30000' }) as unknown,
@@ -387,7 +394,7 @@ describe('SettlementsService — chuyển trạng thái', () => {
       expenses.lockAllActiveExpenses.mockRejectedValue(new Error('boom'));
 
       await expect(service.completeSettlement('settlement-1', '30000', B.userId)).rejects.toThrow('boom');
-      expect(ledger.appendAfterCommit).not.toHaveBeenCalled();
+      expect(ledger.append).not.toHaveBeenCalled();
     });
   });
 
@@ -411,6 +418,15 @@ describe('SettlementsService — chuyển trạng thái', () => {
 
       await expect(service.get('settlement-1', 'outsider')).rejects.toBeInstanceOf(NotFoundException);
       await expect(service.get('settlement-1', C.userId)).resolves.toMatchObject({ id: 'settlement-1' });
+    });
+
+    it('markAsGatewayPayment: đổi payment_method sang GATEWAY, không qua máy trạng thái và không ghi nhật ký', async () => {
+      const { service, repo, ledger } = await buildService();
+
+      await service.markAsGatewayPayment('settlement-1');
+
+      expect(repo.update).toHaveBeenCalledWith({ id: 'settlement-1' }, { paymentMethod: 'GATEWAY' });
+      expect(ledger.append).not.toHaveBeenCalled();
     });
   });
 });

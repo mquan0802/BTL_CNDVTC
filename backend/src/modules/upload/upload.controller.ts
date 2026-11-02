@@ -15,6 +15,8 @@ import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 
 import { CloudinaryService } from 'src/shared/cloudinary/cloudinary.service';
 import { SwaggerDoc } from 'src/shared/utils';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UserEntity } from '../auth/entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -65,8 +67,8 @@ export class UploadController {
       }
     }
   })
-  uploadOne(@UploadedFile() file: Express.Multer.File) {
-    return this.cloudinaryService.uploadImage(file);
+  uploadOne(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: UserEntity) {
+    return this.cloudinaryService.uploadImage(file, user.id);
   }
 
   @Post('images')
@@ -91,8 +93,8 @@ export class UploadController {
       }
     }
   })
-  uploadMany(@UploadedFiles() files: Express.Multer.File[]) {
-    return Promise.all(files.map((file) => this.cloudinaryService.uploadImage(file)));
+  uploadMany(@UploadedFiles() files: Express.Multer.File[], @CurrentUser() user: UserEntity) {
+    return Promise.all(files.map((file) => this.cloudinaryService.uploadImage(file, user.id)));
   }
 
   @Delete('image/:publicId')
@@ -101,7 +103,7 @@ export class UploadController {
     summary: 'Xoá ảnh trên Cloudinary theo publicId',
     status: 204
   })
-  deleteOne(@Param('publicId') publicId: string) {
-    return this.cloudinaryService.deleteImage(publicId);
+  deleteOne(@Param('publicId') publicId: string, @CurrentUser() user: UserEntity) {
+    return this.cloudinaryService.deleteImage(publicId, user.id);
   }
 }

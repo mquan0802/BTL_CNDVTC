@@ -1,6 +1,6 @@
-import { Logger } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { SplitTypeDto, UpdateExpenseDto } from 'src/modules/expenses/dto/expense.dto';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
@@ -8,15 +8,20 @@ import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum
 import { LedgerService } from 'src/modules/ledger/ledger.service';
 import { SettlementEntity } from './entities/settlement.entity';
 import { SettlementsService } from './settlements.service';
-import {
-  createIntegrationModule,
-  eventually,
-  membershipOf,
-  seedExpense,
-  seedGroup
-} from 'src/test-support/integration-module';
+import { createIntegrationModule, membershipOf, seedExpense, seedGroup } from 'src/test-support/integration-module';
 
 describe('Settlements — kiểm thử tích hợp (Postgres thật)', () => {
+  const lockedExpensePatches: [string, Partial<UpdateExpenseDto>][] = [
+    ['title', { title: 'Sửa tên' }],
+    ['description', { description: 'Sửa mô tả' }],
+    ['category', { category: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }],
+    ['receiptUrl', { receiptUrl: 'https://example.com/receipt.png' }],
+    ['spentAt', { spentAt: new Date().toISOString() }],
+    ['amount', { amount: '1000' }],
+    ['paidByMemberId', { paidByMemberId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }],
+    ['split', { split: { kind: SplitTypeDto.EQUAL, participants: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'] } }]
+  ];
+
   let moduleRef: TestingModule;
   let ds: DataSource;
   let settlements: SettlementsService;
@@ -90,16 +95,20 @@ describe('Settlements — kiểm thử tích hợp (Postgres thật)', () => {
     expect(await statusOf(other.expenseId)).toBe('ACTIVE');
   });
 
-  it('khoản chi LOCKED không sửa được số tiền (QT-05)', async () => {
+  it.each(lockedExpensePatches)('khoản chi LOCKED không sửa được trường %s', async (_field, patch) => {
     const ctx = await setupGroup();
     const s = await bPaysA(ctx);
     await settlements.confirm(s.id, ctx.a.userId);
 
-    const version = (await ds.getRepository(ExpenseEntity).findOneByOrFail({ id: ctx.expenseId })).version;
+    const expenseBefore = await ds.getRepository(ExpenseEntity).findOneByOrFail({ id: ctx.expenseId });
+    const ledgerBefore = await ds.getRepository(LedgerEntryEntity).count({ where: { targetId: ctx.expenseId } });
 
     await expect(
-      expenses.updateExpense(ctx.expenseId, ctx.a.userId, { version, amount: '1000' })
+      expenses.updateExpense(ctx.expenseId, ctx.a.userId, { version: expenseBefore.version, ...patch })
     ).rejects.toMatchObject({ errorCode: 'EXPENSE_LOCKED' });
+
+    expect(await ds.getRepository(ExpenseEntity).findOneByOrFail({ id: ctx.expenseId })).toEqual(expenseBefore);
+    expect(await ds.getRepository(LedgerEntryEntity).count({ where: { targetId: ctx.expenseId } })).toBe(ledgerBefore);
   });
 
   it('khoản chi tạo SAU thanh toán vẫn ACTIVE', async () => {
@@ -137,27 +146,45 @@ describe('Settlements — kiểm thử tích hợp (Postgres thật)', () => {
     expect(entries).toBe(0);
   });
 
-  it('nhật ký SETTLEMENT_CONFIRMED và EXPENSE_LOCKED được ghi SAU commit', async () => {
+  it('nhật ký SETTLEMENT_CONFIRMED và EXPENSE_LOCKED được ghi cùng transaction', async () => {
     const ctx = await setupGroup();
     const s = await bPaysA(ctx);
     await settlements.confirm(s.id, ctx.a.userId);
 
-    await eventually(async () => {
-      const repo = ds.getRepository(LedgerEntryEntity);
-      expect(await repo.count({ where: { targetId: s.id, action: LedgerEntryType.SETTLEMENT_CONFIRMED } })).toBe(1);
-      expect(await repo.count({ where: { targetId: ctx.expenseId, action: LedgerEntryType.EXPENSE_LOCKED } })).toBe(1);
+    const repo = ds.getRepository(LedgerEntryEntity);
+    expect(await repo.count({ where: { targetId: s.id, action: LedgerEntryType.SETTLEMENT_CONFIRMED } })).toBe(1);
+    expect(await repo.count({ where: { targetId: ctx.expenseId, action: LedgerEntryType.EXPENSE_LOCKED } })).toBe(1);
+  });
+
+  it('lỗi ghi nhật ký rollback cả nghiệp vụ tài chính', async () => {
+    const ctx = await setupGroup();
+    const s = await bPaysA(ctx);
+    jest.spyOn(moduleRef.get(LedgerService), 'append').mockRejectedValue(new Error('ledger down'));
+
+    await expect(settlements.confirm(s.id, ctx.a.userId)).rejects.toThrow('ledger down');
+    expect(await statusOf(ctx.expenseId)).toBe('ACTIVE');
+    expect(await ds.getRepository(SettlementEntity).findOneByOrFail({ id: s.id })).toMatchObject({
+      status: 'AWAITING_CONFIRMATION',
+      confirmedAt: null
     });
   });
 
-  it('nhật ký lỗi không làm hỏng nghiệp vụ: confirm vẫn thành công', async () => {
+  it('cơ sở dữ liệu từ chối UPDATE và DELETE nhật ký', async () => {
     const ctx = await setupGroup();
     const s = await bPaysA(ctx);
-    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    // appendSafe gọi this.append — ép nó lỗi trên đúng instance mà service đang dùng.
-    jest.spyOn(moduleRef.get(LedgerService), 'append').mockRejectedValue(new Error('ledger down'));
+    await settlements.confirm(s.id, ctx.a.userId);
+    const entry = await ds.getRepository(LedgerEntryEntity).findOneByOrFail({
+      targetId: ctx.expenseId,
+      action: LedgerEntryType.EXPENSE_LOCKED
+    });
 
-    await expect(settlements.confirm(s.id, ctx.a.userId)).resolves.toMatchObject({ status: 'COMPLETED' });
-    expect(await statusOf(ctx.expenseId)).toBe('LOCKED');
+    await expect(ds.query(`UPDATE ledger_entries SET action = 'TAMPERED' WHERE id = $1`, [entry.id])).rejects.toThrow(
+      'ledger_entries is append-only'
+    );
+    await expect(ds.query(`DELETE FROM ledger_entries WHERE id = $1`, [entry.id])).rejects.toThrow(
+      'ledger_entries is append-only'
+    );
+    await expect(ds.query(`TRUNCATE ledger_entries`)).rejects.toThrow('ledger_entries is append-only');
   });
 
   it('QT-18 ở tầng DB: hai dòng PENDING cùng cặp (khác chiều) bị index duy nhất chặn bằng 23505', async () => {

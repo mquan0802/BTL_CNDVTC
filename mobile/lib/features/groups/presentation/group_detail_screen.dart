@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/cache/repositories.dart';
+import '../../../core/offline/cache/sync_models.dart';
 import '../../../core/offline/widgets/provisional_label.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
@@ -16,6 +17,7 @@ import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../../balances/presentation/balances_tab.dart';
 import '../../balances/presentation/pending_banner.dart';
+import '../../balances/presentation/settlement_plan_screen.dart';
 import '../../expenses/data/expenses_service.dart';
 import '../../expenses/domain/debt_label.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
@@ -24,6 +26,7 @@ import '../../search/presentation/expense_filter_sheet.dart';
 import '../data/groups_service.dart';
 import 'group_settings_sheet.dart';
 import 'ledger_tab.dart';
+import 'queued_expense_sheet.dart';
 
 /// Màu vòng lặp cho avatar chữ cái đầu — không có ảnh đại diện thật cho mọi
 /// thành viên nên tô màu ổn định theo vị trí trong danh sách.
@@ -184,12 +187,11 @@ class _GroupDetailBody extends ConsumerWidget {
                   latestSpentAt: finance?.latestSpentAt,
                 ),
                 ProvisionalLabel(groupId: group.id),
-                // Builder để lấy context nằm dưới DefaultTabController, nơi chứa tab Số dư.
-                Builder(
-                  builder: (tabContext) => PendingConfirmationBanner(
-                    group: group,
-                    onTap: () => DefaultTabController.of(tabContext).animateTo(1),
-                  ),
+                PendingConfirmationBanner(
+                  group: group,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => SettlementPlanScreen(group: group),
+                  )),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -803,6 +805,7 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
     final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
     final myMemberId =
         widget.group.members.where((m) => m.userId == myUserId).map((m) => m.id).firstOrNullSafe();
+    final connectivity = ref.watch(connectivityStateProvider);
 
     return ListView(
       controller: _scrollController,
@@ -811,9 +814,10 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
         for (final item in data.items.take(_visibleCount))
           _ExpenseRow(
             group: widget.group,
-            item: item.summary,
+            expense: item,
             myMemberId: myMemberId,
             myUserId: myUserId,
+            connectivity: connectivity,
             onEdited: (_) {
               ref.read(groupSyncEngineProvider).refresh(widget.group.id);
             },
@@ -830,20 +834,24 @@ extension _FirstOrNull<T> on Iterable<T> {
 class _ExpenseRow extends StatelessWidget {
   const _ExpenseRow({
     required this.group,
-    required this.item,
+    required this.expense,
     required this.myMemberId,
     required this.myUserId,
+    required this.connectivity,
     required this.onEdited,
   });
 
   final GroupDetail group;
-  final ExpenseSummary item;
+  final CachedExpense expense;
   final String? myMemberId;
   final String? myUserId;
+  final ConnectivityState connectivity;
 
   /// Gọi lại khi màn sửa đóng lại và có thay đổi thật, kèm khoản chi sau khi
   /// sửa — để tab cập nhật thẳng dòng này, không cần gọi lại API danh sách.
   final ValueChanged<ExpenseSummary> onEdited;
+
+  ExpenseSummary get item => expense.summary;
 
   String _memberName(String memberId) {
     final matches = group.members.where((m) => m.id == memberId);
@@ -859,86 +867,126 @@ class _ExpenseRow extends StatelessWidget {
     final myNet = myMemberId == null
         ? null
         : myNetForExpense(amIPayer: item.paidByMemberId == myMemberId, amount: item.amount, myShare: myShare);
+    final queued = expense.syncState != SyncState.synced;
+    final dead = expense.syncState == SyncState.dead;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(color: colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-            child: Icon(Icons.receipt_long_rounded, color: colorScheme.primary),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return GestureDetector(
+      onTap: queued ? () => showQueuedExpenseSheet(context, group: group, expense: expense) : null,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: dead ? Border.all(color: colorScheme.error) : null,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.receipt_long_rounded, color: colorScheme.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                      queued ? _SyncChip(state: expense.syncState) : _StatusChip(status: item.status),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Đã trả bởi ${_memberName(item.paidByMemberId)} · ${formatActivityTime(item.spentAt)}',
+                    style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  ),
+                  Text(
+                    'Chia ${item.shares.length} người',
+                    style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    // Tổng khoản chi: trung tính, không dấu — để tách khỏi phần ròng của bạn bên dưới.
+                    Text(
+                      formatVndCompact(item.amount),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                        decoration: dead ? TextDecoration.lineThrough : null,
+                      ),
                     ),
-                    _StatusChip(status: item.status),
+                    // QT-06: chỉ người tạo mới sửa được — ẩn hẳn ở client thay vì
+                    // để người khác bấm rồi mới nhận lỗi 403 từ server.
+                    if (!queued && myUserId != null && item.createdByUserId == myUserId)
+                      IconButton(
+                        tooltip: switch (connectivity) {
+                          ConnectivityState.deviceOffline => 'Cần có mạng để sửa khoản chi',
+                          ConnectivityState.serverDown => 'Không kết nối được máy chủ',
+                          ConnectivityState.online => 'Sửa khoản chi',
+                        },
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        onPressed: connectivity != ConnectivityState.online
+                            ? null
+                            : () => context
+                                .push('${AppRoute.createExpense}?groupId=${group.id}&expenseId=${item.id}')
+                                .then((result) {
+                                  if (result is ExpenseChangeResult) onEdited(result.summary);
+                                }),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Đã trả bởi ${_memberName(item.paidByMemberId)} · ${formatActivityTime(item.spentAt)}',
-                  style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
-                ),
-                Text(
-                  'Chia ${item.shares.length} người',
-                  style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
-                ),
+                if (myNet != null)
+                  Text(
+                    '${formatVndCompactSigned(myNet.amount)} · ${myNet.label}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: BigInt.parse(myNet.amount).isNegative ? colorScheme.error : colorScheme.primary,
+                    ),
+                  ),
               ],
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Row(
-                children: [
-                  // Tổng khoản chi: trung tính, không dấu — để tách khỏi phần ròng của bạn bên dưới.
-                  Text(
-                    formatVndCompact(item.amount),
-                    style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.onSurface),
-                  ),
-                  // QT-06: chỉ người tạo mới sửa được — ẩn hẳn ở client thay vì
-                  // để người khác bấm rồi mới nhận lỗi 403 từ server.
-                  if (myUserId != null && item.createdByUserId == myUserId)
-                    IconButton(
-                      tooltip: 'Sửa khoản chi',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      onPressed: () => context
-                          .push('${AppRoute.createExpense}?groupId=${group.id}&expenseId=${item.id}')
-                          .then((result) {
-                            if (result is ExpenseChangeResult) onEdited(result.summary);
-                          }),
-                    ),
-                ],
-              ),
-              if (myNet != null)
-                Text(
-                  '${formatVndCompactSigned(myNet.amount)} · ${myNet.label}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: BigInt.parse(myNet.amount).isNegative ? colorScheme.error : colorScheme.primary,
-                  ),
-                ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _SyncChip extends StatelessWidget {
+  const _SyncChip({required this.state});
+
+  final SyncState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (icon, label, color) = switch (state) {
+      SyncState.sending => (Icons.sync_rounded, 'Đang gửi…', scheme.onSurfaceVariant),
+      SyncState.dead => (Icons.error_outline_rounded, 'Chưa lưu được lên máy chủ', scheme.error),
+      _ => (Icons.schedule_rounded, 'Chờ đồng bộ', scheme.onSurfaceVariant),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 3),
+        Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: color)),
+      ],
     );
   }
 }

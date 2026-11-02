@@ -24,12 +24,12 @@ function makeGroup(override: Partial<GroupEntity> = {}): GroupEntity {
 
 describe('LedgerSubscriber', () => {
   let subscriber: LedgerSubscriber;
-  let ledgerService: jest.Mocked<Pick<LedgerService, 'appendSafe'>>;
+  let ledgerService: jest.Mocked<Pick<LedgerService, 'append'>>;
   let mockDataSource: Partial<DataSource>;
-  let afterInsert: (event: InsertEvent<unknown>) => void;
+  let afterInsert: (event: InsertEvent<unknown>) => Promise<void>;
 
   beforeEach(() => {
-    ledgerService = { appendSafe: jest.fn() };
+    ledgerService = { append: jest.fn() };
     mockDataSource = { subscribers: [] };
 
     subscriber = new LedgerSubscriber(mockDataSource as DataSource, ledgerService as unknown as LedgerService);
@@ -41,30 +41,30 @@ describe('LedgerSubscriber', () => {
   });
 
   describe('afterInsert', () => {
-    it('nên ghi GROUP_CREATED khi tạo nhóm mới', () => {
+    it('nên ghi GROUP_CREATED khi tạo nhóm mới', async () => {
       const group = makeGroup();
-      afterInsert({ entity: group } as InsertEvent<unknown>);
+      await afterInsert({ entity: group } as InsertEvent<unknown>);
 
-      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+      expect(ledgerService.append).toHaveBeenCalledWith(
         expect.objectContaining({ action: LedgerEntryType.GROUP_CREATED, groupId: GROUP_ID, actorUserId: OWNER_ID })
       );
     });
 
-    it('không ghi gì nếu entity không phải GroupEntity (VD GroupMemberEntity — ghi tường minh ở groups.service.ts)', () => {
+    it('không ghi gì nếu entity không phải GroupEntity (VD GroupMemberEntity — ghi tường minh ở groups.service.ts)', async () => {
       const member = Object.assign(new GroupMemberEntity(), {
         id: 'm1',
         groupId: GROUP_ID,
         userId: 'u1',
         role: 'MEMBER'
       });
-      afterInsert({ entity: member } as InsertEvent<unknown>);
+      await afterInsert({ entity: member } as InsertEvent<unknown>);
 
-      expect(ledgerService.appendSafe).not.toHaveBeenCalled();
+      expect(ledgerService.append).not.toHaveBeenCalled();
     });
 
-    it('không ghi gì nếu entity không rõ loại', () => {
-      afterInsert({ entity: { random: true } } as InsertEvent<unknown>);
-      expect(ledgerService.appendSafe).not.toHaveBeenCalled();
+    it('không ghi gì nếu entity không rõ loại', async () => {
+      await afterInsert({ entity: { random: true } } as InsertEvent<unknown>);
+      expect(ledgerService.append).not.toHaveBeenCalled();
     });
   });
 });

@@ -285,11 +285,13 @@ POST   /recurring-runs/:id/skip                       -> bỏ qua kỳ này
 - **Cần xác nhận** (mặc định cho dịch vụ biến động): đến hạn, hệ thống nhắc người phụ trách nhập số tiền thực. **Chỉ khi xác nhận xong mới sinh khoản chi và tính công nợ.** Trước đó không có gì ảnh hưởng tới số dư.
 - **Tự động** (cho dịch vụ cố định như tiền nhà, tiền mạng): đến hạn, hệ thống tự sinh khoản chi với số tiền đã định và thông báo cho cả nhóm.
 
-**Bộ lập lịch.** Một job lặp của BullMQ chạy mỗi giờ, tìm các quy tắc tới hạn. Ba điểm phải xử lý:
+Ứng dụng đăng ký token thiết bị bằng `POST /users/me/push-tokens` sau khi được người dùng cấp quyền; token được gỡ bằng `DELETE /users/me/push-tokens` khi đăng xuất. Backend gửi FCM cho người phụ trách của kỳ chờ và đánh dấu đã gửi trong DB; cấu hình backend bằng `FIREBASE_PROJECT_ID` cùng Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`), không lưu khóa dịch vụ trong repository.
 
-1. **Không sinh trùng.** Worker chạy hai lần hoặc chạy lại sau khi chết không được sinh hai khoản chi cho cùng một kỳ. Dùng ràng buộc duy nhất trên cặp `(ruleId, periodKey)`.
+**Bộ lập lịch.** NestJS Cron quét quy tắc mỗi phút và quét bù ngay khi backend khởi động. Khóa dòng quy tắc trong transaction và ràng buộc duy nhất trên cặp `(ruleId, periodKey)` ngăn hai instance sinh trùng một kỳ. Ba điểm phải xử lý:
+
+1. **Không sinh trùng.** Scheduler chạy hai lần hoặc chạy lại sau khi chết không được sinh hai khoản chi cho cùng một kỳ. Dùng khóa dòng trong transaction và ràng buộc duy nhất trên cặp `(ruleId, periodKey)`.
 2. **Múi giờ.** "Ngày 5 hàng tháng" tính theo giờ Việt Nam, không theo UTC.
-3. **Kỳ bị bỏ lỡ.** Hệ thống tắt ba ngày rồi bật lại thì xử lý kỳ đã lỡ thế nào — sinh bù hay bỏ qua. Chọn cách nào cũng được nhưng phải ghi lý do vào mã và có ca kiểm thử.
+3. **Kỳ bị bỏ lỡ.** Khi backend chạy lại, chỉ sinh kỳ gần nhất đã đến hạn và bỏ qua các kỳ cũ hơn; cách này tránh ghi hàng loạt khoản chi bất ngờ cho khoảng thời gian hệ thống ngừng hoạt động.
 
 **Không thuộc gói này.** Không tự cài đặt lại logic tạo khoản chi — gọi service của G1-4.
 

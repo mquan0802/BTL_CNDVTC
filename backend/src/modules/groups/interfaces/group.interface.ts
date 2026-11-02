@@ -1,5 +1,13 @@
 import { GroupMemberRole } from '../constants/group-member-role.constant';
 
+export interface GroupLabelSummary {
+  id: string;
+  title: string;
+  icon: string | null;
+  color: string | null;
+  createdAt: Date;
+}
+
 export interface GroupMemberSummary {
   id: string;
   userId: string;
@@ -16,6 +24,7 @@ export interface GroupSummary {
   status: 'ACTIVE' | 'ARCHIVED';
   myRole: GroupMemberRole;
   joinApproval: 'REQUIRED' | 'AUTO';
+  labels: GroupLabelSummary[];
 }
 
 /** Chỉ dùng cho danh sách nhóm của chính mình — kèm số dư của mình trong từng nhóm. */

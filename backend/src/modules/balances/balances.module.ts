@@ -21,7 +21,8 @@ import { BALANCE_CHECKER } from '../groups/interfaces/balance-checker.interface'
   controllers: [BalancesController],
   providers: [
     BalancesService,
-    // G1-5: Thay thế cài đặt giả NoopBalanceChecker ở G1-3 bằng cài đặt thật
+    // Cài đặt thật cho interface BalanceChecker (xem comment ở interface đó) — thay chỗ
+    // G1-3 từng tiêm cài đặt giả trước khi module này tồn tại.
     { provide: BALANCE_CHECKER, useExisting: BalancesService }
   ],
   exports: [BalancesService, BALANCE_CHECKER]

@@ -9,10 +9,16 @@ import { SettlementBalanceViewEntity } from 'src/modules/balances/entities/settl
 import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
 import { ExpenseShareEntity } from 'src/modules/expenses/entities/expense-share.entity';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
+import { IdempotencyKeyEntity } from 'src/modules/expenses/entities/idempotency-key.entity';
+import { UserEntity } from 'src/modules/auth/entities/user.entity';
 import { CreateExpenseDto, ExpenseResponseDto } from 'src/modules/expenses/dto/expense.dto';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
+import { GroupEntity } from 'src/modules/groups/entities/group.entity';
+import { GroupLabelEntity } from 'src/modules/groups/entities/group-label.entity';
+import { GroupLabelMapEntity } from 'src/modules/groups/entities/group-label-map.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
+import { LabelsService } from 'src/modules/groups/labels.service';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
 import { SettlementEntity } from 'src/modules/settlements/entities/settlement.entity';
@@ -29,13 +35,18 @@ const TEST_DB = {
 };
 
 const ENTITIES = [
+  UserEntity,
   SettlementEntity,
   SettlementBalanceViewEntity,
   ExpenseEntity,
   ExpenseShareEntity,
   ExpenseCategoryEntity,
   GroupMemberEntity,
-  LedgerEntryEntity
+  GroupEntity,
+  GroupLabelEntity,
+  GroupLabelMapEntity,
+  LedgerEntryEntity,
+  IdempotencyKeyEntity
 ];
 
 /**
@@ -59,12 +70,14 @@ export async function createIntegrationModule(opts?: { providers?: Provider[] })
       ExpensesService,
       BalancesService,
       LedgerService,
+      LabelsService,
       ...(opts?.providers ?? []),
       {
         provide: GroupsService,
         inject: [getRepositoryToken(GroupMemberEntity)],
         useFactory: (members: Repository<GroupMemberEntity>) => ({
           assertGroupWritable: () => Promise.resolve(),
+          findGroupOrThrow: (id: string) => Promise.resolve({ id }),
           getMembership: (groupId: string, userId: string) =>
             members.findOne({ where: { groupId, userId, leftAt: IsNull() } }),
           getActiveMembers: (groupId: string) => members.find({ where: { groupId, leftAt: IsNull() } })
@@ -124,7 +137,7 @@ export function seedExpense(
   return expenses.createExpense(p.groupId, p.payerUserId, dto);
 }
 
-/** Thử lại assertion tới khi qua hoặc hết giờ — dùng cho việc ghi nhật ký chạy sau commit. */
+/** Thử lại assertion tới khi qua hoặc hết giờ cho các tác vụ có thời gian hoàn tất không đồng bộ. */
 export async function eventually(assertion: () => Promise<void>, timeoutMs = 3000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

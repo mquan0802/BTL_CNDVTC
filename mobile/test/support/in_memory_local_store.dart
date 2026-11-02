@@ -44,7 +44,7 @@ class InMemoryLocalStore implements LocalStore {
 
   @override
   Future<void> clearAll() async {
-    for (final box in Boxes.all) {
+    for (final box in Boxes.cache) {
       _data[box]!.clear();
       _changes.add(box);
     }

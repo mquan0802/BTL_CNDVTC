@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -11,9 +12,12 @@ import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/safe_dropdown_form_field.dart';
 import '../../../core/widgets/shimmer.dart';
+import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/queue/outbox_store.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/expenses_service.dart';
@@ -24,24 +28,36 @@ final _myGroupsForExpenseProvider = StreamProvider.autoDispose<List<GroupSummary
   (ref) => ref.watch(groupsRepositoryProvider).watchMyGroups().where((g) => g != null).map((g) => g!),
 );
 
-final _groupDetailForExpenseProvider = StreamProvider.autoDispose.family<GroupDetail, String>((ref, groupId) {
+/// Phát `null` khi kho chưa từng tải nhóm này — khác với G3-6, nơi màn luôn chờ có dữ liệu;
+/// ở đây ngoại tuyến phải báo rõ "cần mạng" thay vì quay mãi (spec G3-7, Mục 6.1).
+final _groupDetailForExpenseProvider = StreamProvider.autoDispose.family<GroupDetail?, String>((ref, groupId) {
   ref.read(groupSyncEngineProvider).refresh(groupId);
-  return ref.watch(groupsRepositoryProvider).watchGroupDetail(groupId).where((d) => d != null).map((d) => d!);
+  return ref.watch(groupsRepositoryProvider).watchGroupDetail(groupId);
 });
 
 final _expenseDetailProvider = FutureProvider.autoDispose.family<ExpenseDetail, String>(
   (ref, expenseId) => ref.watch(expensesServiceProvider).getExpense(expenseId),
 );
 
+final _queuedOpProvider = FutureProvider.autoDispose.family<OutboxOp?, String>(
+  (ref, localId) => ref.watch(outboxStoreProvider).find(localId),
+);
+
 class CreateExpenseScreen extends ConsumerStatefulWidget {
-  const CreateExpenseScreen({this.groupId, this.expenseId, super.key});
+  const CreateExpenseScreen({this.groupId, this.expenseId, this.pendingLocalId, this.deadLocalId, super.key});
 
   /// Có sẵn khi mở từ trong một nhóm cụ thể; null khi mở từ Trang chủ (người
   /// dùng tự chọn nhóm trong form).
   final String? groupId;
 
-  /// Có sẵn khi mở để SỬA một khoản chi có sẵn; null khi tạo mới.
+  /// Có sẵn khi mở để SỬA một khoản chi đã đồng bộ; null khi tạo mới hoặc sửa mục trong hàng đợi.
   final String? expenseId;
+
+  /// Sửa một khoản chi đang chờ trong hàng đợi (chưa đồng bộ).
+  final String? pendingLocalId;
+
+  /// Sửa và gửi lại một khoản chi trong hàng đợi chết.
+  final String? deadLocalId;
 
   @override
   ConsumerState<CreateExpenseScreen> createState() => _CreateExpenseScreenState();
@@ -87,25 +103,52 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
 
   bool get _isEditing => widget.expenseId != null;
 
+  String? get _queuedLocalId => widget.pendingLocalId ?? widget.deadLocalId;
+
+  /// Máy mất mạng, hay máy chủ không với tới được dù máy vẫn có mạng — hai lý do khác
+  /// nhau cùng đẩy thao tác vào hàng đợi, nhưng người dùng cần biết đúng chuyện gì.
+  ConnectivityState get _connectivity => ref.read(connectivityStateProvider);
+
   @override
   Widget build(BuildContext context) {
     final lockedToGroup = widget.groupId != null;
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isEditing ? 'Sửa khoản chi' : 'Thêm khoản chi')),
+      appBar: AppBar(
+        title: Text(_isEditing || _queuedLocalId != null ? 'Sửa khoản chi' : 'Thêm khoản chi'),
+      ),
       body: lockedToGroup
           ? AsyncValueView(
               value: ref.watch(_groupDetailForExpenseProvider(widget.groupId!)),
               onRetry: () => ref.invalidate(_groupDetailForExpenseProvider(widget.groupId!)),
               loading: (context) => _formSkeleton(),
-              data: (group) => _isEditing
-                  ? AsyncValueView(
-                      value: ref.watch(_expenseDetailProvider(widget.expenseId!)),
-                      onRetry: () => ref.invalidate(_expenseDetailProvider(widget.expenseId!)),
-                      loading: (context) => _formSkeleton(),
-                      data: (detail) => _buildForm(context, group: group, detail: detail),
-                    )
-                  : _buildForm(context, group: group, detail: null),
+              data: (group) {
+                if (group == null) return _groupMissing();
+                if (_isEditing) {
+                  return AsyncValueView(
+                    value: ref.watch(_expenseDetailProvider(widget.expenseId!)),
+                    onRetry: () => ref.invalidate(_expenseDetailProvider(widget.expenseId!)),
+                    loading: (context) => _formSkeleton(),
+                    data: (detail) => _buildForm(context, group: group, detail: detail),
+                  );
+                }
+                final queuedId = _queuedLocalId;
+                if (queuedId == null) return _buildForm(context, group: group, detail: null);
+                return AsyncValueView(
+                  value: ref.watch(_queuedOpProvider(queuedId)),
+                  loading: (context) => _formSkeleton(),
+                  data: (op) {
+                    if (op == null) {
+                      return const EmptyStateView(message: 'Khoản chi này đã được gửi lên máy chủ hoặc đã bị xóa');
+                    }
+                    if (!_prefilled) {
+                      _prefillFromBody(op.body);
+                      _prefilled = true;
+                    }
+                    return _buildForm(context, group: group, detail: null);
+                  },
+                );
+              },
             )
           : AsyncValueView(
               value: ref.watch(_myGroupsForExpenseProvider),
@@ -114,6 +157,41 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               data: (groups) => _buildGroupPickerThenForm(context, groups),
             ),
     );
+  }
+
+  /// Kho chưa có nhóm: có mạng thì chờ lượt đồng bộ đầu; ngoại tuyến thì nói rõ cần mạng.
+  Widget _groupMissing() => ref.watch(deviceOnlineProvider)
+      ? _formSkeleton()
+      : const EmptyStateView(message: 'Cần kết nối mạng một lần để tải nhóm này', icon: Icons.cloud_off_rounded);
+
+  /// Điền form từ request body đã xếp hàng — giữ được cả % và số suất gốc (khác `_prefillFromDetail`).
+  void _prefillFromBody(Map<String, dynamic> body) {
+    _titleController.text = body['title'] as String;
+    _descriptionController.text = body['description'] as String? ?? '';
+    _amountController.text = body['amount'] as String;
+    _selectedPayerMemberId = body['paidByMemberId'] as String;
+    _spentAt = DateTime.parse(body['spentAt'] as String).toLocal();
+    _existingReceiptUrl = body['receiptUrl'] as String?;
+    final split = body['split'] as Map<String, dynamic>;
+    switch (split['kind']) {
+      case 'EXACT':
+        _splitMethod = SplitMethod.exact;
+        (split['amounts'] as Map<String, dynamic>)
+            .forEach((id, v) => _controllerFor(_exactControllers, id).text = v as String);
+      case 'PERCENTAGE':
+        _splitMethod = SplitMethod.percentage;
+        (split['percents'] as Map<String, dynamic>).forEach((id, v) {
+          final p = v as num;
+          _controllerFor(_percentControllers, id).text = p == p.roundToDouble() ? '${p.toInt()}' : '$p';
+        });
+      case 'SHARE':
+        _splitMethod = SplitMethod.share;
+        (split['shares'] as Map<String, dynamic>)
+            .forEach((id, v) => _controllerFor(_shareControllers, id).text = v as String);
+      default:
+        _splitMethod = SplitMethod.equal;
+        _equalParticipants.addAll((split['participants'] as List<dynamic>).cast<String>());
+    }
   }
 
   /// Khung form đang tải — vài cặp "nhãn + ô nhập" giống hệt form thật, dùng
@@ -161,7 +239,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                 value: ref.watch(_groupDetailForExpenseProvider(_selectedGroupId!)),
                 onRetry: () => ref.invalidate(_groupDetailForExpenseProvider(_selectedGroupId!)),
                 loading: (context) => _formSkeleton(),
-                data: (group) => _buildForm(context, group: group, detail: null),
+                data: (group) => group == null ? _groupMissing() : _buildForm(context, group: group, detail: null),
               ),
             ),
         ],
@@ -225,6 +303,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     // (xem `_prefillFromDetail`) không được phép khóa nút Lưu ở chế độ này.
     final splitPreview = isLocked ? null : _currentPreview();
     final hasSplitError = splitPreview != null && (splitPreview.error != null || splitPreview.shares == null);
+    final connectivity = ref.watch(connectivityStateProvider);
+    final offline = connectivity != ConnectivityState.online;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -350,12 +430,23 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                 ),
               ],
             )
-          else
+          else ...[
             OutlinedButton.icon(
-              onPressed: _pickReceiptImage,
+              onPressed: offline ? null : _pickReceiptImage,
               icon: const Icon(Icons.image_outlined),
               label: const Text('Chọn ảnh'),
             ),
+            if (offline)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  connectivity == ConnectivityState.deviceOffline
+                      ? 'Cần mạng để đính kèm ảnh — có thể thêm sau khi đồng bộ'
+                      : 'Không kết nối được máy chủ — có thể thêm ảnh sau',
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+              ),
+          ],
           const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,
@@ -399,54 +490,38 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         receiptUrl = await _uploadReceipt(_pickedReceipt!);
       }
 
-      final ExpenseSummary result;
-      if (_isEditing) {
-        result = await ref.read(expensesServiceProvider).updateExpense(widget.expenseId!, {
-          'title': _titleController.text.trim(),
-          if (_descriptionController.text.trim().isNotEmpty) 'description': _descriptionController.text.trim(),
-          if (receiptUrl != null) 'receiptUrl': receiptUrl,
-          'version': _version,
-          // LOCKED (QT-16): không được gửi các key này dù giá trị không đổi —
-          // backend chặn thẳng nếu thấy có mặt, xem Mục 7.4.
-          if (!isLocked) ...{
-            'amount': _amountController.text,
-            'paidByMemberId': _selectedPayerMemberId,
-            'spentAt': _spentAt.toUtc().toIso8601String(),
-            'split': buildSplitPayload(
-              method: _splitMethod,
-              participants: _equalParticipants.toList(),
-              amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-              percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-              shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-            ),
-          },
-        });
-      } else {
-        final split = buildSplitPayload(
-          method: _splitMethod,
-          participants: _equalParticipants.toList(),
-          amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-          percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-          shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-        );
+      if (!_isEditing) {
+        await _saveToOutbox(group, receiptUrl ?? _existingReceiptUrl);
+        return;
+      }
 
-        result = await ref.read(expensesServiceProvider).createExpense(group.id, {
-          'title': _titleController.text.trim(),
-          if (_descriptionController.text.trim().isNotEmpty) 'description': _descriptionController.text.trim(),
+      // Sửa khoản chi ĐÃ đồng bộ: vẫn gọi thẳng API, bắt buộc có mạng (spec G3-7, quyết định 2).
+      final result = await ref.read(expensesServiceProvider).updateExpense(widget.expenseId!, {
+        'title': _titleController.text.trim(),
+        if (_descriptionController.text.trim().isNotEmpty) 'description': _descriptionController.text.trim(),
+        if (receiptUrl != null) 'receiptUrl': receiptUrl,
+        'version': _version,
+        // LOCKED (QT-16): không được gửi các key này dù giá trị không đổi —
+        // backend chặn thẳng nếu thấy có mặt, xem Mục 7.4.
+        if (!isLocked) ...{
           'amount': _amountController.text,
           'paidByMemberId': _selectedPayerMemberId,
           'spentAt': _spentAt.toUtc().toIso8601String(),
-          if (receiptUrl != null) 'receiptUrl': receiptUrl,
-          'split': split,
-        });
-      }
-
+          'split': buildSplitPayload(
+            method: _splitMethod,
+            participants: _equalParticipants.toList(),
+            amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+            percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
+            shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+          ),
+        },
+      });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_isEditing ? 'Đã lưu thay đổi' : 'Đã thêm khoản chi')),
-        );
-        Navigator.of(context).pop(ExpenseChangeResult(summary: result, wasEdit: _isEditing));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu thay đổi')));
+        Navigator.of(context).pop(ExpenseChangeResult(summary: result, wasEdit: true));
       }
+    } on OutboxEditRejected catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } on Object catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -462,12 +537,73 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     }
   }
 
+  /// Một đường ghi (spec G3-7, quyết định 3): lưu vào hàng đợi trên đĩa trước, gửi ngầm, đóng màn ngay.
+  Future<void> _saveToOutbox(GroupDetail group, String? receiptUrl) async {
+    final myUserId = ref.read(userProfileNotifierProvider).value?.id;
+    if (myUserId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Chưa tải được hồ sơ, thử lại sau')));
+      return;
+    }
+    final shares = _currentPreview().shares!;
+    final spentAt = _spentAt.toUtc().toIso8601String();
+    final title = _titleController.text.trim();
+    final description = _descriptionController.text.trim();
+    final body = <String, dynamic>{
+      'title': title,
+      if (description.isNotEmpty) 'description': description,
+      'amount': _amountController.text,
+      'paidByMemberId': _selectedPayerMemberId,
+      'spentAt': spentAt,
+      if (receiptUrl != null) 'receiptUrl': receiptUrl,
+      'split': buildSplitPayload(
+        method: _splitMethod,
+        participants: _equalParticipants.toList(),
+        amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+        percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
+        shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+      ),
+    };
+    final preview = <String, dynamic>{
+      'title': title,
+      'description': description.isEmpty ? null : description,
+      'amount': _amountController.text,
+      'paidByMemberId': _selectedPayerMemberId,
+      'spentAt': spentAt,
+      'shares': [
+        for (final e in shares.entries) {'groupMemberId': e.key, 'amount': e.value},
+      ],
+    };
+
+    final outbox = ref.read(outboxStoreProvider);
+    if (widget.pendingLocalId != null) {
+      await outbox.updatePending(widget.pendingLocalId!, body: body, preview: preview);
+    } else if (widget.deadLocalId != null) {
+      await outbox.revive(widget.deadLocalId!, body: body, preview: preview);
+    } else {
+      await outbox.enqueueCreate(groupId: group.id, ownerUserId: myUserId, body: body, preview: preview);
+    }
+    unawaited(ref.read(outboxSenderProvider).flush());
+
+    if (!mounted) return;
+    final message = switch (_connectivity) {
+      ConnectivityState.deviceOffline => 'Đã lưu, sẽ đồng bộ khi có mạng',
+      ConnectivityState.serverDown => 'Đã lưu, sẽ đồng bộ khi máy chủ phản hồi lại',
+      ConnectivityState.online => _queuedLocalId != null ? 'Đã lưu thay đổi' : 'Đã thêm khoản chi',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    Navigator.of(context).pop();
+  }
+
   /// Bước 1 của luồng lưu (Mục 5 spec): upload trước, lỗi thì dừng lại —
   /// không gọi tạo khoản chi nếu ảnh không lên được.
   Future<String> _uploadReceipt(XFile file) async {
     final dio = ref.read(dioProvider);
+    final bytes = await file.readAsBytes();
+    if (bytes.length > 1024 * 1024) {
+      throw Exception('Ảnh vượt quá giới hạn 1MB');
+    }
     final formData = FormData.fromMap({
-      'file': await MultipartFile.fromFile(file.path, filename: file.name),
+      'file': MultipartFile.fromBytes(bytes, filename: file.name),
     });
     final response = await dio.post<Map<String, dynamic>>('/upload/image', data: formData);
     final payload = response.data ?? {};

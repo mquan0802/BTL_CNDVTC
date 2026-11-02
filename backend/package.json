@@ -24,6 +24,8 @@
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts",
     "seed:user": "ts-node -r tsconfig-paths/register src/database/seeds/user.seed.ts",
+    "banks:check": "node scripts/check-vietqr-banks.mjs",
+    "banks:update": "node scripts/check-vietqr-banks.mjs --write",
     "prepare": "cd .. && node backend/node_modules/husky/bin.js backend/.husky"
   },
   "lint-staged": {
@@ -38,11 +40,13 @@
     "@nestjs/core": "^11.0.0",
     "@nestjs/jwt": "^12.0.2",
     "@nestjs/passport": "^12.0.0",
+    "@nestjs/schedule": "^6.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/swagger": "^11.0.0",
     "@nestjs/terminus": "^11.0.0",
     "@nestjs/typeorm": "^11.0.0",
     "bcrypt": "^6.0.0",
+    "firebase-admin": "^13.5.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "cloudinary": "^2.11.0",

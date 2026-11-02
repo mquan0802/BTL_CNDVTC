@@ -39,6 +39,18 @@ class LedgerEntry {
       createdAt: DateTime.parse(json['createdAt'] as String),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'groupId': groupId,
+        'actorUserId': actorUserId,
+        'action': action,
+        'targetType': targetType,
+        'targetId': targetId,
+        'beforeData': beforeData,
+        'afterData': afterData,
+        'createdAt': createdAt.toIso8601String(),
+      };
 }
 
 class LedgerPage {
@@ -57,6 +69,13 @@ class LedgerPage {
       offset: json['offset'] as int,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'items': [for (final e in items) e.toJson()],
+        'total': total,
+        'limit': limit,
+        'offset': offset,
+      };
 }
 
 class LedgerService {

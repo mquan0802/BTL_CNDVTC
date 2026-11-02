@@ -50,19 +50,64 @@ export class SettlementsController {
     return toSettlementResponse(await this.settlementsService.createManual(membership, dto));
   }
 
-  @Post('groups/:id/settlements/requests')
+  /*
+  ========================================================================================
+  [THIẾT KẾ KIẾN TRÚC TƯƠNG LAI: TÍNH NĂNG ĐÒI NỢ RIÊNG (PERSONAL DEBT / P2P REQUEST)]
+  ----------------------------------------------------------------------------------------
+  Lý do tạm đóng createRequest:
+  1. Bản chất khác biệt:
+     - Thanh toán nhóm (Settlement): Dùng để cân bằng công nợ chung phát sinh từ các khoản chi (Expense).
+       Khi hoàn tất, các khoản chi ACTIVE bị khóa (EXPENSE_LOCKED) và balance nhóm về 0.
+     - Yêu cầu thanh toán tay (Payment Request): Thực chất là đòi nợ cá nhân (ví dụ: chuyển nhầm tiền,
+       vay mượn riêng ngoài nhóm). Khoản này KHÔNG liên quan đến các khoản chi chung của nhóm.
+  2. Xung đột logic khi gộp chung vào bảng settlements:
+     - Khi B trả theo đề xuất hệ thống thì balance nhóm đã cân bằng (về 0), nhưng yêu cầu thanh toán tay
+       vẫn ở trạng thái PENDING.
+     - Khi B tiếp tục bấm xác nhận yêu cầu PENDING đó, hệ thống lại trừ tiếp balance nhóm, dẫn đến
+       hiện tượng đảo nợ vô lý (A lại nợ ngược B).
+     - Ràng buộc QT-17 chặn không cho A đòi B nếu số dư nhóm của B đang = 0 (dù B nợ riêng A).
+
+  Các bản thiết kế đề xuất cho tương lai:
+  - Bản thiết kế 1 (Khuyên dùng - Module độc lập `PersonalDebts`):
+    + Tách hẳn ra khỏi module Settlements thành một bounded context riêng: `personal_debts`.
+    + Bảng: `personal_debts (id, requester_user_id, debtor_user_id, amount, reason, status, created_at)`.
+    + Không tác động vào `balances.service` của nhóm và không gọi `expenses.service.lockActiveExpenses`.
+    + Người dùng có thể yêu cầu đòi nợ bất kỳ lúc nào với lý do rõ ràng kèm mã QR cá nhân.
+  - Bản thiết kế 2 (Mở rộng Settlement với `type`):
+    + Thêm cột `type: 'GROUP_SETTLEMENT' | 'PERSONAL_DEBT'` và `note` vào `settlements`.
+    + Trong `balances.service`, chỉ tổng hợp các settlement có `type === 'GROUP_SETTLEMENT'`.
+    + Khi confirm settlement, chỉ khóa chi phí nếu `type === 'GROUP_SETTLEMENT'`.
+    + Bỏ kiểm tra trần QT-17 đối với `PERSONAL_DEBT`.
+  ========================================================================================
+  */
+  // @Post('groups/:id/settlements/requests')
+  // @UseGuards(GroupMembershipGuard)
+  // @SwaggerDoc({
+  //   summary: 'Chủ nợ tạo yêu cầu thanh toán tới một thành viên đang nợ nhóm',
+  //   description:
+  //     'Tạo dòng PENDING. Số tiền bị chặn bởi QT-17; mỗi cặp thành viên chỉ có tối đa một yêu cầu PENDING (QT-18).',
+  //   bodyType: CreateSettlementDto,
+  //   responseType: SettlementResponseDto,
+  //   status: 201,
+  //   params: [GROUP_ID_PARAM]
+  // })
+  // async createRequest(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: CreateSettlementDto) {
+  //   return toSettlementResponse(await this.settlementsService.createRequest(membership, dto));
+  // }
+
+  @Post('groups/:id/settlements/pay')
   @UseGuards(GroupMembershipGuard)
   @SwaggerDoc({
-    summary: 'Chủ nợ tạo yêu cầu thanh toán tới một thành viên đang nợ nhóm',
+    summary: 'Người trả tự khởi tạo để thanh toán qua QR — tới một chủ nợ trong nhóm',
     description:
-      'Tạo dòng PENDING. Số tiền bị chặn bởi QT-17; mỗi cặp thành viên chỉ có tối đa một yêu cầu PENDING (QT-18).',
+      'Tạo dòng PENDING với người trả là chính mình, để sinh mã QR VietQR ngay. Áp dụng cùng ràng buộc với `requests` (QT-17, QT-18).',
     bodyType: CreateSettlementDto,
     responseType: SettlementResponseDto,
     status: 201,
     params: [GROUP_ID_PARAM]
   })
-  async createRequest(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: CreateSettlementDto) {
-    return toSettlementResponse(await this.settlementsService.createRequest(membership, dto));
+  async createSelfPay(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: CreateSettlementDto) {
+    return toSettlementResponse(await this.settlementsService.createSelfPay(membership, dto));
   }
 
   @Get('groups/:id/settlements')

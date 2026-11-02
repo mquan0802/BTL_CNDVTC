@@ -38,3 +38,14 @@ export class PayoutAccountResponseDto {
   @ApiProperty()
   accountName: string;
 }
+
+export class BankResponseDto {
+  @ApiProperty({ example: 'VCB' })
+  code: string;
+
+  @ApiProperty({ example: '970436', description: 'Mã BIN theo chuẩn VietQR của Napas' })
+  bin: string;
+
+  @ApiProperty({ example: 'Vietcombank' })
+  name: string;
+}

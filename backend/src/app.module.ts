@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 
 import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
@@ -15,9 +16,13 @@ import { ExpenseSearchModule } from './modules/expenses/search/expense-search.mo
 import { FriendshipsModule } from './modules/friendships/friendships.module';
 import { GroupInvitesModule } from './modules/groups/invites/group-invites.module';
 import { GroupsModule } from './modules/groups/groups.module';
+import { LabelsModule } from './modules/groups/labels.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { OwnershipModule } from './modules/groups/ownership/ownership.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { RecurringModule } from './modules/recurring/recurring.module';
 import { SettlementsModule } from './modules/settlements/settlements.module';
+import { StatisticsModule } from './modules/statistics/statistics.module';
 import { SyncModule } from './modules/sync/sync.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { UsersModule } from './modules/users/users.module';
@@ -40,6 +45,7 @@ import { SharedModule } from './shared/shared.module';
         abortEarly: false
       }
     }),
+    ScheduleModule.forRoot(),
     SharedModule,
     DatabaseModule,
     HealthModule,
@@ -47,6 +53,7 @@ import { SharedModule } from './shared/shared.module';
     UploadModule,
     UsersModule,
     GroupsModule,
+    LabelsModule,
     GroupInvitesModule,
     OwnershipModule,
     FriendshipsModule,
@@ -56,8 +63,10 @@ import { SharedModule } from './shared/shared.module';
     ExpenseSearchModule,
     SyncModule,
     BalancesModule,
-    SettlementsModule
-
+    SettlementsModule,
+    StatisticsModule,
+    PaymentsModule,
+    RecurringModule
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ],
   providers: [{ provide: APP_GUARD, useClass: UuidParamsGuard }]
