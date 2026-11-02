@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 import '../../../core/network/api_exception.dart';
@@ -197,7 +198,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           padding: EdgeInsets.symmetric(vertical: 8),
           child: LinearProgressIndicator(),
         ),
-        error: (_, __) => const Text('Không tải được gợi ý'),
+        error: (e, _) => Text('Không tải được gợi ý: ${userMessage(e)}'),
         data: (items) => Column(
           children: [
             for (final item in items)

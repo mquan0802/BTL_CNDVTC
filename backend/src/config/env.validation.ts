@@ -37,6 +37,10 @@ export const envValidationSchema = Joi.object({
 
   // Ai có khoá này là suy ra được secret của mọi thiết bị lắng nghe — cùng mức với khoá JWT.
   LISTENER_MASTER_KEY: Joi.string().min(32).required(),
+  // Chữ in hoa A–Z, 2–5 ký tự — vừa trường nội dung VietQR. Đổi thì tiền tố cũ vẫn được nhận (bảng ref_code_prefixes).
+  REF_CODE_PREFIX: Joi.string()
+    .pattern(/^[A-Z]{2,5}$/)
+    .default('BTL'),
 
   CLOUDINARY_CLOUD_NAME: Joi.string().required(),
   CLOUDINARY_API_KEY: Joi.string().required(),

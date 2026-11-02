@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
+import '../../../core/offline/cache/cached_fetch.dart';
+import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/widgets/offline_data_note.dart';
 import '../../share_channels/data/share_channels_service.dart';
 import '../data/bank_rules_admin_service.dart';
 import 'bank_rule_failures_screen.dart';
@@ -8,12 +13,23 @@ import 'bank_rule_form_screen.dart';
 import 'share_channel_form_screen.dart';
 
 final _adminChannelsProvider = FutureProvider.autoDispose<List<ShareChannel>>(
-  (ref) => ref.watch(shareChannelsServiceProvider).adminListAll(),
+  (ref) {
+    ref.refetchOnReconnect();
+    return ref.watch(shareChannelsServiceProvider).adminListAll();
+  },
 );
 
-final _adminBankRulesProvider = FutureProvider.autoDispose<List<BankRule>>(
-  (ref) => ref.watch(bankRulesAdminServiceProvider).listAll(),
-);
+// Xem được khi offline (bản lưu trên máy); thêm, sửa, bật/tắt thì chặn tới khi có mạng.
+final _adminBankRulesProvider = FutureProvider.autoDispose<Cached<List<BankRule>>>((ref) {
+  ref.refetchOnReconnect();
+  return fetchWithCache(
+    store: ref.watch(localStoreProvider),
+    key: 'admin_bank_rules',
+    fetch: ref.watch(bankRulesAdminServiceProvider).listAll,
+    toJson: (rules) => [for (final r in rules) r.toJson()],
+    fromJson: (json) => [for (final e in json as List<dynamic>) BankRule.fromJson(e as Map<String, dynamic>)],
+  );
+});
 
 /// Màn quản trị (Mục 7.10) — chỉ hiện với admin. Hai lát cắt đã có: kênh chia sẻ và cấu hình ngân
 /// hàng (spec cổng lắng nghe Mục 5); "Đẩy thông báo" còn là placeholder.
@@ -33,7 +49,7 @@ class AdminScreen extends ConsumerWidget {
       ref.invalidate(_adminChannelsProvider);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không cập nhật được: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không cập nhật được: ${userMessage(e)}')));
       }
     }
   }
@@ -56,7 +72,7 @@ class AdminScreen extends ConsumerWidget {
       ref.invalidate(_adminBankRulesProvider);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không cập nhật được: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không cập nhật được: ${userMessage(e)}')));
       }
     }
   }
@@ -65,6 +81,7 @@ class AdminScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final channelsAsync = ref.watch(_adminChannelsProvider);
     final rulesAsync = ref.watch(_adminBankRulesProvider);
+    final offline = ref.watch(connectivityStateProvider) != ConnectivityState.online;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -84,7 +101,7 @@ class AdminScreen extends ConsumerWidget {
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             ),
-            error: (err, _) => Text('Không tải được danh sách kênh: $err'),
+            error: (err, _) => Text('Không tải được danh sách kênh: ${userMessage(err)}'),
             data: (channels) => Card(
               child: Column(
                 children: [
@@ -109,7 +126,7 @@ class AdminScreen extends ConsumerWidget {
                 child: Text('Cấu hình ngân hàng', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
               TextButton.icon(
-                onPressed: () => _openBankRule(context, ref),
+                onPressed: offline ? null : () => _openBankRule(context, ref),
                 icon: const Icon(Icons.add),
                 label: const Text('Thêm'),
               ),
@@ -121,13 +138,19 @@ class AdminScreen extends ConsumerWidget {
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             ),
-            error: (err, _) => Text('Không tải được cấu hình ngân hàng: $err'),
-            data: (rules) => rules.isEmpty
-                ? const Text('Chưa có ngân hàng nào. Hứng mẫu thông báo thật rồi bấm Thêm.')
-                : Card(
+            error: (err, _) => Text('Không tải được cấu hình ngân hàng: ${userMessage(err)}'),
+            data: (cached) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (offline || cached.fromCache)
+                  OfflineDataNote(savedAt: cached.savedAt, actionsNeedingNetwork: 'Thêm, sửa, bật/tắt quy tắc'),
+                if (cached.data.isEmpty)
+                  const Text('Chưa có ngân hàng nào. Hứng mẫu thông báo thật rồi bấm Thêm.')
+                else
+                  Card(
                     child: Column(
                       children: [
-                        for (final rule in rules)
+                        for (final rule in cached.data)
                           ListTile(
                             leading: rule.pendingFailures > 0
                                 ? IconButton(
@@ -144,12 +167,14 @@ class AdminScreen extends ConsumerWidget {
                             onTap: () => _openBankRule(context, ref, rule),
                             trailing: Switch(
                               value: rule.enabled,
-                              onChanged: (value) => _toggleBankRule(context, ref, rule, value),
+                              onChanged: offline ? null : (value) => _toggleBankRule(context, ref, rule, value),
                             ),
                           ),
                       ],
                     ),
                   ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           const _ComingSoonCard(title: 'Đẩy thông báo', icon: Icons.notifications_active_outlined),

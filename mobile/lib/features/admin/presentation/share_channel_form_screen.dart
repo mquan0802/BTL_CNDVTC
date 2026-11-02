@@ -1,8 +1,7 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/network/api_exception.dart';
+import '../../../core/error/app_failure.dart';
 import '../../share_channels/data/share_channels_service.dart';
 
 const _launchTypeLabels = {
@@ -66,9 +65,7 @@ class _ShareChannelFormScreenState extends ConsumerState<ShareChannelFormScreen>
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      final message = e is DioException && e.error is ApiException
-          ? (e.error as ApiException).message
-          : e.toString();
+      final message = userMessage(e);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message), backgroundColor: Theme.of(context).colorScheme.error),
       );

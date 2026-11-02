@@ -37,6 +37,16 @@ void main() {
     expect(items.single.packageName, 'com.mbmobile');
   });
 
+  test('refCodePrefixes đọc danh sách tiền tố mã tham chiếu', () async {
+    final api = BankListenerApi(
+      dio: _dio((o) => expect(o.path, '/bank-rules/ref-code-prefixes'), {
+        'prefixes': ['SPM', 'BTL'],
+      }),
+    );
+
+    expect(await api.refCodePrefixes(), {'SPM', 'BTL'});
+  });
+
   test('listDevices đọc lastUsedAt và revokedAt có thể null', () async {
     final api = BankListenerApi(
       dio: _dio((o) => expect(o.path, '/listener-devices'), [

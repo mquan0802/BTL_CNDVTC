@@ -95,6 +95,43 @@ describe('POST /payments/bank-notifications — bốn lớp phòng vệ (Postgre
     expect(lastUsedAt).toBeInstanceOf(Date);
   });
 
+  describe('userIds — máy ghi nhật ký đúng tài khoản (Mục 12.2)', () => {
+    const sorted = (ids: unknown) => [...(ids as string[])].sort();
+
+    it('200: kèm người trả và người nhận của thanh toán mang mã trong thông báo', async () => {
+      const ctx = await setup();
+      const { raw, headers } = signedRequest(ctx.deviceA, { pkg: ctx.pkg, rawText: creditText(ctx.refCode, '30,000') });
+
+      const res = await post(raw, headers);
+
+      expect(res.status).toBe(200);
+      expect(sorted((res.body as { userIds: unknown }).userIds)).toEqual(sorted([ctx.a.userId, ctx.b.userId]));
+    });
+
+    it('409 NOT_OWNER: lỗi cũng kèm hai bên, ở details.userIds', async () => {
+      const ctx = await setup();
+      // Máy người TRẢ báo tiền VÀO → bên kỳ vọng (người nhận) không có trên máy.
+      const { raw, headers } = signedRequest(ctx.deviceB, { pkg: ctx.pkg, rawText: creditText(ctx.refCode, '30,000') });
+
+      const res = await post(raw, headers);
+
+      expect([res.status, bodyOf(res).errorCode]).toEqual([409, 'NOT_OWNER']);
+      const body = res.body as { details: { userIds: unknown } };
+      expect(sorted(body.details.userIds)).toEqual(sorted([ctx.a.userId, ctx.b.userId]));
+    });
+
+    it('404 mã không tồn tại: userIds rỗng', async () => {
+      const ctx = await setup();
+      const ghost = generateReferenceCode();
+      const { raw, headers } = signedRequest(ctx.deviceA, { pkg: ctx.pkg, rawText: creditText(ghost, '30,000') });
+
+      const res = await post(raw, headers);
+
+      expect([res.status, bodyOf(res).errorCode]).toEqual([404, 'UNKNOWN_REF_CODE']);
+      expect((res.body as { details: { userIds: unknown } }).details.userIds).toEqual([]);
+    });
+  });
+
   it('sửa một byte thân yêu cầu, giữ nguyên chữ ký → 401 BAD_SIGNATURE, vẫn ghi bằng chứng, log không lộ chữ ký (demo bước 2)', async () => {
     const ctx = await setup();
     const { raw, headers } = signedRequest(ctx.deviceA, { pkg: ctx.pkg, rawText: creditText(ctx.refCode, '30,000') });

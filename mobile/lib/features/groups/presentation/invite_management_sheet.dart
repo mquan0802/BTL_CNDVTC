@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/offline/cache/network_status.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/group_invites_service.dart';
 
@@ -18,11 +19,17 @@ Future<void> showInviteManagementSheet(BuildContext context, {required String gr
 }
 
 final _inviteLinkProvider = FutureProvider.autoDispose.family<InviteLink, String>(
-  (ref, groupId) => ref.watch(groupInvitesServiceProvider).getInviteLink(groupId),
+  (ref, groupId) {
+    ref.refetchOnReconnect();
+    return ref.watch(groupInvitesServiceProvider).getInviteLink(groupId);
+  },
 );
 
 final _qrInvitesProvider = FutureProvider.autoDispose.family<List<QrInvite>, String>(
-  (ref, groupId) => ref.watch(groupInvitesServiceProvider).listQrInvites(groupId),
+  (ref, groupId) {
+    ref.refetchOnReconnect();
+    return ref.watch(groupInvitesServiceProvider).listQrInvites(groupId);
+  },
 );
 
 class _InviteManagementSheet extends ConsumerWidget {

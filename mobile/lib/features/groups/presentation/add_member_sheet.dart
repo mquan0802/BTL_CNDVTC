@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_failure.dart';
+import '../../../core/offline/cache/network_status.dart';
 import '../../friends/data/friends_service.dart';
 import '../data/groups_service.dart';
 
@@ -19,7 +20,10 @@ Future<void> showAddMemberSheet(
 }
 
 final _friendsProvider = FutureProvider.autoDispose<List<Friend>>(
-  (ref) => ref.watch(friendsServiceProvider).getFriends(),
+  (ref) {
+    ref.refetchOnReconnect();
+    return ref.watch(friendsServiceProvider).getFriends();
+  },
 );
 
 class _AddMemberSheet extends ConsumerStatefulWidget {

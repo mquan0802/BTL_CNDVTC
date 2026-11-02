@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/app_retry.dart';
 import 'core/auth/auth_service.dart';
 import 'core/config/app_config.dart';
 import 'core/logging/app_logger.dart';
@@ -35,6 +36,7 @@ Future<void> main() async {
   final localStore = await HiveLocalStore.open();
   runApp(
     ProviderScope(
+      retry: noAutoRetry,
       overrides: [localStoreProvider.overrideWithValue(localStore)],
       child: const GroupExpenseApp(),
     ),

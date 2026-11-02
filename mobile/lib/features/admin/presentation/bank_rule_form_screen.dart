@@ -2,15 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/format/formatters.dart';
+import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/widgets/offline_data_note.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../data/bank_rules_admin_service.dart';
+import '../domain/amount_pattern.dart';
+import '../domain/failure_diagnosis.dart';
 
 /// Thêm/sửa một dòng `bank_rules` (spec Mục 5). Không có nút Xoá — chỉ tắt `enabled` ở danh sách.
 /// Nút "Thử ngay" là thứ làm màn này dùng được: thấy ngay regex bắt ra 2000 hay bắt nhầm số dư.
 class BankRuleFormScreen extends ConsumerStatefulWidget {
-  const BankRuleFormScreen({this.rule, super.key});
+  const BankRuleFormScreen({this.rule, this.prefill, super.key});
 
   final BankRule? rule;
+
+  /// Mở từ màn "Chưa đọc được": điền thông báo thật vào ô mẫu của chiều đó và sinh lại regex từ nó.
+  final ({SampleKind kind, String text})? prefill;
 
   @override
   ConsumerState<BankRuleFormScreen> createState() => _BankRuleFormScreenState();
@@ -28,6 +35,19 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
   bool _busy = false;
   String? _dryRunText;
   List<String> _errors = const [];
+  String? _creditHint;
+  String? _debitHint;
+
+  @override
+  void initState() {
+    super.initState();
+    final prefill = widget.prefill;
+    if (prefill == null) return;
+    final credit = prefill.kind == SampleKind.credit;
+    (credit ? _sample : _debitSample).text = prefill.text;
+    // Mẫu cũ đã không đọc được thông báo này, nên ghi đè regex bằng regex đoán từ chính nó.
+    _applySuggestion(credit: credit, overwrite: true);
+  }
 
   @override
   void dispose() {
@@ -38,6 +58,27 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
   }
 
   String? _optional(TextEditingController c) => c.text.trim().isEmpty ? null : c.text;
+
+  /// Đoán regex từ văn bản mẫu. Tự động (lúc gõ/dán) thì không ghi đè regex admin đã có; nút bấm thì ghi đè.
+  void _suggest({required bool credit, bool overwrite = false}) =>
+      setState(() => _applySuggestion(credit: credit, overwrite: overwrite));
+
+  void _applySuggestion({required bool credit, required bool overwrite}) {
+    final sample = credit ? _sample : _debitSample;
+    final target = credit ? _credit : _debit;
+    if (sample.text.trim().isEmpty || (!overwrite && target.text.trim().isNotEmpty)) return;
+    final pattern = suggestAmountPattern(sample.text, credit: credit);
+    final hint = pattern != null
+        ? null
+        : 'Không tự đoán được số tiền ${credit ? 'vào (cần dạng +2,000VND)' : 'ra (cần dạng -2,000VND)'} — '
+            'hãy nhập regex tay.';
+    if (pattern != null) target.text = pattern;
+    if (credit) {
+      _creditHint = hint;
+    } else {
+      _debitHint = hint;
+    }
+  }
 
   Map<String, dynamic> _patterns() => {
         'creditAmountPattern': _credit.text,
@@ -95,7 +136,7 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Chưa có mẫu nào. Bật "Hứng mẫu" ở màn Tự động ghi nhận thanh toán rồi tự chuyển '
-              '2.000đ cho chính mình với nội dung chứa một mã BTL….'),
+              '2.000đ cho chính mình với nội dung chứa mã giao dịch của một thanh toán trong app.'),
         ),
       );
       return;
@@ -115,12 +156,57 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
       _sample.text = picked.text;
       if (_package.text.trim().isEmpty) _package.text = picked.pkg;
     });
+    _suggest(credit: true);
+  }
+
+  /// Văn bản mẫu đứng trước regex: admin dán mẫu là xong, regex tự điền và chỉ cần sửa khi đoán sai.
+  List<Widget> _samplePair({
+    required bool credit,
+    required TextEditingController sample,
+    required TextEditingController pattern,
+    required String sampleLabel,
+    required String sampleHelper,
+    required String patternLabel,
+    required String? hint,
+    Widget? pasteButton,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      TextField(
+        controller: sample,
+        minLines: 2,
+        maxLines: 5,
+        onChanged: (_) => _suggest(credit: credit),
+        decoration: InputDecoration(labelText: sampleLabel, helperText: sampleHelper),
+      ),
+      Wrap(
+        spacing: 8,
+        children: [
+          if (pasteButton != null) pasteButton,
+          TextButton.icon(
+            onPressed: _busy ? null : () => _suggest(credit: credit, overwrite: true),
+            icon: const Icon(Icons.auto_fix_high_rounded),
+            label: const Text('Tạo regex từ văn bản mẫu'),
+          ),
+        ],
+      ),
+      if (hint != null) Text(hint, style: TextStyle(color: scheme.error)),
+      const SizedBox(height: 8),
+      TextField(
+        controller: pattern,
+        decoration: InputDecoration(
+          labelText: patternLabel,
+          helperText: 'Tự tạo từ văn bản mẫu — chỉ sửa khi đoán sai',
+        ),
+      ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final rule = widget.rule;
+    final offline = ref.watch(connectivityStateProvider) != ConnectivityState.online;
 
     return Scaffold(
       appBar: AppBar(title: Text(rule == null ? 'Thêm ngân hàng' : 'Sửa ${rule.label}')),
@@ -151,57 +237,43 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
             decoration: const InputDecoration(labelText: 'Package name', helperText: 'VD: com.mbmobile'),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _credit,
-            decoration: const InputDecoration(
-              labelText: 'Mẫu tiền vào (regex)',
-              helperText: r'Đúng một nhóm bắt, phải đòi dấu hiệu tiền vào. VD: \+([\d.,]+)\s*VND',
-            ),
+          ..._samplePair(
+            credit: true,
+            sample: _sample,
+            pattern: _credit,
+            sampleLabel: 'Văn bản mẫu tiền vào',
+            sampleHelper: 'Nguyên văn một thông báo tiền vào thật, có mã giao dịch của nhóm',
+            patternLabel: 'Mẫu tiền vào (regex)',
+            hint: _creditHint,
+            pasteButton: ref.read(bankListenerBridgeProvider).isSupported
+                ? TextButton.icon(
+                    onPressed: _busy ? null : _pasteSample,
+                    icon: const Icon(Icons.content_paste_rounded),
+                    label: const Text('Dán từ mẫu đã hứng'),
+                  )
+                : null,
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _sample,
-            minLines: 2,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'Văn bản mẫu tiền vào',
-              helperText: 'Nguyên văn một thông báo thật, có mã BTL…',
-            ),
-          ),
-          if (ref.read(bankListenerBridgeProvider).isSupported)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: _busy ? null : _pasteSample,
-                icon: const Icon(Icons.content_paste_rounded),
-                label: const Text('Dán từ mẫu đã hứng'),
-              ),
-            ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _debit,
-            decoration: const InputDecoration(labelText: 'Mẫu tiền ra (regex, không bắt buộc)'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _debitSample,
-            minLines: 2,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'Văn bản mẫu tiền ra',
-              helperText: 'Bắt buộc nếu có mẫu tiền ra',
-            ),
+          const SizedBox(height: 20),
+          ..._samplePair(
+            credit: false,
+            sample: _debitSample,
+            pattern: _debit,
+            sampleLabel: 'Văn bản mẫu tiền ra',
+            sampleHelper: 'Không bắt buộc — nguyên văn một thông báo tiền ra thật',
+            patternLabel: 'Mẫu tiền ra (regex, không bắt buộc)',
+            hint: _debitHint,
           ),
           const SizedBox(height: 16),
           if (_dryRunText != null)
             Text(_dryRunText!, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
           for (final e in _errors) Text('• $e', style: TextStyle(color: scheme.error)),
           const SizedBox(height: 16),
+          if (offline) const OfflineDataNote(savedAt: null, actionsNeedingNetwork: 'Thử ngay, Lưu'),
           Row(
             children: [
-              Expanded(child: OutlinedButton(onPressed: _busy ? null : _dryRun, child: const Text('Thử ngay'))),
+              Expanded(child: OutlinedButton(onPressed: _busy || offline ? null : _dryRun, child: const Text('Thử ngay'))),
               const SizedBox(width: 12),
-              Expanded(child: FilledButton(onPressed: _busy ? null : _save, child: const Text('Lưu'))),
+              Expanded(child: FilledButton(onPressed: _busy || offline ? null : _save, child: const Text('Lưu'))),
             ],
           ),
         ],

@@ -20,6 +20,7 @@ import { ListenerDevicesService } from './listener-devices.service';
 import { PaymentIntentsController } from './payment-intents.controller';
 import { PaymentIntentsService } from './payment-intents.service';
 import { ReconciliationService } from './reconciliation.service';
+import { RefCodePrefixesLoader } from './ref-code-prefixes.loader';
 
 /**
  * Module "Thanh toán trong hệ thống" (spec cổng lắng nghe thông báo ngân hàng): sinh mã VietQR,
@@ -54,7 +55,8 @@ import { ReconciliationService } from './reconciliation.service';
     BankRulesService,
     AdminGuard,
     ReconciliationService,
-    BankNotificationsService
+    BankNotificationsService,
+    RefCodePrefixesLoader
   ]
 })
 export class PaymentsModule {}

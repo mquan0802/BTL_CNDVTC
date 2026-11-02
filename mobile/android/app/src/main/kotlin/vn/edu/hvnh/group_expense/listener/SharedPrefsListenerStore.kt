@@ -41,6 +41,12 @@ class SharedPrefsListenerStore(context: Context) : ListenerStore {
         prefs.edit().putStringSet(K_CHANNELS, channels).putStringSet(K_WHITELIST, packages).commit()
     }
 
+    override fun refCodePrefixes(): Set<String> = prefs.getStringSet(K_REF_CODE_PREFIXES, null)?.toSet() ?: emptySet()
+
+    fun setRefCodePrefixes(prefixes: Set<String>) {
+        prefs.edit().putStringSet(K_REF_CODE_PREFIXES, prefixes).commit()
+    }
+
     override fun samplingUntil(): Long = prefs.getLong(K_SAMPLING, 0)
 
     fun setSamplingUntil(at: Long) {
@@ -87,6 +93,7 @@ class SharedPrefsListenerStore(context: Context) : ListenerStore {
                     .put("pkg", e.pkg)
                     .put("refCode", e.refCode ?: JSONObject.NULL)
                     .put("result", e.result)
+                    .put("userIds", JSONArray(e.userIds))
             },
         )
         prefs.edit().putString(K_LOG, array.toString()).commit()
@@ -99,6 +106,8 @@ class SharedPrefsListenerStore(context: Context) : ListenerStore {
                 o.getString("pkg"),
                 if (o.isNull("refCode")) null else o.getString("refCode"),
                 o.getString("result"),
+                // Dòng ghi trước Mục 12.2 không có trường này — coi như không thuộc tài khoản nào.
+                o.optJSONArray("userIds")?.let { arr -> (0 until arr.length()).map { arr.getString(it) } }.orEmpty(),
             )
         }
     } ?: emptyList()
@@ -165,6 +174,7 @@ class SharedPrefsListenerStore(context: Context) : ListenerStore {
         const val K_CONFIG = "config"
         const val K_WHITELIST = "whitelist"
         const val K_CHANNELS = "channels"
+        const val K_REF_CODE_PREFIXES = "ref_code_prefixes"
         const val K_SAMPLING = "sampling_until"
         const val K_QUEUE = "queue"
         const val K_LOG = "log"

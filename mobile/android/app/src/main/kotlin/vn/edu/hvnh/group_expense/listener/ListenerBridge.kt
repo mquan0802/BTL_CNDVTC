@@ -70,6 +70,8 @@ class ListenerBridge(private val context: Context) : MethodChannel.MethodCallHan
         }
         "setWhitelist" -> {
             store.setWhitelist(call.arg<List<String>>("channels").toSet(), call.arg<List<String>>("packages").toSet())
+            // Không có (server cũ chưa có endpoint, hoặc hỏi lỗi) thì giữ danh sách đã lưu.
+            call.argument<List<String>>("refCodePrefixes")?.let { store.setRefCodePrefixes(it.toSet()) }
             null
         }
         "flush" -> {
@@ -93,7 +95,7 @@ class ListenerBridge(private val context: Context) : MethodChannel.MethodCallHan
             null
         }
         "readLog" -> store.log().map {
-            mapOf("at" to it.at, "pkg" to it.pkg, "refCode" to it.refCode, "result" to it.result)
+            mapOf("at" to it.at, "pkg" to it.pkg, "refCode" to it.refCode, "result" to it.result, "userIds" to it.userIds)
         }
         "readPending" -> store.queue().map {
             mapOf(
@@ -102,7 +104,7 @@ class ListenerBridge(private val context: Context) : MethodChannel.MethodCallHan
                 "postedAt" to it.postedAt,
                 "attempts" to it.attempts,
                 "needsAttention" to it.needsAttention,
-                "refCode" to NotificationFilter.refCodeOf(it.rawText),
+                "refCode" to NotificationFilter.refCodeOf(it.rawText, store.refCodePrefixes()),
             )
         }
         "dropPending" -> {

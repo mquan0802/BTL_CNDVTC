@@ -89,6 +89,25 @@ export class BankNotificationsService {
     return this.reconciliationService.reconcile(event.id, parsed, deviceUserIds);
   }
 
+  /**
+   * Người trả và người nhận của thanh toán mang mã trong thông báo — máy dùng để chỉ hiện dòng nhật
+   * ký cho đúng tài khoản liên quan (Mục 12.2). Không cần biết hướng tiền: trả cả hai, máy lọc theo
+   * tài khoản đang đăng nhập. Mã không tra ra thanh toán thì rỗng.
+   */
+  async partyUserIds(rawText: string): Promise<string[]> {
+    const refCode = findReferenceCode(rawText);
+    if (!refCode) return [];
+    const rows = await this.webhookEventRepo.query<{ user_id: string }[]>(
+      `SELECT gm.user_id
+       FROM payment_intents pi
+       JOIN settlements s ON s.id = pi.settlement_id
+       JOIN group_members gm ON gm.id IN (s.payer_member_id, s.payee_member_id)
+       WHERE pi.ref_code = $1`,
+      [refCode]
+    );
+    return [...new Set(rows.map((r) => r.user_id))];
+  }
+
   /** Huy hiệu đỏ trên từng dòng của màn Cấu hình ngân hàng (Mục 10.2). Một câu GROUP BY. */
   async countPendingParseFailuresByPackage(): Promise<Map<string, number>> {
     const rows = await this.webhookEventRepo.query<{ pkg: string; count: string }[]>(

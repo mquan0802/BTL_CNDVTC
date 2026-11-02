@@ -41,6 +41,25 @@ class NotificationFilterTest {
     }
 
     @Test
+    fun `máy đã học tiền tố mới từ server — nhận cả mã mới lẫn mã cũ`() {
+        val prefixes = setOf("SPM", "BTL")
+        assertTrue(NotificationFilter.shouldKeep("com.mbmobile", "GD: +2,000VND ND: SPM7K3M4X", banks, false, prefixes))
+        assertEquals("BTL7K3M4X", NotificationFilter.refCodeOf("ND: BTL7K3M4X", prefixes))
+        assertEquals("SPM7K3M4X", NotificationFilter.refCodeOf("ND: SPM7K3M4X", prefixes))
+    }
+
+    @Test
+    fun `máy chưa học tiền tố mới thì mã mới bị loại — mặc định chỉ BTL`() {
+        assertFalse(NotificationFilter.shouldKeep("com.mbmobile", "GD: +2,000VND ND: SPM7K3M4X", banks, sampling = false))
+    }
+
+    @Test
+    fun `danh sách tiền tố rỗng không bao giờ thành "khớp mọi chuỗi 6 ký tự" — về mặc định BTL`() {
+        assertNull(NotificationFilter.refCodeOf("ND: 7K3M4X", emptySet()))
+        assertEquals("BTL7K3M4X", NotificationFilter.refCodeOf("ND: BTL7K3M4X", emptySet()))
+    }
+
+    @Test
     fun `ưu tiên BIG_TEXT, thiếu hoặc rỗng mới lấy TEXT`() {
         assertEquals("dai", NotificationFilter.pickText("dai", "ngan"))
         assertEquals("ngan", NotificationFilter.pickText(null, "ngan"))

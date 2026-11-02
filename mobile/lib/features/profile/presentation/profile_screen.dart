@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/error/app_failure.dart';
+import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
@@ -47,7 +49,7 @@ class ProfileScreen extends ConsumerWidget {
       ),
       error: (err, stack) => Scaffold(
         body: Center(
-          child: Text('Lỗi tải thông tin: $err'),
+          child: Text('Lỗi tải thông tin: ${userMessage(err)}'),
         ),
       ),
       data: (profile) {
@@ -800,7 +802,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi cập nhật hồ sơ: $e'),
+            content: Text('Lỗi cập nhật hồ sơ: ${userMessage(e)}'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -1069,7 +1071,7 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi cập nhật tài khoản nhận tiền: $e'),
+            content: Text('Lỗi cập nhật tài khoản nhận tiền: ${userMessage(e)}'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -1098,7 +1100,7 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
             const SizedBox(height: 16),
             banksAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, stack) => Text('Không tải được danh sách ngân hàng: $err'),
+              error: (err, stack) => Text('Không tải được danh sách ngân hàng: ${userMessage(err)}'),
               data: (banks) => DropdownButtonFormField<String>(
                 initialValue: _selectedBankCode,
                 decoration: const InputDecoration(labelText: 'Ngân hàng', border: OutlineInputBorder()),
@@ -1153,5 +1155,6 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
 /// Danh sách ngân hàng cho dropdown — tĩnh, không đổi trong một phiên dùng
 /// app, nên không cần `autoDispose` hay làm mới sau khi lưu.
 final _banksProvider = FutureProvider<List<Bank>>((ref) {
+  ref.refetchOnReconnect();
   return ref.watch(payoutAccountServiceProvider).getBanks();
 });

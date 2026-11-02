@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
+import '../error/app_failure.dart';
 import '../network/api_exception.dart';
 import '../network/dio_client.dart';
 
@@ -37,7 +38,7 @@ class _PlaceholderPageState extends ConsumerState<PlaceholderPage> {
       setState(() {
         _result = error is ApiException
             ? 'Lỗi: ${error.message} (${error.errorCode})'
-            : 'Lỗi: $e';
+            : 'Lỗi: ${userMessage(e)}';
       });
     } finally {
       if (mounted) setState(() => _loading = false);

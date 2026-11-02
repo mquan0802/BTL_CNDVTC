@@ -43,6 +43,14 @@ class ListenerDevice {
   final DateTime createdAt;
   final DateTime? lastUsedAt;
   final DateTime? revokedAt;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'createdAt': createdAt.toIso8601String(),
+        'lastUsedAt': lastUsedAt?.toIso8601String(),
+        'revokedAt': revokedAt?.toIso8601String(),
+      };
 }
 
 /// `deviceSecret` server trả DUY NHẤT một lần — đưa thẳng xuống Kotlin, Dart không giữ lại.
@@ -101,6 +109,13 @@ class BankListenerApi {
     return [
       for (final e in response.data!['data'] as List<dynamic>) BankCatalogItem.fromJson(e as Map<String, dynamic>),
     ];
+  }
+
+  /// Tiền tố mã tham chiếu bộ lọc Kotlin phải nhận diện — gồm cả tiền tố cũ (REF_CODE_PREFIX đổi được).
+  Future<Set<String>> refCodePrefixes() async {
+    final response = await _dio.get<Map<String, dynamic>>('/bank-rules/ref-code-prefixes');
+    final data = response.data!['data'] as Map<String, dynamic>;
+    return {...(data['prefixes'] as List<dynamic>).cast<String>()};
   }
 }
 

@@ -75,6 +75,23 @@ void main() {
     expect(bridge.whitelistPackages, {'com.mbmobile', 'com.google.android.apps.messaging'});
   });
 
+  test('applyChannels chuyển danh sách tiền tố mã tham chiếu xuống Kotlin', () async {
+    api.prefixes = {'SPM', 'BTL'};
+
+    await setup.applyChannels({'PUSH'});
+
+    expect(bridge.refCodePrefixes, {'SPM', 'BTL'});
+  });
+
+  test('server chưa có endpoint tiền tố (hoặc lỗi): whitelist vẫn cập nhật, Kotlin giữ tiền tố đã lưu', () async {
+    api.prefixesError = Exception('404');
+
+    await setup.applyChannels({'PUSH'});
+
+    expect(bridge.whitelistPackages, {'com.mbmobile'});
+    expect(bridge.refCodePrefixes, isNull);
+  });
+
   group('syncOnAppStart — tự khôi phục (Mục 12.4)', () {
     test('chưa đăng ký thì không làm gì', () async {
       await setup.syncOnAppStart('u');

@@ -3,8 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/core/network/api_exception.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/features/admin/data/bank_rules_admin_service.dart';
 import 'package:group_expense/features/admin/presentation/bank_rule_form_screen.dart';
+
+class _DeviceOffline extends DeviceOnlineNotifier {
+  @override
+  bool build() => false;
+}
 
 class _FakeRules implements BankRulesAdminService {
   Object? dryRunError;
@@ -44,13 +50,16 @@ const _rule = BankRule(
 void main() {
   late _FakeRules service;
 
-  Future<void> pump(WidgetTester tester, {BankRule? rule}) async {
+  Future<void> pump(WidgetTester tester, {BankRule? rule, bool offline = false}) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [bankRulesAdminServiceProvider.overrideWithValue(service)],
+        overrides: [
+          bankRulesAdminServiceProvider.overrideWithValue(service),
+          if (offline) deviceOnlineProvider.overrideWith(_DeviceOffline.new),
+        ],
         child: MaterialApp(
           home: Builder(
             builder: (context) => TextButton(
@@ -114,6 +123,67 @@ void main() {
     expect(service.created.single, containsPair('code', 'TCB_PUSH'));
     expect(service.created.single, containsPair('debitAmountPattern', null));
     expect(find.byType(BankRuleFormScreen), findsNothing);
+  });
+
+  String fieldText(WidgetTester tester, String label) =>
+      tester.widget<TextField>(find.widgetWithText(TextField, label)).controller!.text;
+
+  group('tự tạo regex từ văn bản mẫu', () {
+    testWidgets('nhập văn bản mẫu tiền vào khi ô regex trống thì tự điền regex', (tester) async {
+      await pump(tester);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Văn bản mẫu tiền vào'),
+        'TK 03xxx111|GD: +2,000VND 01/11/26 11:02 |SD: 12,516VND|ND: BTL0BGEB3',
+      );
+      await tester.pump();
+
+      expect(fieldText(tester, 'Mẫu tiền vào (regex)'), r'\+([\d.,]+)\s*VND');
+    });
+
+    testWidgets('văn bản mẫu tiền ra tự điền regex tiền ra', (tester) async {
+      await pump(tester);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Văn bản mẫu tiền ra'),
+        'TK 03xxx111|GD: -2,000VND 01/11/26 11:05 |SD: 10,516VND|ND: BTL0BGEB3',
+      );
+      await tester.pump();
+
+      expect(fieldText(tester, 'Mẫu tiền ra (regex, không bắt buộc)'), r'-([\d.,]+)\s*VND');
+    });
+
+    testWidgets('ô regex đã có thì không ghi đè; bấm Tạo regex từ văn bản mẫu mới thay', (tester) async {
+      await pump(tester, rule: _rule);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Văn bản mẫu tiền vào'), 'GD +2.000đ ND BTL7K3M4X');
+      await tester.pump();
+      expect(fieldText(tester, 'Mẫu tiền vào (regex)'), r'\+([\d.,]+)\s*VND');
+
+      await tester.ensureVisible(find.text('Tạo regex từ văn bản mẫu').first);
+      await tester.tap(find.text('Tạo regex từ văn bản mẫu').first);
+      await tester.pump();
+
+      expect(fieldText(tester, 'Mẫu tiền vào (regex)'), r'\+([\d.,]+)\s*đ');
+    });
+
+    testWidgets('không đoán được thì báo nhập tay, ô regex để trống', (tester) async {
+      await pump(tester);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Văn bản mẫu tiền vào'), 'So tien: 2,000 VND BTL7K3M4X');
+      await tester.pump();
+
+      expect(fieldText(tester, 'Mẫu tiền vào (regex)'), isEmpty);
+      expect(find.textContaining('Không tự đoán được'), findsOneWidget);
+    });
+  });
+
+  testWidgets('mất mạng: Thử ngay và Lưu bị chặn, có dòng giải thích', (tester) async {
+    await pump(tester, rule: _rule, offline: true);
+
+    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Thử ngay')).onPressed, isNull);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Lưu')).onPressed, isNull);
+    expect(find.textContaining('Đang ngoại tuyến'), findsOneWidget);
   });
 
   testWidgets('Sửa thì khoá ô Mã', (tester) async {

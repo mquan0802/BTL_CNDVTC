@@ -15,7 +15,10 @@ import '../data/groups_service.dart';
 import 'create_group_screen.dart';
 
 final _friendsProvider = FutureProvider.autoDispose<List<Friend>>(
-  (ref) => ref.watch(friendsServiceProvider).getFriends(),
+  (ref) {
+    ref.refetchOnReconnect();
+    return ref.watch(friendsServiceProvider).getFriends();
+  },
 );
 
 /// Cùng bộ màu avatar chữ cái với màn chi tiết nhóm: (nền, chữ).

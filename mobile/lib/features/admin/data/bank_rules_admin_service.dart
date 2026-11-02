@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/dio_client.dart';
 
@@ -46,6 +47,20 @@ class BankRule {
 
   /// Số sự kiện PARSE_FAILED chưa xử lý của package này — huy hiệu đỏ (spec Mục 10.2).
   final int pendingFailures;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'code': code,
+        'label': label,
+        'channel': channel,
+        'packageName': packageName,
+        'creditAmountPattern': creditAmountPattern,
+        'debitAmountPattern': debitAmountPattern,
+        'sampleText': sampleText,
+        'debitSampleText': debitSampleText,
+        'enabled': enabled,
+        'pendingFailures': pendingFailures,
+      };
 }
 
 class DryRunResult {
@@ -121,7 +136,7 @@ class BankRulesAdminService {
 /// Lỗi kiểm quy tắc từ server (bốn bước kiểm, spec Mục 2.1.3) nằm ở `details.errors`; không có thì dùng message.
 List<String> bankRuleErrors(Object e) {
   final inner = e is DioException ? e.error : e;
-  if (inner is! ApiException) return ['$e'];
+  if (inner is! ApiException) return [userMessage(e)];
   final details = inner.details;
   final list = details is Map ? details['errors'] : details;
   if (list is List && list.isNotEmpty) return [for (final item in list) '$item'];

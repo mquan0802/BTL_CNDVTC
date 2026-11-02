@@ -71,7 +71,12 @@ export const env = {
      * Đổi khoá = MỌI máy phải đăng ký lại. Giá trị mặc định chỉ để test chạy được; Joi bắt
      * buộc giá trị thật ở mọi môi trường khởi động app.
      */
-    masterKey: process.env.LISTENER_MASTER_KEY ?? 'change-me-listener-master-key-0000'
+    masterKey: process.env.LISTENER_MASTER_KEY ?? 'change-me-listener-master-key-0000',
+    /**
+     * Tiền tố sinh mã tham chiếu mới (BTL7K3M4X). Đổi được bằng env; tiền tố cũ vẫn được nhận
+     * nhờ bảng ref_code_prefixes, và máy học danh sách qua GET /bank-rules/ref-code-prefixes.
+     */
+    refCodePrefix: process.env.REF_CODE_PREFIX ?? 'BTL'
   },
 
   log: {

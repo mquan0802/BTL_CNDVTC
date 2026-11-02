@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
@@ -57,12 +58,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String _getErrorMessage(Object error) {
     if (error is ApiException) return error.message;
-    if (error is DioException && error.error is ApiException) {
-      return (error.error as ApiException).message;
-    }
+    // AuthService ném Exception('…') với câu tiếng Việt viết sẵn (vd. huỷ đăng nhập Google) — giữ câu đó.
     final str = error.toString();
-    if (str.startsWith('Exception: ')) return str.replaceFirst('Exception: ', '');
-    return str;
+    if (error is! DioException && str.startsWith('Exception: ')) return str.replaceFirst('Exception: ', '');
+    return userMessage(error);
   }
 
   Future<void> _handleGoogleSignIn(WidgetRef ref) async {

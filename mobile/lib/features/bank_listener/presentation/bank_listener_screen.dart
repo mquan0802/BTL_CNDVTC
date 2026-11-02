@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
+import '../../../core/offline/cache/cached_fetch.dart';
+import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/widgets/offline_data_note.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/bank_listener_api.dart';
 import '../data/bank_listener_bridge.dart';
@@ -10,9 +15,17 @@ import '../domain/bank_listener_setup.dart';
 import 'bank_listener_disclosure_screen.dart';
 import 'listener_hints.dart';
 
-final _devicesProvider = FutureProvider.autoDispose<List<ListenerDevice>>(
-  (ref) => ref.watch(bankListenerApiProvider).listDevices(),
-);
+// Xem được khi offline (bản lưu trên máy); thu hồi, gỡ tài khoản thì chặn tới khi có mạng.
+final _devicesProvider = FutureProvider.autoDispose<Cached<List<ListenerDevice>>>((ref) {
+  ref.refetchOnReconnect();
+  return fetchWithCache(
+    store: ref.watch(localStoreProvider),
+    key: 'listener_devices',
+    fetch: ref.watch(bankListenerApiProvider).listDevices,
+    toJson: (devices) => [for (final d in devices) d.toJson()],
+    fromJson: (json) => [for (final e in json as List<dynamic>) ListenerDevice.fromJson(e as Map<String, dynamic>)],
+  );
+});
 final _logProvider = FutureProvider.autoDispose<List<ListenerLogEntry>>(
   (ref) => ref.watch(bankListenerBridgeProvider).readLog(),
 );
@@ -115,7 +128,7 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
       await action();
     } catch (e) {
       messenger
-          .showSnackBar(SnackBar(content: Text('Không thực hiện được: $e')));
+          .showSnackBar(SnackBar(content: Text('Không thực hiện được: ${userMessage(e)}')));
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -169,7 +182,7 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
       body: ref.watch(listenerStatusProvider).when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) =>
-                Center(child: Text('Không đọc được trạng thái: $e')),
+                Center(child: Text('Không đọc được trạng thái: ${userMessage(e)}')),
             data: (s) => s.supported
                 ? _body(s)
                 : Center(
@@ -203,6 +216,7 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
     final profile = ref.watch(userProfileNotifierProvider).value;
     final isAdmin = profile?.isAdmin ?? false;
     final userId = profile?.id;
+    final offline = ref.watch(connectivityStateProvider) != ConnectivityState.online;
     final otherDeviceHint = s.active ? payerQrHint(s) : null;
     final linkedElsewhere = s.registered && !s.needsReRegister && !s.linkedToMe;
     final health = _healthOf(s);
@@ -357,10 +371,12 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
             ref.watch(_devicesProvider).when(
                   loading: () => const LinearProgressIndicator(),
                   error: (e, _) =>
-                      Text('Không tải được danh sách thiết bị: $e'),
+                      Text('Không tải được danh sách thiết bị: ${userMessage(e)}'),
                   data: (devices) => Column(
                     children: [
-                      for (final d in devices.where((d) => d.revokedAt == null))
+                      if (offline || devices.fromCache)
+                        OfflineDataNote(savedAt: devices.savedAt, actionsNeedingNetwork: 'Thu hồi, gỡ tài khoản'),
+                      for (final d in devices.data.where((d) => d.revokedAt == null))
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(d.id == s.deviceId
@@ -374,7 +390,7 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
                           trailing: d.id == s.deviceId && userId != null
                               ? PopupMenuButton<String>(
                                   tooltip: 'Tuỳ chọn thiết bị',
-                                  enabled: !_busy,
+                                  enabled: !_busy && !offline,
                                   onSelected: (action) => action == 'unlink'
                                       ? _run(() => setup.unlink(userId))
                                       : _revoke(d),
@@ -390,7 +406,7 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
                                   ],
                                 )
                               : TextButton(
-                                  onPressed: _busy ? null : () => _revoke(d),
+                                  onPressed: _busy || offline ? null : () => _revoke(d),
                                   child: const Text('Thu hồi')),
                         ),
                     ],
@@ -404,21 +420,23 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
           children: [
             ref.watch(_logProvider).when(
                   loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('Không đọc được nhật ký: $e'),
-                  data: (log) => log.isEmpty
-                      ? const Text('Chưa có sự kiện nào.')
-                      : Column(
-                          children: [
-                            for (final e in log.reversed)
-                              ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(listenerResultLabel(e.result)),
-                                subtitle: Text(
-                                    '${e.refCode ?? ''} · ${formatDateTimeForDisplay(e.at)}'),
-                              ),
-                          ],
-                        ),
+                  error: (e, _) => Text('Không đọc được nhật ký: ${userMessage(e)}'),
+                  data: (all) {
+                    final log = [for (final e in all) if (e.visibleTo(userId)) e];
+                    return log.isEmpty
+                        ? const Text('Chưa có sự kiện nào.')
+                        : Column(
+                            children: [
+                              for (final e in log.reversed)
+                                ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(listenerResultLabel(e.result)),
+                                  subtitle: Text('${e.refCode ?? ''} · ${formatDateTimeForDisplay(e.at)}'),
+                                ),
+                            ],
+                          );
+                  },
                 ),
           ],
         ),
@@ -435,7 +453,7 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
       const _Heading('Hứng mẫu (quản trị)'),
       const Text(
         'Tạm bỏ qua danh sách ngân hàng trong 10 phút để chép nguyên văn thông báo của một ngân hàng chưa có '
-        'trong cấu hình. Vẫn chỉ giữ thông báo chứa mã BTL…, và không gửi gì lên máy chủ.',
+        'trong cấu hình. Vẫn chỉ giữ thông báo chứa mã giao dịch của nhóm, và không gửi gì lên máy chủ.',
       ),
       const SizedBox(height: 8),
       FilledButton.tonal(

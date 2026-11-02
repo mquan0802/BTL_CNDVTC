@@ -54,8 +54,10 @@ export class BankNotificationsController {
       rawBody: req.rawBody,
       body
     });
+    // Lớp 0–2 hỏng thì receive đã ném 401 — tới đây sự kiện đã được nhận, tra được hai bên thanh toán.
+    const userIds = await this.bankNotificationsService.partyUserIds(body.rawText);
     const rejection = REJECTED_OUTCOMES[outcome];
-    if (rejection) throw new BusinessException(outcome, rejection.message, rejection.status);
-    return { outcome };
+    if (rejection) throw new BusinessException(outcome, rejection.message, rejection.status, { userIds });
+    return { outcome, userIds };
   }
 }

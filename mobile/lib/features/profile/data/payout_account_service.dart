@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/offline/cache/network_status.dart';
 import '../domain/payout_account.dart';
 
 /// Gọi API tài khoản nhận tiền (`/users/me/payout-account`) và danh sách
@@ -49,5 +50,6 @@ final payoutAccountServiceProvider = Provider<PayoutAccountService>((ref) {
 /// chỉ cần mới nhất khi người dùng mở dialog chỉnh sửa. Gọi
 /// `ref.invalidate(payoutAccountProvider)` sau khi lưu để tile tự làm mới.
 final payoutAccountProvider = FutureProvider.autoDispose<PayoutAccount?>((ref) {
+  ref.refetchOnReconnect();
   return ref.watch(payoutAccountServiceProvider).getPayoutAccount();
 });

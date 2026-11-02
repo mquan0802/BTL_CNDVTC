@@ -107,13 +107,21 @@ class LinkProof {
 }
 
 class ListenerLogEntry {
-  const ListenerLogEntry({required this.at, required this.pkg, required this.refCode, required this.result});
+  const ListenerLogEntry({
+    required this.at,
+    required this.pkg,
+    required this.refCode,
+    required this.result,
+    this.userIds = const {},
+  });
 
   factory ListenerLogEntry.fromMap(Map<Object?, Object?> m) => ListenerLogEntry(
         at: DateTime.fromMillisecondsSinceEpoch(m['at'] as int),
         pkg: m['pkg'] as String,
         refCode: m['refCode'] as String?,
         result: m['result'] as String,
+        // Dòng ghi trước Mục 12.2 không có trường này.
+        userIds: {...(m['userIds'] as List<Object?>? ?? const []).cast<String>()},
       );
 
   final DateTime at;
@@ -122,6 +130,13 @@ class ListenerLogEntry {
 
   /// `outcome` (2xx) hoặc `errorCode` (4xx) của server, hoặc `GAVE_UP` do máy tự đặt sau 10 lần.
   final String result;
+
+  /// Người trả và người nhận của thanh toán mang mã này (server tra từ mã tham chiếu, Mục 12.2).
+  final Set<String> userIds;
+
+  /// Chỉ hiện cho người trong thanh toán: hai người dùng chung máy không thấy giao dịch của nhau. Dòng
+  /// không xác định được chủ (mã lạ, không ai liên quan, dòng ghi trước bản sửa) không hiện cho ai.
+  bool visibleTo(String? userId) => userId != null && userIds.contains(userId);
 }
 
 class PendingBankEvent {
@@ -192,8 +207,13 @@ class BankListenerBridge {
 
   Future<void> clearRegistration() => _channel.invokeMethod<void>('clearRegistration');
 
-  Future<void> setWhitelist({required Set<String> channels, required Set<String> packages}) =>
-      _channel.invokeMethod<void>('setWhitelist', {'channels': channels.toList(), 'packages': packages.toList()});
+  /// `refCodePrefixes` null = không hỏi được server — Kotlin giữ danh sách đã lưu.
+  Future<void> setWhitelist({required Set<String> channels, required Set<String> packages, Set<String>? refCodePrefixes}) =>
+      _channel.invokeMethod<void>('setWhitelist', {
+        'channels': channels.toList(),
+        'packages': packages.toList(),
+        if (refCodePrefixes != null) 'refCodePrefixes': refCodePrefixes.toList(),
+      });
 
   /// `force` = nút "Gửi lại ngay": bỏ qua giờ chờ giãn cách (Mục 12.5).
   Future<void> flush({bool force = false}) => _channel.invokeMethod<void>('flush', {'force': force});

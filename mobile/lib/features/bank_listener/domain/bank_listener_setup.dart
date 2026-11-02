@@ -35,7 +35,18 @@ class BankListenerSetup {
         for (final item in catalog)
           if (channels.contains(item.channel)) item.packageName
       },
+      refCodePrefixes: await _refCodePrefixes(),
     );
+  }
+
+  /// Tiền tố mã tham chiếu cho bộ lọc Kotlin. Hỏi lỗi (mạng, server cũ chưa có endpoint) thì null —
+  /// Kotlin giữ danh sách đã lưu, và whitelist vẫn cập nhật được.
+  Future<Set<String>?> _refCodePrefixes() async {
+    try {
+      return await api.refCodePrefixes();
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Mở app là một mốc xả hàng đợi (Mục 3.5). Trước đó: tự khôi phục danh tính nếu server đã từ chối

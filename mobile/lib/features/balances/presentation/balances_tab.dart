@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 import '../../../core/offline/cache/network_status.dart';
@@ -67,7 +68,7 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
 
     return finance.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Không đọc được số dư: $e')),
+      error: (e, _) => Center(child: Text('Không đọc được số dư: ${userMessage(e)}')),
       data: (summary) {
         final rows = summary.balances.entries.toList()
           ..sort((a, b) => parseMoney(b.value, allowNegative: true).compareTo(parseMoney(a.value, allowNegative: true)));

@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
+import 'package:group_expense/core/network/api_exception.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
+import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/features/bank_listener/data/bank_listener_api.dart';
 import 'package:group_expense/features/bank_listener/data/bank_listener_bridge.dart';
 import 'package:group_expense/features/bank_listener/presentation/bank_listener_screen.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/features/profile/presentation/user_profile_notifier.dart';
 
+import '../../support/in_memory_local_store.dart';
 import 'fake_bank_listener.dart';
 
 class _FakeProfile extends UserProfileNotifier {
@@ -21,10 +26,12 @@ class _FakeProfile extends UserProfileNotifier {
 
 void main() {
   late FakeBankListenerApi api;
+  late InMemoryLocalStore store;
 
   Future<void> pump(WidgetTester tester, FakeBankListenerBridge bridge,
       {bool isAdmin = false}) async {
     api = FakeBankListenerApi();
+    store = InMemoryLocalStore();
     tester.view.physicalSize = const Size(800, 3000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -33,6 +40,7 @@ void main() {
         overrides: [
           bankListenerBridgeProvider.overrideWithValue(bridge),
           bankListenerApiProvider.overrideWithValue(api),
+          localStoreProvider.overrideWithValue(store),
           userProfileNotifierProvider.overrideWith(() => _FakeProfile(isAdmin)),
         ],
         child: const MaterialApp(home: BankListenerScreen()),
@@ -74,7 +82,8 @@ void main() {
             at: DateTime(2026, 10, 28),
             pkg: 'com.mbmobile',
             refCode: 'BTL7K3M4X',
-            result: 'PARSE_FAILED'),
+            result: 'PARSE_FAILED',
+            userIds: {'u', 'u-khac'}),
       ];
     await pump(tester, bridge);
 
@@ -83,6 +92,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('xác nhận thủ công'), findsOneWidget);
+  });
+
+  testWidgets('nhật ký chỉ hiện dòng của tài khoản đang đăng nhập (Mục 12.2)', (tester) async {
+    final bridge = FakeBankListenerBridge(kActiveStatus)
+      ..log = [
+        // Thanh toán giữa hai người khác dùng chung máy — tài khoản 'u' không liên quan.
+        ListenerLogEntry(
+            at: DateTime(2026, 10, 28),
+            pkg: 'com.mbmobile',
+            refCode: 'BTL0BGEB3',
+            result: 'COMPLETED',
+            userIds: {'u-khac', 'u-thu-ba'}),
+        // Dòng cũ trước bản sửa: không biết của ai.
+        ListenerLogEntry(at: DateTime(2026, 10, 27), pkg: 'com.mbmobile', refCode: 'BTLH8YWEA', result: 'COMPLETED'),
+      ];
+    await pump(tester, bridge);
+
+    await tester.tap(find.text('Nhật ký'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('BTL0BGEB3'), findsNothing);
+    expect(find.textContaining('BTLH8YWEA'), findsNothing);
+    expect(find.text('Chưa có sự kiện nào.'), findsOneWidget);
   });
 
   testWidgets('người dùng thường không thấy chế độ hứng mẫu', (tester) async {
@@ -198,5 +230,31 @@ void main() {
 
     expect(api.unlinked, ['dev-1']);
     expect(bridge.linkedUsers, {'u-khac'});
+  });
+
+  testWidgets('mất mạng: vẫn xem được danh sách thiết bị đã lưu, thao tác thu hồi bị chặn', (tester) async {
+    final bridge = FakeBankListenerBridge(status(linked: const {'u'}));
+    await pump(tester, bridge);
+    api.devices = [
+      ListenerDevice(id: 'dev-1', label: 'Redmi', createdAt: DateTime(2026, 10, 1), lastUsedAt: null, revokedAt: null),
+    ];
+    await tester.tap(find.byTooltip('Làm mới'));
+    await tester.pumpAndSettle();
+
+    // Mất mạng, tải lại thất bại → hiện bản đã lưu.
+    api.devicesError = DioException(
+      requestOptions: RequestOptions(path: '/'),
+      error: ApiException.network('Không kết nối được máy chủ, kiểm tra lại đường truyền'),
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(BankListenerScreen)));
+    container.read(deviceOnlineProvider.notifier).set(false);
+    await tester.tap(find.byTooltip('Làm mới'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thiết bị đã đăng ký'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Redmi (máy này)'), findsOneWidget);
+    expect(find.textContaining('Đang ngoại tuyến'), findsOneWidget);
+    expect(tester.widget<PopupMenuButton<String>>(find.byType(PopupMenuButton<String>)).enabled, isFalse);
   });
 }

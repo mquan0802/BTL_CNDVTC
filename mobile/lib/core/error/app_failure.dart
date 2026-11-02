@@ -29,8 +29,16 @@ sealed class AppFailure implements Exception {
       return ServerFailure(apiError.errorCode, apiError.message);
     }
 
-    return NetworkFailure(error.toString());
+    // Lỗi không đi qua API (lỗi nền tảng, lỗi lập trình): không hiện chuỗi kỹ thuật cho người dùng.
+    return const UnknownFailure();
   }
+}
+
+/// Câu báo lỗi hiển thị được cho người dùng, từ bất kỳ lỗi nào — không bao giờ là chuỗi kỹ thuật.
+String userMessage(Object error) => AppFailure.fromDio(error).message ?? 'Đã có lỗi xảy ra, vui lòng thử lại';
+
+class UnknownFailure extends AppFailure {
+  const UnknownFailure() : super(message: 'Đã có lỗi xảy ra, vui lòng thử lại');
 }
 
 class NetworkFailure extends AppFailure {

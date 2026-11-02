@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
+import 'package:group_expense/core/network/api_exception.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
+import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/features/admin/data/bank_rules_admin_service.dart';
 import 'package:group_expense/features/admin/presentation/admin_screen.dart';
 import 'package:group_expense/features/share_channels/data/share_channels_service.dart';
+
+import '../../support/in_memory_local_store.dart';
 
 class FakeAdminShareChannelsService implements ShareChannelsService {
   final updates = <String, Map<String, dynamic>>{};
@@ -50,11 +56,23 @@ class FakeAdminShareChannelsService implements ShareChannelsService {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _DeviceOffline extends DeviceOnlineNotifier {
+  @override
+  bool build() => false;
+}
+
 class FakeBankRulesAdminService implements BankRulesAdminService {
   final updates = <String, Map<String, dynamic>>{};
+  Object? listError;
 
   @override
-  Future<List<BankRule>> listAll() async => const [
+  Future<List<BankRule>> listAll() async {
+    final error = listError;
+    if (error != null) throw error;
+    return _rules;
+  }
+
+  static const _rules = [
         BankRule(
           id: 'r1',
           code: 'MB_PUSH',
@@ -84,16 +102,22 @@ void main() {
   late FakeAdminShareChannelsService fake;
   late FakeBankRulesAdminService rulesFake;
 
-  Future<void> pumpAdmin(WidgetTester tester) async {
+  late InMemoryLocalStore store;
+
+  Future<void> pumpAdmin(WidgetTester tester, {bool offline = false}) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(
       ProviderScope(
+        // Key mới = container mới: mô phỏng mở lại màn (kho cục bộ thì giữ nguyên).
+        key: UniqueKey(),
         overrides: [
           shareChannelsServiceProvider.overrideWithValue(fake),
           bankRulesAdminServiceProvider.overrideWithValue(rulesFake),
+          localStoreProvider.overrideWithValue(store),
+          if (offline) deviceOnlineProvider.overrideWith(_DeviceOffline.new),
         ],
         child: const MaterialApp(home: AdminScreen()),
       ),
@@ -104,6 +128,7 @@ void main() {
   setUp(() {
     fake = FakeAdminShareChannelsService();
     rulesFake = FakeBankRulesAdminService();
+    store = InMemoryLocalStore();
   });
 
   testWidgets('liệt kê mọi kênh kể cả đang tắt, kèm hai khối đang phát triển', (tester) async {
@@ -160,5 +185,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(rulesFake.updates['r1'], {'enabled': false});
+  });
+
+  testWidgets('mất mạng: vẫn xem cấu hình ngân hàng đã lưu, thêm và bật/tắt bị chặn', (tester) async {
+    await pumpAdmin(tester); // có mạng: tải và lưu bản sao
+    rulesFake.listError = DioException(
+      requestOptions: RequestOptions(path: '/'),
+      error: ApiException.network('Không kết nối được máy chủ, kiểm tra lại đường truyền'),
+    );
+
+    await pumpAdmin(tester, offline: true); // mở lại màn khi mất mạng
+
+    expect(find.text('MB Bank (app)'), findsOneWidget);
+    expect(find.textContaining('Đang ngoại tuyến'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch).last).onChanged, isNull);
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Thêm')).onPressed, isNull);
   });
 }

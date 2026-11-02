@@ -11,6 +11,7 @@ class ListenerEngineTest {
     private class MemoryStore : ListenerStore {
         var currentConfig: ListenerConfig? = ListenerConfig("https://api.test/api/v1/", "dev-1", "secret-1")
         var packages = setOf("com.mbmobile")
+        var prefixes = NotificationFilter.DEFAULT_PREFIXES
         var sampling = 0L
         var pending = listOf<PendingEvent>()
         val log = mutableListOf<LogEntry>()
@@ -22,6 +23,7 @@ class ListenerEngineTest {
 
         override fun config() = currentConfig
         override fun whitelist() = packages
+        override fun refCodePrefixes() = prefixes
         override fun samplingUntil() = sampling
         override fun queue() = pending
         override fun saveQueue(events: List<PendingEvent>) { pending = events }
@@ -75,6 +77,30 @@ class ListenerEngineTest {
         assertEquals(EventSigner.sign("secret-1", 1_760_600_000L, body), headers["X-Signature"])
         assertTrue(store.pending.isEmpty())
         assertEquals(LogEntry(start, "com.mbmobile", "BTL7K3M4X", "COMPLETED"), store.log.single())
+    }
+
+    @Test
+    fun `tiền tố học từ server — mã mới được gửi và ghi đúng vào nhật ký`() {
+        store.prefixes = setOf("SPM", "BTL")
+        val transport = ScriptedTransport(TransportResult(200, outcome = "COMPLETED"))
+
+        engine(transport).onNotification("com.mbmobile", "GD: +2,000VND ND: SPM7K3M4X", start)
+
+        assertEquals(1, transport.calls.size)
+        assertEquals("SPM7K3M4X", store.log.single().refCode)
+    }
+
+    @Test
+    fun `nhật ký giữ userIds server trả về — cả khi thành công lẫn khi bị từ chối`() {
+        val transport = ScriptedTransport(
+            TransportResult(200, outcome = "COMPLETED", userIds = listOf("u-tra", "u-nhan")),
+            TransportResult(409, errorCode = "NOT_OWNER", userIds = listOf("u-tra", "u-nhan")),
+        )
+
+        engine(transport).onNotification("com.mbmobile", text, start)
+        engine(transport).onNotification("com.mbmobile", "GD: -2,000VND ND: BTL7K3M4X", start + 1)
+
+        assertEquals(listOf(listOf("u-tra", "u-nhan"), listOf("u-tra", "u-nhan")), store.log.map { it.userIds })
     }
 
     @Test

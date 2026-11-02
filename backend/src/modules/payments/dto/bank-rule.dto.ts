@@ -36,7 +36,7 @@ export class CreateBankRuleDto {
   @MaxLength(MAX_PATTERN_LENGTH)
   debitAmountPattern?: string | null;
 
-  @ApiProperty({ description: 'Thông báo tiền vào THẬT, chứa mã BTL…' })
+  @ApiProperty({ description: 'Thông báo tiền vào THẬT, chứa mã tham chiếu thanh toán' })
   @IsString()
   @Length(1, 4000)
   sampleText: string;

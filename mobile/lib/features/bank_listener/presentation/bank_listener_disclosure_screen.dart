@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/bank_listener_bridge.dart';
 import '../domain/bank_listener_setup.dart';
@@ -71,7 +72,7 @@ class _BankListenerDisclosureScreenState
       await ref.read(bankListenerSetupProvider).enable(profile.id);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Không đăng ký được thiết bị: $e');
+      if (mounted) setState(() => _error = 'Không đăng ký được thiết bị: ${userMessage(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -82,7 +83,7 @@ class _BankListenerDisclosureScreenState
     final scheme = Theme.of(context).colorScheme;
     const promises = [
       'Chỉ đọc thông báo của những ứng dụng ngân hàng trong danh sách, không phải mọi ứng dụng.',
-      'Chỉ thông báo chứa mã giao dịch của nhóm (dạng BTL…) mới được gửi đi. Mọi thông báo khác bị bỏ '
+      'Chỉ thông báo chứa mã giao dịch của nhóm (mã in trên QR thanh toán) mới được gửi đi. Mọi thông báo khác bị bỏ '
           'ngay trên máy — không lưu, không gửi.',
       'Nội dung thông báo gửi đi bị xoá khỏi máy chủ sau 48 giờ khi đã xử lý xong (giữ tối đa 30 ngày '
           'nếu cần quản trị viên kiểm tra).',

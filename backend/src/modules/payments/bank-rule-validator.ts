@@ -1,4 +1,7 @@
 import { captureAmount, findReferenceCode } from './bank-rule-parser';
+import { referenceCodePrefixes } from './reference-code';
+
+const prefixHint = () => referenceCodePrefixes().join(' hoặc ');
 
 /** Chặn rẻ tiền cho ReDoS (Mục 2.1.8) — cùng giới hạn ở DTO. */
 export const MAX_PATTERN_LENGTH = 500;
@@ -26,7 +29,7 @@ export function validateBankRule(d: BankRuleDraft): { errors: string[]; result: 
   const errors: string[] = [];
 
   const refCode = findReferenceCode(d.sampleText);
-  if (refCode === null) errors.push('Văn bản mẫu tiền vào phải chứa một mã tham chiếu dạng BTL + 6 ký tự');
+  if (refCode === null) errors.push(`Văn bản mẫu tiền vào phải chứa một mã tham chiếu (${prefixHint()} + 6 ký tự)`);
   const credit = checkPattern('Mẫu tiền vào', d.creditAmountPattern, d.sampleText, errors);
 
   let debit: bigint | null = null;
@@ -35,7 +38,7 @@ export function validateBankRule(d: BankRuleDraft): { errors: string[]; result: 
       errors.push('Có mẫu tiền ra thì bắt buộc có văn bản mẫu tiền ra');
     } else {
       if (findReferenceCode(d.debitSampleText) === null) {
-        errors.push('Văn bản mẫu tiền ra phải chứa một mã tham chiếu dạng BTL + 6 ký tự');
+        errors.push(`Văn bản mẫu tiền ra phải chứa một mã tham chiếu (${prefixHint()} + 6 ký tự)`);
       }
       debit = checkPattern('Mẫu tiền ra', d.debitAmountPattern, d.debitSampleText, errors);
     }

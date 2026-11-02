@@ -15,7 +15,14 @@ data class PendingEvent(
     val nextAttemptAt: Long = 0,
 )
 
-data class LogEntry(val at: Long, val pkg: String, val refCode: String?, val result: String)
+/** `userIds` = người trả và người nhận của thanh toán mang mã này — app chỉ hiện dòng cho đúng họ (Mục 12.2). */
+data class LogEntry(
+    val at: Long,
+    val pkg: String,
+    val refCode: String?,
+    val result: String,
+    val userIds: List<String> = emptyList(),
+)
 
 data class CapturedSample(val at: Long, val pkg: String, val text: String)
 
@@ -25,6 +32,7 @@ data class TransportResult(
     val errorCode: String? = null,
     val outcome: String? = null,
     val serverTimeMs: Long? = null,
+    val userIds: List<String> = emptyList(),
 ) {
     companion object {
         const val NETWORK_ERROR = -1
@@ -39,6 +47,9 @@ fun interface EventTransport {
 interface ListenerStore {
     fun config(): ListenerConfig?
     fun whitelist(): Set<String>
+
+    /** Tiền tố mã tham chiếu server gửi xuống (Mục 3.2); rỗng = chưa hỏi được, bộ lọc dùng mặc định. */
+    fun refCodePrefixes(): Set<String>
     fun samplingUntil(): Long
     fun queue(): List<PendingEvent>
     fun saveQueue(events: List<PendingEvent>)
@@ -74,7 +85,7 @@ class ListenerEngine(
         // Spec Mục 9.5: mốc "máy này từng thấy thông báo ngân hàng" — tính cả thông báo không mang mã.
         if (whitelisted) store.markBankSeen(now())
         val sampling = store.samplingUntil() > now()
-        if (!NotificationFilter.shouldKeep(pkg, text, whitelist, sampling)) return
+        if (!NotificationFilter.shouldKeep(pkg, text, whitelist, sampling, store.refCodePrefixes())) return
         if (sampling) store.appendSample(CapturedSample(now(), pkg, text))
         // Hứng mẫu chỉ để admin chép nguyên văn; gói ngoài whitelist không bao giờ được gửi đi.
         if (!whitelisted) return
@@ -107,13 +118,13 @@ class ListenerEngine(
             if (result.status in 200..299) {
                 queue = queue - event
                 store.setClockSkew(false)
-                if (result.outcome != "DUPLICATE") log(event, result.outcome ?: "OK")
+                if (result.outcome != "DUPLICATE") log(event, result.outcome ?: "OK", result.userIds)
                 continue
             }
             if (result.status in FINAL_REJECTIONS) {
                 // 404/409: server đã có đường lui (Mục 6). 422: server giữ bản ghi cho admin (Mục 10.2).
                 queue = queue - event
-                log(event, result.errorCode ?: "HTTP_${result.status}")
+                log(event, result.errorCode ?: "HTTP_${result.status}", result.userIds)
                 continue
             }
             if (result.status == 401) {
@@ -156,8 +167,10 @@ class ListenerEngine(
         )
     }
 
-    private fun log(event: PendingEvent, result: String) =
-        store.appendLog(LogEntry(now(), event.pkg, NotificationFilter.refCodeOf(event.rawText), result))
+    private fun log(event: PendingEvent, result: String, userIds: List<String> = emptyList()) =
+        store.appendLog(
+            LogEntry(now(), event.pkg, NotificationFilter.refCodeOf(event.rawText, store.refCodePrefixes()), result, userIds),
+        )
 
     companion object {
         /** Mốc NHẮC người dùng (QĐ-K sửa ở Mục 12.5) — không phải mốc bỏ cuộc. */

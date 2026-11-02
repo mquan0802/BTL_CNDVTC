@@ -23,14 +23,16 @@ object HttpEventTransport : EventTransport {
             val text = (if (status < 400) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() }
                 .orEmpty()
-            // Thành công: {"data":{"outcome":…}} (TransformInterceptor). Lỗi: {"errorCode":…}.
+            // Thành công: {"data":{"outcome":…,"userIds":[…]}} (TransformInterceptor). Lỗi: {"errorCode":…,"details":{"userIds":[…]}}.
             val json = runCatching { JSONObject(text) }.getOrNull()
+            val userIds = (json?.optJSONObject("data") ?: json?.optJSONObject("details"))?.optJSONArray("userIds")
             TransportResult(
                 status,
                 errorCode = json?.optString("errorCode")?.takeIf { it.isNotEmpty() },
                 outcome = json?.optJSONObject("data")?.optString("outcome")?.takeIf { it.isNotEmpty() },
                 // Header `Date` (0 = không có) — để tự bù giờ lệch khi bị STALE_TIMESTAMP (Mục 12.3).
                 serverTimeMs = conn.date.takeIf { it > 0 },
+                userIds = userIds?.let { arr -> (0 until arr.length()).map { arr.getString(it) } }.orEmpty(),
             )
         } finally {
             conn.disconnect()

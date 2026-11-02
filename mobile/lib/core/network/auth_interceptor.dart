@@ -47,42 +47,57 @@ class AuthInterceptor extends Interceptor {
       return;
     }
 
+    final String? accessToken;
     try {
-      final accessToken = await _refreshOnce();
-      if (accessToken == null) {
-        await _tokenStorage.clear();
-        handler.reject(_authFailure(err));
-        return;
-      }
+      accessToken = await _refreshOnce();
+    } on Object catch (refreshError, stackTrace) {
+      // Mất mạng, timeout, máy chủ 5xx (Render đang khởi động lại…): refresh token có thể vẫn còn hạn,
+      // nên GIỮ token và báo lỗi tạm thời — người dùng thử lại được, không bị đẩy ra màn đăng nhập.
+      handler.next(_transient(err, refreshError, stackTrace));
+      return;
+    }
 
-      final request = err.requestOptions;
-      request.headers['Authorization'] = 'Bearer $accessToken';
-      request.extra['authRetry'] = true;
+    // Chỉ khi máy chủ khẳng định refresh token không còn dùng được mới đăng xuất.
+    if (accessToken == null) {
+      await _tokenStorage.clear();
+      handler.reject(_authFailure(err));
+      return;
+    }
+
+    final request = err.requestOptions;
+    request.headers['Authorization'] = 'Bearer $accessToken';
+    request.extra['authRetry'] = true;
+    try {
       final response = await _retry(request);
-      handler.resolve(response);
-    } on DioException catch (refreshError) {
-      await _tokenStorage.clear();
-      handler.reject(_authFailure(refreshError));
-    } on Object catch (error, stackTrace) {
-      await _tokenStorage.clear();
-      handler.reject(
-        DioException(
-          requestOptions: err.requestOptions,
-          error: AuthFailure(error.toString()),
-          stackTrace: stackTrace,
-          type: DioExceptionType.unknown,
-        ),
-      );
+      final status = response.statusCode ?? 0;
+      if (status >= 400) {
+        // refreshClient không ném theo mã HTTP; đẩy lỗi về ErrorInterceptor để ra ApiException như mọi request.
+        handler.next(DioException.badResponse(statusCode: status, requestOptions: request, response: response));
+      } else {
+        handler.resolve(response);
+      }
+    } on DioException catch (retryError) {
+      handler.next(retryError);
     }
   }
+
+  DioException _transient(DioException original, Object error, StackTrace stackTrace) => error is DioException
+      ? DioException(
+          requestOptions: original.requestOptions,
+          response: error.response,
+          type: error.type,
+          error: error.error,
+          stackTrace: stackTrace,
+        )
+      : DioException(requestOptions: original.requestOptions, error: error, stackTrace: stackTrace);
 
   Future<String?> _refreshOnce() {
     final activeRefresh = _refreshing;
     if (activeRefresh != null) return activeRefresh;
 
-    final refresh = _refreshToken();
+    // Một future duy nhất: gắn whenComplete lên một future phụ không ai chờ thì lỗi làm mới thành lỗi không ai bắt.
+    final refresh = _refreshToken().whenComplete(() => _refreshing = null);
     _refreshing = refresh;
-    refresh.whenComplete(() => _refreshing = null);
     return refresh;
   }
 
@@ -94,6 +109,12 @@ class AuthInterceptor extends Interceptor {
       '/auth/refresh',
       data: <String, dynamic>{'refreshToken': refreshToken},
     );
+    final status = response.statusCode ?? 0;
+    // 401/403: refresh token hết hạn, bị thu hồi hoặc sai chữ ký — phiên thật sự đã hết.
+    if (status == 401 || status == 403) return null;
+    if (status < 200 || status >= 300) {
+      throw DioException.badResponse(statusCode: status, requestOptions: response.requestOptions, response: response);
+    }
     final payload = response.data ?? const <String, dynamic>{};
     final data = payload['data'] is Map<String, dynamic>
         ? payload['data'] as Map<String, dynamic>

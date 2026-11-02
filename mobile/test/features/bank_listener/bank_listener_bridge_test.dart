@@ -17,7 +17,15 @@ void main() {
       }
       if (call.method == 'readLog') {
         return [
-          {'at': 1760600000000, 'pkg': 'com.mbmobile', 'refCode': 'BTL7K3M4X', 'result': 'COMPLETED'},
+          {
+            'at': 1760600000000,
+            'pkg': 'com.mbmobile',
+            'refCode': 'BTL7K3M4X',
+            'result': 'COMPLETED',
+            'userIds': ['u-tra', 'u-nhan'],
+          },
+          // Dòng ghi trước Mục 12.2: không có userIds.
+          {'at': 1760500000000, 'pkg': 'com.mbmobile', 'refCode': 'BTL0BGEB3', 'result': 'COMPLETED'},
         ];
       }
       return null;
@@ -98,9 +106,11 @@ void main() {
   test('readLog chuyển map Kotlin thành ListenerLogEntry', () async {
     final log = await const BankListenerBridge().readLog();
 
-    expect(log.single.refCode, 'BTL7K3M4X');
-    expect(log.single.result, 'COMPLETED');
-    expect(log.single.at, DateTime.fromMillisecondsSinceEpoch(1760600000000));
+    expect(log.first.refCode, 'BTL7K3M4X');
+    expect(log.first.result, 'COMPLETED');
+    expect(log.first.at, DateTime.fromMillisecondsSinceEpoch(1760600000000));
+    expect(log.first.userIds, {'u-tra', 'u-nhan'});
+    expect(log.last.userIds, isEmpty);
   });
 
   test('status trên máy chạy test (không phải Android) trả unsupported, không gọi kênh', () async {

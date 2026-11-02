@@ -24,6 +24,7 @@ class FakeBankListenerBridge extends BankListenerBridge {
   Map<String, String>? savedRegistration;
   Set<String>? whitelistChannels;
   Set<String>? whitelistPackages;
+  Set<String>? refCodePrefixes;
   Set<String>? linkedUsers;
   List<ListenerLogEntry> log = const [];
   List<PendingBankEvent> pending = const [];
@@ -70,10 +71,15 @@ class FakeBankListenerBridge extends BankListenerBridge {
   Future<void> clearRegistration() async => calls.add('clearRegistration');
 
   @override
-  Future<void> setWhitelist({required Set<String> channels, required Set<String> packages}) async {
+  Future<void> setWhitelist({
+    required Set<String> channels,
+    required Set<String> packages,
+    Set<String>? refCodePrefixes,
+  }) async {
     calls.add('setWhitelist');
     whitelistChannels = channels;
     whitelistPackages = packages;
+    this.refCodePrefixes = refCodePrefixes;
   }
 
   @override
@@ -133,8 +139,14 @@ class FakeBankListenerApi extends BankListenerApi {
     return const RegisteredDevice(deviceId: 'dev-1', deviceSecret: 'secret-1');
   }
 
+  Object? devicesError;
+
   @override
-  Future<List<ListenerDevice>> listDevices() async => devices;
+  Future<List<ListenerDevice>> listDevices() async {
+    final error = devicesError;
+    if (error != null) throw error;
+    return devices;
+  }
 
   @override
   Future<void> revoke(String deviceId) async => revoked.add(deviceId);
@@ -153,4 +165,14 @@ class FakeBankListenerApi extends BankListenerApi {
 
   @override
   Future<List<BankCatalogItem>> catalog() async => catalogItems;
+
+  Set<String> prefixes = {'BTL'};
+  Object? prefixesError;
+
+  @override
+  Future<Set<String>> refCodePrefixes() async {
+    final error = prefixesError;
+    if (error != null) throw error;
+    return prefixes;
+  }
 }

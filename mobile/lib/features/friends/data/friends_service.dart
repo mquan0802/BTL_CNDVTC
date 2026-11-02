@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/offline/cache/network_status.dart';
 
 class Friend {
   const Friend({required this.id, required this.displayName, required this.avatarUrl});
@@ -41,6 +42,7 @@ final friendsServiceProvider = Provider<FriendsService>((ref) {
 
 /// Số lượng bạn bè — dùng cho card chia sẻ hồ sơ ở màn Profile.
 final friendsCountProvider = FutureProvider<int>((ref) async {
+  ref.refetchOnReconnect();
   final friends = await ref.watch(friendsServiceProvider).getFriends();
   return friends.length;
 });

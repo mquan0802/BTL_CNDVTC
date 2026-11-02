@@ -36,7 +36,10 @@ final _groupDetailForExpenseProvider = StreamProvider.autoDispose.family<GroupDe
 });
 
 final _expenseDetailProvider = FutureProvider.autoDispose.family<ExpenseDetail, String>(
-  (ref, expenseId) => ref.watch(expensesServiceProvider).getExpense(expenseId),
+  (ref, expenseId) {
+    ref.refetchOnReconnect();
+    return ref.watch(expensesServiceProvider).getExpense(expenseId);
+  },
 );
 
 final _queuedOpProvider = FutureProvider.autoDispose.family<OutboxOp?, String>(

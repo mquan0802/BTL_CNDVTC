@@ -1,4 +1,4 @@
-import { REFERENCE_CODE_PATTERN } from './reference-code';
+import { referenceCodePattern } from './reference-code';
 
 export type MoneyDirection = 'CREDIT' | 'DEBIT';
 
@@ -16,7 +16,7 @@ export interface ParsedNotification {
 
 /** Mã tham chiếu đầu tiên, ở bất kỳ vị trí nào (Phụ lục C: ngân hàng chèn thêm tên người gửi). */
 export function findReferenceCode(text: string): string | null {
-  return REFERENCE_CODE_PATTERN.exec(text)?.[0] ?? null;
+  return referenceCodePattern().exec(text)?.[0] ?? null;
 }
 
 /**

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/offline/cache/network_status.dart';
 import '../data/share_channels_service.dart';
 
 Future<bool> _launchExternal(Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -31,7 +32,10 @@ Future<void> showShareLinkBottomSheet(
 }
 
 final _enabledChannelsProvider = FutureProvider.autoDispose<List<ShareChannel>>(
-  (ref) => ref.watch(shareChannelsServiceProvider).getEnabled(),
+  (ref) {
+    ref.refetchOnReconnect();
+    return ref.watch(shareChannelsServiceProvider).getEnabled();
+  },
 );
 
 class _ShareLinkSheet extends ConsumerWidget {

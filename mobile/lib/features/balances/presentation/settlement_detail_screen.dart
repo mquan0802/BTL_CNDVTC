@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/network/api_exception.dart';
 import '../../groups/data/groups_service.dart';
@@ -47,7 +48,7 @@ class SettlementDetailScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Chi tiết thanh toán')),
       body: detailAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Không tải được: $err')),
+        error: (err, stack) => Center(child: Text('Không tải được: ${userMessage(err)}')),
         data: (detail) => _DetailBody(
           group: group,
           detail: detail,
