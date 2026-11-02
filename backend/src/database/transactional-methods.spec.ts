@@ -1,6 +1,7 @@
 import { Transactional } from 'typeorm-transactional';
 import '../modules/groups/groups.service';
 import '../modules/auth/auth.service';
+import '../modules/admin/admin-users.service';
 
 jest.mock('typeorm-transactional', () => ({
   Transactional: jest.fn(() => jest.fn())
@@ -16,6 +17,6 @@ describe('transactional service methods', () => {
       return decorator.mock.calls[0]?.[1];
     });
 
-    expect(decoratedMethods).toEqual(['createGroup', 'googleSignIn', 'refresh']);
+    expect(decoratedMethods).toEqual(['createGroup', 'googleSignIn', 'refresh', 'lockUser']);
   });
 });
