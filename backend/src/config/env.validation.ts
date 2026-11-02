@@ -38,6 +38,8 @@ export const envValidationSchema = Joi.object({
   CLOUDINARY_CLOUD_NAME: Joi.string().required(),
   CLOUDINARY_API_KEY: Joi.string().required(),
   CLOUDINARY_API_SECRET: Joi.string().required(),
+  FIREBASE_PROJECT_ID: Joi.string().allow('').optional(),
+  GOOGLE_APPLICATION_CREDENTIALS: Joi.string().allow('').optional(),
 
   ADMIN_EMAILS: Joi.string().allow('').default('')
 });

@@ -7,6 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../auth/token_storage.dart';
 import '../logging/app_logger.dart';
 import '../network/dio_client.dart';
+import '../notifications/push_notification_service.dart';
 
 /// Trạng thái xác thực hiện tại của ứng dụng.
 enum AuthStatus { unknown, authenticated, unauthenticated }
@@ -50,6 +51,7 @@ class AuthService {
     required TokenStorage tokenStorage,
     GoogleSignIn? googleSignIn,
     FirebaseAuth? firebaseAuth,
+    PushNotificationService? pushNotificationService,
   })  : _dio = dio,
         _tokenStorage = tokenStorage,
         _googleSignIn = googleSignIn ??
@@ -58,14 +60,18 @@ class AuthService {
               clientId: kIsWeb ? _serverClientId : null,
               serverClientId: kIsWeb ? null : _serverClientId,
             ),
-        _customFirebaseAuth = firebaseAuth;
+        _customFirebaseAuth = firebaseAuth,
+        _pushNotifications =
+            pushNotificationService ?? PushNotificationService(dio: dio);
 
   final Dio _dio;
   final TokenStorage _tokenStorage;
   final GoogleSignIn _googleSignIn;
   final FirebaseAuth? _customFirebaseAuth;
+  final PushNotificationService _pushNotifications;
 
-  FirebaseAuth get _firebaseAuth => _customFirebaseAuth ?? FirebaseAuth.instance;
+  FirebaseAuth get _firebaseAuth =>
+      _customFirebaseAuth ?? FirebaseAuth.instance;
 
   // ─── Google Sign-In ──────────────────────────────────────────────────────
 
@@ -137,6 +143,7 @@ class AuthService {
   /// Thứ tự quan trọng: gọi API trước, xoá token sau. Gọi ngược thì server
   /// không thu hồi được vì không còn token để gửi kèm.
   Future<void> signOut() async {
+    await _pushNotifications.unregisterAllDevices();
     try {
       final refreshToken = await _tokenStorage.readRefreshToken();
       if (refreshToken != null && refreshToken.isNotEmpty) {
@@ -145,7 +152,8 @@ class AuthService {
     } catch (e) {
       // Lỗi mạng khi sign-out không nên chặn việc xoá token local.
       // Token hết hạn tự nhiên sau 7 ngày.
-      AppLogger.error('Lỗi khi gọi sign-out API', context: 'AuthService', error: e);
+      AppLogger.error('Lỗi khi gọi sign-out API',
+          context: 'AuthService', error: e);
     } finally {
       await _googleSignIn.signOut();
       await _firebaseAuth.signOut();
@@ -155,10 +163,12 @@ class AuthService {
 
   /// Đăng xuất mọi thiết bị.
   Future<void> signOutAll() async {
+    await _pushNotifications.unregisterAllDevices();
     try {
       await _dio.post('/auth/sign-out-all');
     } catch (e) {
-      AppLogger.error('Lỗi khi gọi sign-out-all API', context: 'AuthService', error: e);
+      AppLogger.error('Lỗi khi gọi sign-out-all API',
+          context: 'AuthService', error: e);
     } finally {
       await _googleSignIn.signOut();
       await _firebaseAuth.signOut();
@@ -170,11 +180,14 @@ class AuthService {
 
   /// Kiểm tra có phiên đăng nhập hợp lệ hay không.
   /// Dùng khi khởi động app để quyết định vào màn hình chính hay đăng nhập.
+  Future<void> dispose() => _pushNotifications.dispose();
+
   Future<AuthStatus> checkSession() async {
     final accessToken = await _tokenStorage.readAccessToken();
     if (accessToken == null || accessToken.isEmpty) {
       return AuthStatus.unauthenticated;
     }
+    await _startPushNotifications();
     // Token có thể hết hạn nhưng AuthInterceptor sẽ tự refresh.
     // Nếu cả refresh token cũng hết thì interceptor xoá token và trả 401.
     return AuthStatus.authenticated;
@@ -198,6 +211,20 @@ class AuthService {
       accessToken: result.accessToken,
       refreshToken: result.refreshToken,
     );
+    await _startPushNotifications();
+  }
+
+  Future<void> _startPushNotifications() async {
+    try {
+      await _pushNotifications.start();
+    } catch (error, stackTrace) {
+      AppLogger.error(
+        'Không thể đăng ký thiết bị nhận thông báo',
+        context: 'AuthService',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   /// Trích data từ response — hỗ trợ cả format `{ data: {...} }` và flat.
@@ -217,10 +244,12 @@ final tokenStorageProvider = Provider<TokenStorage>((ref) {
 });
 
 final authServiceProvider = Provider<AuthService>((ref) {
-  return AuthService(
+  final service = AuthService(
     dio: ref.watch(dioProvider),
     tokenStorage: ref.watch(tokenStorageProvider),
   );
+  ref.onDispose(() => service.dispose());
+  return service;
 });
 
 final authStatusProvider = FutureProvider<AuthStatus>((ref) {

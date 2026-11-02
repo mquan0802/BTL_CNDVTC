@@ -58,6 +58,10 @@ export const env = {
     mainFolder: process.env.MAIN_FOLDER_UPLOAD_CLOUDINARY ?? 'group-expense'
   },
 
+  firebase: {
+    projectId: process.env.FIREBASE_PROJECT_ID || undefined
+  },
+
   admin: {
     emails: (process.env.ADMIN_EMAILS ?? '')
       .split(',')
