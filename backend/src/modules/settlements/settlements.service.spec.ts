@@ -1,6 +1,7 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { In } from 'typeorm';
 import { BalancesService } from 'src/modules/balances/balances.service';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
@@ -141,6 +142,27 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
       await expect(
         service.createManual(memberOf(B), { toMemberId: 'not-a-member', amount: '1000' })
       ).rejects.toMatchObject({ errorCode: 'INVALID_COUNTERPARTY' });
+    });
+
+    it('QT-18: từ chối khi cặp đã có thanh toán đang mở (PENDING/AWAITING, kiểm cả hai chiều) — không tạo trùng', async () => {
+      const { service, balances, repo } = await buildService();
+      balances.getBalances.mockResolvedValue(balancesOf);
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      await expect(
+        service.createManual(memberOf(B), { toMemberId: A.memberId, amount: '30000' })
+      ).rejects.toMatchObject({ errorCode: 'PENDING_REQUEST_EXISTS' });
+      await expect(
+        service.createSelfPay(memberOf(B), { toMemberId: A.memberId, amount: '30000' })
+      ).rejects.toMatchObject({ errorCode: 'PENDING_REQUEST_EXISTS' });
+      expect(repo.save).not.toHaveBeenCalled();
+
+      const where = (repo.findOne.mock.calls[0] as [{ where: Record<string, unknown>[] }])[0].where;
+      expect(where.map(({ payerMemberId, payeeMemberId }) => [payerMemberId, payeeMemberId])).toEqual([
+        [B.memberId, A.memberId],
+        [A.memberId, B.memberId]
+      ]);
+      expect(where[0].status).toEqual(In(['PENDING', 'AWAITING_CONFIRMATION']));
     });
   });
 
