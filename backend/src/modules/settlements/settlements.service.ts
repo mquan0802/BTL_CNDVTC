@@ -198,6 +198,11 @@ export class SettlementsService {
 
     // Đặt ở đây (không phải ở `confirm`) để đường đối soát ngân hàng cũng thông báo — một chỗ phủ cả hai đường.
     this.notifySettlement('SETTLEMENT_CONFIRMED', saved, 'PAYER');
+    // Xác nhận thủ công thì người nhận vừa tự bấm, báo lại là thừa. Đối soát ngân hàng thì hệ thống tự hoàn tất —
+    // người nhận không làm gì nên phải được báo.
+    if (source !== 'USER_CLAIM') {
+      this.notifySettlement('SETTLEMENT_CONFIRMED', saved, 'PAYEE', 'Bạn đã nhận được tiền thanh toán');
+    }
 
     return saved;
   }
@@ -325,7 +330,12 @@ export class SettlementsService {
   }
 
   /** Mọi tra cứu (thành viên → người dùng) nằm trong thunk để lỗi ở đây không chạm tới nghiệp vụ (QĐ-14). */
-  private notifySettlement(type: SettlementNoticeType, settlement: SettlementEntity, to: 'PAYER' | 'PAYEE'): void {
+  private notifySettlement(
+    type: SettlementNoticeType,
+    settlement: SettlementEntity,
+    to: 'PAYER' | 'PAYEE',
+    title = SETTLEMENT_NOTICE_TITLE[type]
+  ): void {
     this.notificationsService.notifyAfterCommit(async () => {
       const members = await this.groupsService.getActiveMembers(settlement.groupId);
       const memberId = to === 'PAYER' ? settlement.payerMemberId : settlement.payeeMemberId;
@@ -335,7 +345,7 @@ export class SettlementsService {
         {
           type,
           recipientIds: [recipient],
-          title: SETTLEMENT_NOTICE_TITLE[type],
+          title,
           // QĐ-G: số tiền thật đã đến nằm ở actualAmount; amount là số đã yêu cầu và không bao giờ bị sửa.
           body: formatVnd(settlement.actualAmount ?? settlement.amount),
           data: { type, groupId: settlement.groupId, settlementId: settlement.id }

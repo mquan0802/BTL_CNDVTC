@@ -598,6 +598,23 @@ describe('SettlementsService — thông báo', () => {
     ]);
   });
 
+  it('completeSettlement từ đối soát ngân hàng báo CẢ người nhận — họ không tự bấm xác nhận nên chưa biết', async () => {
+    const { service, repo, notifications } = await buildService();
+    repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', amount: '30000' }));
+
+    await service.completeSettlement('settlement-1', '28000', A.userId, 'BANK_NOTIFICATION');
+
+    expect(notifications.notifyAfterCommit).toHaveBeenCalledTimes(2);
+    expect(await builtNotifications(notifications, 1)).toEqual([
+      expect.objectContaining({
+        type: 'SETTLEMENT_CONFIRMED',
+        recipientIds: [A.userId],
+        title: 'Bạn đã nhận được tiền thanh toán',
+        body: '28.000đ'
+      })
+    ]);
+  });
+
   it('người nhận từ chối → người TRẢ nhận SETTLEMENT_REJECTED (đối phương của người thao tác)', async () => {
     const { service, repo, groups, notifications } = await buildService();
     withMemberships(groups);
