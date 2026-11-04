@@ -79,6 +79,11 @@ export const env = {
     refCodePrefix: process.env.REF_CODE_PREFIX ?? 'BTL'
   },
 
+  firebase: {
+    /** JSON service account trên một dòng. Thiếu → kênh PUSH tự tắt, API vẫn khởi động (QĐ-11). */
+    serviceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? ''
+  },
+
   log: {
     level: process.env.LOG_LEVEL ?? 'log'
   }

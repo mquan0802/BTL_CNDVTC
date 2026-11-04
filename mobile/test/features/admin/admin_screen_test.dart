@@ -7,9 +7,12 @@ import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/features/admin/data/bank_rules_admin_service.dart';
 import 'package:group_expense/features/admin/presentation/admin_screen.dart';
+import 'package:group_expense/features/notifications/data/notifications_api.dart';
+import 'package:group_expense/features/notifications/domain/notification_models.dart';
 import 'package:group_expense/features/share_channels/data/share_channels_service.dart';
 
 import '../../support/in_memory_local_store.dart';
+import '../../support/notification_fakes.dart';
 
 class FakeAdminShareChannelsService implements ShareChannelsService {
   final updates = <String, Map<String, dynamic>>{};
@@ -101,6 +104,7 @@ class FakeBankRulesAdminService implements BankRulesAdminService {
 void main() {
   late FakeAdminShareChannelsService fake;
   late FakeBankRulesAdminService rulesFake;
+  late FakeNotificationsApi notificationsFake;
 
   late InMemoryLocalStore store;
 
@@ -116,6 +120,7 @@ void main() {
         overrides: [
           shareChannelsServiceProvider.overrideWithValue(fake),
           bankRulesAdminServiceProvider.overrideWithValue(rulesFake),
+          notificationsApiProvider.overrideWithValue(notificationsFake),
           localStoreProvider.overrideWithValue(store),
           if (offline) deviceOnlineProvider.overrideWith(_DeviceOffline.new),
         ],
@@ -128,17 +133,19 @@ void main() {
   setUp(() {
     fake = FakeAdminShareChannelsService();
     rulesFake = FakeBankRulesAdminService();
+    notificationsFake = FakeNotificationsApi();
     store = InMemoryLocalStore();
   });
 
-  testWidgets('liệt kê mọi kênh kể cả đang tắt, kèm hai khối đang phát triển', (tester) async {
+  testWidgets('liệt kê mọi kênh kể cả đang tắt, kèm khối đẩy thông báo đã hoạt động', (tester) async {
     await pumpAdmin(tester);
 
     expect(find.text('SMS / Tin nhắn'), findsOneWidget);
     expect(find.text('Zalo'), findsOneWidget);
     expect(find.text('Cấu hình ngân hàng'), findsOneWidget);
     expect(find.text('Đẩy thông báo'), findsOneWidget);
-    expect(find.text('Đang trong quá trình phát triển'), findsOneWidget);
+    // Khối "đang phát triển" cuối cùng đã thay bằng form gửi thật (cổng thông báo, G3-3).
+    expect(find.text('Đang trong quá trình phát triển'), findsNothing);
   });
 
   testWidgets('gạt switch gửi PATCH enabled và cập nhật danh sách', (tester) async {
@@ -200,5 +207,59 @@ void main() {
     expect(find.textContaining('Đang ngoại tuyến'), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch).last).onChanged, isNull);
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Thêm')).onPressed, isNull);
+  });
+
+  testWidgets('đẩy thông báo: soạn và gửi → gọi API đúng nội dung, báo số người nhận thật', (tester) async {
+    notificationsFake.broadcastResult = const BroadcastResult(inbox: 120, push: 80);
+    await pumpAdmin(tester);
+
+    await tester.ensureVisible(find.text('Soạn'));
+    await tester.tap(find.text('Soạn'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Tiêu đề'), 'Bảo trì');
+    await tester.enterText(find.widgetWithText(TextField, 'Nội dung'), 'Tối nay 2h sáng');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Gửi'));
+    await tester.pumpAndSettle();
+
+    expect(notificationsFake.broadcasts, [('Bảo trì', 'Tối nay 2h sáng')]);
+    expect(find.text('Đã gửi tới 120 người dùng (80 người nhận thông báo đẩy)'), findsOneWidget);
+  });
+
+  testWidgets('đẩy thông báo: chưa nhập đủ tiêu đề và nội dung thì nút Gửi bị khoá', (tester) async {
+    await pumpAdmin(tester);
+
+    await tester.ensureVisible(find.text('Soạn'));
+    await tester.tap(find.text('Soạn'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Tiêu đề'), 'Bảo trì');
+    await tester.pump();
+
+    final send = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Gửi'));
+    expect(send.onPressed, isNull);
+  });
+
+  testWidgets('đẩy thông báo: API lỗi → dialog vẫn mở để gửi lại, có báo lỗi', (tester) async {
+    notificationsFake.failWith = Exception('mất mạng');
+    await pumpAdmin(tester);
+
+    await tester.ensureVisible(find.text('Soạn'));
+    await tester.tap(find.text('Soạn'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Tiêu đề'), 'Bảo trì');
+    await tester.enterText(find.widgetWithText(TextField, 'Nội dung'), 'Tối nay');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Gửi'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(FilledButton, 'Gửi'), findsOneWidget);
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('đẩy thông báo: mất mạng thì nút Soạn bị khoá', (tester) async {
+    await pumpAdmin(tester, offline: true);
+
+    final compose = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Soạn'));
+    expect(compose.onPressed, isNull);
   });
 }

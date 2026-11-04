@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 
 import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
@@ -18,6 +19,7 @@ import { GroupsModule } from './modules/groups/groups.module';
 import { LabelsModule } from './modules/groups/labels.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { OwnershipModule } from './modules/groups/ownership/ownership.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { SettlementsModule } from './modules/settlements/settlements.module';
 import { StatisticsModule } from './modules/statistics/statistics.module';
@@ -62,7 +64,9 @@ import { SharedModule } from './shared/shared.module';
     BalancesModule,
     SettlementsModule,
     StatisticsModule,
-    PaymentsModule
+    PaymentsModule,
+    ScheduleModule.forRoot(),
+    NotificationsModule
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ],
   providers: [{ provide: APP_GUARD, useClass: UuidParamsGuard }]

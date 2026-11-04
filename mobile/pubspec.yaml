@@ -48,6 +48,7 @@ dependencies:
   hive_ce: ^2.20.1
   hive_ce_flutter: ^2.4.0
   connectivity_plus: ^7.3.2
+  firebase_messaging: ^15.2.10
 
 dev_dependencies:
   flutter_test:

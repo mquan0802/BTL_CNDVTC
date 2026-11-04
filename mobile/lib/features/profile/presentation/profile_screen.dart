@@ -14,6 +14,7 @@ import '../../../core/router/app_router.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../../bank_listener/presentation/listener_hints.dart';
 import '../../friends/data/friends_service.dart';
+import '../../notifications/push/push_registrar.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/payout_account_service.dart';
 import '../data/profile_storage.dart';
@@ -246,18 +247,10 @@ class ProfileScreen extends ConsumerWidget {
                       iconBgColor: tileIconBg,
                       iconColor: tileIconColor,
                       title: 'Thông báo',
-                      subtitle: 'Nhận thông báo khi có chi phí mới',
+                      subtitle: 'Chọn loại thông báo muốn nhận',
                       titleColor: titleColor,
                       subtitleColor: subtitleColor,
-                      trailing: Switch(
-                        value: profile.notificationsEnabled,
-                        activeTrackColor: primaryGreen,
-                        onChanged: (val) {
-                          ref
-                              .read(userProfileNotifierProvider.notifier)
-                              .toggleNotifications(val);
-                        },
-                      ),
+                      onTap: () => context.push(AppRoute.notificationSettings),
                     ),
                     Divider(height: 1, indent: 64, color: dividerColor),
                     _buildListTile(
@@ -724,6 +717,8 @@ class ProfileScreen extends ConsumerWidget {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
+              // Huỷ token push TRƯỚC: lệnh huỷ cần JWT, mà signOut() xoá JWT ở cuối. Không bao giờ ném.
+              await ref.read(pushRegistrarProvider).unregister();
               await ref.read(authServiceProvider).signOut();
               await ref.read(profileStorageProvider).clear();
               await ref.read(localStoreProvider).clearAll();

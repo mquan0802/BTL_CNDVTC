@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from 'src/modules/auth/auth.module';
 import { GroupsModule } from 'src/modules/groups/groups.module';
 import { LedgerModule } from 'src/modules/ledger/ledger.module';
+import { NotificationsModule } from 'src/modules/notifications/notifications.module';
 import { ExpensesController } from './expenses.controller';
 import { ExpensesService } from './expenses.service';
 import { ExpenseEntity } from './entities/expense.entity';
@@ -15,7 +16,8 @@ import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
     TypeOrmModule.forFeature([ExpenseEntity, ExpenseShareEntity, ExpenseCategoryEntity, IdempotencyKeyEntity]),
     AuthModule,
     GroupsModule,
-    LedgerModule
+    LedgerModule,
+    NotificationsModule
   ],
   controllers: [ExpensesController],
   providers: [ExpensesService],

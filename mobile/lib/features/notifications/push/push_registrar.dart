@@ -1,0 +1,90 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/logging/app_logger.dart';
+import '../data/notifications_api.dart';
+import 'firebase_push_messaging_client.dart';
+import 'push_messaging_client.dart';
+
+/// Vòng đời token FCM: đăng ký khi có phiên, đăng ký lại khi token xoay vòng, huỷ khi đăng xuất.
+///
+/// KHÔNG BAO GIỜ ném lỗi — không nhận được push là chuyện nhỏ hơn hẳn việc đăng nhập hay đăng xuất
+/// bị hỏng (cùng nguyên tắc với QĐ-14 phía backend).
+class PushRegistrar {
+  PushRegistrar({required PushMessagingClient client, required NotificationsApi api, required String? platform})
+      : _client = client,
+        _api = api,
+        _platform = platform;
+
+  final PushMessagingClient _client;
+  final NotificationsApi _api;
+
+  /// `'android'` | `'ios'`; `null` = nền tảng chưa hỗ trợ push → không làm gì.
+  final String? _platform;
+
+  String? _token;
+  StreamSubscription<String>? _refreshSubscription;
+
+  /// Gọi mỗi khi VỪA có phiên (mở app khi đã đăng nhập, hoặc vừa đăng nhập xong).
+  Future<void> register() async {
+    final platform = _platform;
+    if (platform == null) return;
+    try {
+      if (!await _client.requestPermission()) return;
+      final token = await _client.getToken();
+      if (token == null) return;
+      await _api.registerDeviceToken(token: token, platform: platform);
+      _token = token;
+      _refreshSubscription ??= _client.onTokenRefresh.listen((next) => _registerRefreshed(next, platform));
+    } catch (error, stackTrace) {
+      AppLogger.error('Đăng ký nhận thông báo thất bại', context: 'PushRegistrar', error: error, stackTrace: stackTrace);
+    }
+  }
+
+  /// Gọi TRƯỚC khi xoá JWT lúc đăng xuất: huỷ đăng ký cần phiên còn sống.
+  Future<void> unregister() async {
+    await _refreshSubscription?.cancel();
+    _refreshSubscription = null;
+    if (_platform == null) return;
+    try {
+      final token = _token ?? await _client.getToken();
+      _token = null;
+      if (token == null) return;
+      await _api.unregisterDeviceToken(token);
+    } catch (error, stackTrace) {
+      AppLogger.error('Huỷ đăng ký nhận thông báo thất bại',
+          context: 'PushRegistrar', error: error, stackTrace: stackTrace);
+    }
+  }
+
+  Future<void> _registerRefreshed(String token, String platform) async {
+    try {
+      await _api.registerDeviceToken(token: token, platform: platform);
+      _token = token;
+    } catch (error, stackTrace) {
+      AppLogger.error('Đăng ký token mới thất bại', context: 'PushRegistrar', error: error, stackTrace: stackTrace);
+    }
+  }
+}
+
+final pushMessagingClientProvider = Provider<PushMessagingClient>((ref) => FirebasePushMessagingClient());
+
+/// Nền tảng gửi lên backend. Web/desktop chưa hỗ trợ push (web cần service worker) → `null`.
+final pushPlatformProvider = Provider<String?>((ref) {
+  if (kIsWeb) return null;
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.android => 'android',
+    TargetPlatform.iOS => 'ios',
+    _ => null,
+  };
+});
+
+final pushRegistrarProvider = Provider<PushRegistrar>((ref) {
+  return PushRegistrar(
+    client: ref.watch(pushMessagingClientProvider),
+    api: ref.watch(notificationsApiProvider),
+    platform: ref.watch(pushPlatformProvider),
+  );
+});

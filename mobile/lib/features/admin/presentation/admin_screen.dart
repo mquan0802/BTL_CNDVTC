@@ -6,6 +6,8 @@ import '../../../core/offline/cache/cached_fetch.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/widgets/offline_data_note.dart';
+import '../../notifications/data/notifications_api.dart';
+import '../../notifications/domain/notification_models.dart';
 import '../../share_channels/data/share_channels_service.dart';
 import '../data/bank_rules_admin_service.dart';
 import 'bank_rule_failures_screen.dart';
@@ -177,28 +179,113 @@ class AdminScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          const _ComingSoonCard(title: 'Đẩy thông báo', icon: Icons.notifications_active_outlined),
+          _BroadcastCard(offline: offline),
         ],
       ),
     );
   }
 }
 
-class _ComingSoonCard extends StatelessWidget {
-  const _ComingSoonCard({required this.title, required this.icon});
+/// Gửi thông báo hệ thống tới mọi người dùng đang hoạt động (spec Mục 9.2). Thay khối "đang phát triển".
+class _BroadcastCard extends StatelessWidget {
+  const _BroadcastCard({required this.offline});
 
-  final String title;
-  final IconData icon;
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
-        enabled: false,
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: const Text('Đang trong quá trình phát triển'),
+        leading: const Icon(Icons.notifications_active_outlined),
+        title: const Text('Đẩy thông báo'),
+        subtitle: const Text('Gửi thông báo hệ thống tới mọi người dùng'),
+        trailing: FilledButton(
+          onPressed: offline ? null : () => _compose(context),
+          child: const Text('Soạn'),
+        ),
       ),
+    );
+  }
+
+  Future<void> _compose(BuildContext context) async {
+    final result = await showDialog<BroadcastResult>(context: context, builder: (_) => const _BroadcastDialog());
+    if (result == null || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('Đã gửi tới ${result.inbox} người dùng (${result.push} người nhận thông báo đẩy)'),
+    ));
+  }
+}
+
+class _BroadcastDialog extends ConsumerStatefulWidget {
+  const _BroadcastDialog();
+
+  @override
+  ConsumerState<_BroadcastDialog> createState() => _BroadcastDialogState();
+}
+
+class _BroadcastDialogState extends ConsumerState<_BroadcastDialog> {
+  final _title = TextEditingController();
+  final _body = TextEditingController();
+  bool _sending = false;
+
+  bool get _canSend => !_sending && _title.text.trim().isNotEmpty && _body.text.trim().isNotEmpty;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    // Khoá nút ngay từ cú bấm đầu: bấm hai lần là ra hai đợt thông báo (spec Mục 9.2 — chống trùng bằng
+    // cách khoá nút, không xây Idempotency-Key cho một thao tác thủ công hiếm).
+    setState(() => _sending = true);
+    try {
+      final result = await ref
+          .read(notificationsApiProvider)
+          .broadcast(title: _title.text.trim(), body: _body.text.trim());
+      if (mounted) Navigator.of(context).pop(result);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(error))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Thông báo hệ thống'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _title,
+            decoration: const InputDecoration(labelText: 'Tiêu đề'),
+            maxLength: 200,
+            onChanged: (_) => setState(() {}),
+          ),
+          TextField(
+            controller: _body,
+            decoration: const InputDecoration(labelText: 'Nội dung'),
+            maxLength: 2000,
+            minLines: 3,
+            maxLines: 6,
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _sending ? null : () => Navigator.of(context).pop(),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          onPressed: _canSend ? _send : null,
+          child: const Text('Gửi'),
+        ),
+      ],
     );
   }
 }
