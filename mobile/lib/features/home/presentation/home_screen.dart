@@ -9,6 +9,7 @@ import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../../groups/data/groups_service.dart';
 import '../../groups/presentation/create_group_screen.dart';
+import '../../notifications/presentation/notification_bell.dart';
 
 /// Màn hình Home chính — hiển thị tổng quan chi tiêu nhóm.
 ///
@@ -95,27 +96,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ),
             ),
           ),
-          // Notification bell
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.shadow.withValues(alpha: 0.06),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Icon(
-              Icons.notifications_none_rounded,
-              color: colorScheme.onSurfaceVariant,
-              size: 22,
-            ),
-          ),
+          // Chuông thông báo — huy hiệu số chưa đọc, bấm mở hộp thư
+          const NotificationBell(),
         ],
       ),
     );

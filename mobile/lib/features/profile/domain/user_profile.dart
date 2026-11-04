@@ -8,7 +8,6 @@ class UserProfile {
     required this.email,
     this.avatarUrl,
     this.darkMode = false,
-    this.notificationsEnabled = true,
     this.currency = 'VNĐ',
     this.language = 'Tiếng Việt',
     this.isAdmin = false,
@@ -19,7 +18,6 @@ class UserProfile {
   final String email;
   final String? avatarUrl;
   final bool darkMode;
-  final bool notificationsEnabled;
   final String currency;
   final String language;
   final bool isAdmin;
@@ -31,7 +29,6 @@ class UserProfile {
     String? email,
     String? avatarUrl,
     bool? darkMode,
-    bool? notificationsEnabled,
     String? currency,
     String? language,
     bool? isAdmin,
@@ -42,7 +39,6 @@ class UserProfile {
       email: email ?? this.email,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       darkMode: darkMode ?? this.darkMode,
-      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       currency: currency ?? this.currency,
       language: language ?? this.language,
       isAdmin: isAdmin ?? this.isAdmin,
@@ -57,7 +53,6 @@ class UserProfile {
       'email': email,
       'avatarUrl': avatarUrl,
       'darkMode': darkMode,
-      'notificationsEnabled': notificationsEnabled,
       'currency': currency,
       'language': language,
       'isAdmin': isAdmin,
@@ -72,7 +67,6 @@ class UserProfile {
       email: json['email'] as String? ?? 'demo@example.com',
       avatarUrl: json['avatarUrl'] as String?,
       darkMode: json['darkMode'] as bool? ?? false,
-      notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
       currency: json['currency'] as String? ?? 'VNĐ',
       language: json['language'] as String? ?? 'Tiếng Việt',
       isAdmin: json['isAdmin'] as bool? ?? false,
@@ -93,7 +87,6 @@ class UserProfile {
         other.email == email &&
         other.avatarUrl == avatarUrl &&
         other.darkMode == darkMode &&
-        other.notificationsEnabled == notificationsEnabled &&
         other.currency == currency &&
         other.language == language &&
         other.isAdmin == isAdmin;
@@ -107,7 +100,6 @@ class UserProfile {
       email,
       avatarUrl,
       darkMode,
-      notificationsEnabled,
       currency,
       language,
       isAdmin,

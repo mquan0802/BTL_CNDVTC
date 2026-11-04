@@ -9,7 +9,6 @@ void main() {
       email: 'a@example.com',
       avatarUrl: 'https://example.com/avatar.png',
       darkMode: false,
-      notificationsEnabled: true,
       currency: 'VNĐ',
       language: 'Tiếng Việt',
     );
@@ -23,7 +22,6 @@ void main() {
       expect(restored.email, sampleProfile.email);
       expect(restored.avatarUrl, sampleProfile.avatarUrl);
       expect(restored.darkMode, sampleProfile.darkMode);
-      expect(restored.notificationsEnabled, sampleProfile.notificationsEnabled);
       expect(restored.currency, sampleProfile.currency);
       expect(restored.language, sampleProfile.language);
       expect(restored, equals(sampleProfile));
@@ -38,7 +36,6 @@ void main() {
       expect(updated.name, 'Trần Thị B');
       expect(updated.darkMode, true);
       expect(updated.email, sampleProfile.email);
-      expect(updated.notificationsEnabled, sampleProfile.notificationsEnabled);
     });
 
     test('toJsonString and fromJsonString handle string serialization', () {

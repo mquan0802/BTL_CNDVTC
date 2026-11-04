@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:group_expense/core/auth/auth_service.dart';
+import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/features/friends/data/friends_service.dart';
+import 'package:group_expense/features/notifications/push/push_registrar.dart';
 import 'package:group_expense/features/profile/data/payout_account_service.dart';
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
 import 'package:group_expense/features/profile/domain/payout_account.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/features/profile/presentation/profile_screen.dart';
+
+import '../../support/in_memory_local_store.dart';
 
 class FakeProfileStorage implements ProfileStorage {
   UserProfile? _profile = const UserProfile(
@@ -159,8 +165,9 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      // Chỉ còn công tắc giao diện tối: dòng "Thông báo" giờ mở màn cài đặt riêng, không còn là công tắc.
       final switches = find.byType(Switch);
-      expect(switches, findsNWidgets(2));
+      expect(switches, findsOneWidget);
 
       // Tap dark mode switch
       await tester.tap(switches.first);
@@ -196,6 +203,71 @@ void main() {
       expect(find.text('Chỉnh sửa hồ sơ'), findsOneWidget);
       expect(find.text('Họ và tên'), findsOneWidget);
       expect(find.text('Lưu'), findsOneWidget);
+    });
+
+    testWidgets('đăng xuất: huỷ token push TRƯỚC khi xoá phiên — huỷ đăng ký cần JWT còn sống', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      final events = <String>[];
+      final router = GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, __) => const ProfileScreen()),
+        GoRoute(path: '/login', builder: (_, __) => const Text('ĐĂNG NHẬP')),
+      ]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
+            authServiceProvider.overrideWithValue(_OrderedAuthService(events)),
+            pushRegistrarProvider.overrideWithValue(_OrderedPushRegistrar(events)),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Đăng xuất'));
+      await tester.tap(find.text('Đăng xuất'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Đăng xuất'));
+      await tester.pumpAndSettle();
+
+      expect(events, ['unregister', 'signOut']);
+      expect(find.text('ĐĂNG NHẬP'), findsOneWidget);
+    });
+
+    testWidgets('dòng "Thông báo" mở màn cài đặt thông báo, không còn là công tắc cục bộ', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      final router = GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, __) => const ProfileScreen()),
+        GoRoute(path: '/notification-settings', builder: (_, __) => const Text('CÀI ĐẶT THÔNG BÁO')),
+      ]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Thông báo'));
+      await tester.tap(find.text('Thông báo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('CÀI ĐẶT THÔNG BÁO'), findsOneWidget);
     });
 
     testWidgets('shows logout confirmation dialog when logout is clicked', (tester) async {
@@ -367,4 +439,30 @@ void main() {
       expect(find.textContaining('MB •• 6789'), findsOneWidget);
     });
   });
+}
+
+/// Ghi lại thứ tự các bước đăng xuất vào [events] dùng chung.
+class _OrderedAuthService implements AuthService {
+  _OrderedAuthService(this.events);
+  final List<String> events;
+
+  @override
+  Future<void> signOut() async => events.add('signOut');
+
+  @override
+  Future<AuthStatus> checkSession() async => AuthStatus.unauthenticated;
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _OrderedPushRegistrar implements PushRegistrar {
+  _OrderedPushRegistrar(this.events);
+  final List<String> events;
+
+  @override
+  Future<void> unregister() async => events.add('unregister');
+
+  @override
+  Future<void> register() async {}
 }

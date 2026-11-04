@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,8 @@ import 'core/theme/app_theme.dart';
 import 'core/widgets/maintenance_screen.dart';
 import 'firebase_options.dart';
 
+import 'features/notifications/push/push_events_provider.dart';
+import 'features/notifications/push/push_registrar.dart';
 import 'features/profile/presentation/user_profile_notifier.dart';
 
 Future<void> main() async {
@@ -61,6 +65,17 @@ class GroupExpenseApp extends ConsumerWidget {
     final authenticated = ref.watch(authStatusProvider).value == AuthStatus.authenticated;
     final isDarkMode = authenticated ? (ref.watch(userProfileNotifierProvider).value?.darkMode ?? false) : false;
 
+    // Đăng ký nhận push mỗi khi VỪA có phiên: mở app khi đã đăng nhập, hoặc vừa đăng nhập xong
+    // (màn đăng nhập invalidate authStatusProvider). Đang có phiên mà provider tính lại thì bỏ qua.
+    ref.listen<AsyncValue<AuthStatus>>(authStatusProvider, (previous, next) {
+      if (next.value == AuthStatus.authenticated && previous?.value != AuthStatus.authenticated) {
+        unawaited(ref.read(pushRegistrarProvider).register());
+      }
+    });
+    // Chỉ nghe push khi đã đăng nhập: chưa đăng nhập thì không có gì để mở, và test khởi động app
+    // (test/widget_test.dart) không phải đụng tới Firebase.
+    if (authenticated) ref.watch(pushEventsProvider);
+
     return MaterialApp.router(
       title: 'Quản lý chi tiêu nhóm',
       debugShowCheckedModeBanner: false,
@@ -68,6 +83,7 @@ class GroupExpenseApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       routerConfig: router,
+      scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),
       builder: (context, child) => OfflineShell(child: child ?? const SizedBox.shrink()),
     );
   }

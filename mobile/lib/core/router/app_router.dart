@@ -9,6 +9,8 @@ import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/my_groups_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/notifications/presentation/notification_settings_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../auth/auth_service.dart';
 import '../widgets/main_shell.dart';
@@ -144,6 +146,20 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
+      // ── Hộp thư thông báo (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: AppRoute.notifications,
+        name: 'notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+
+      // ── Cài đặt thông báo (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: AppRoute.notificationSettings,
+        name: 'notification-settings',
+        builder: (context, state) => const NotificationSettingsScreen(),
+      ),
+
       // >>> Các route của từng tính năng được thêm vào đây <<<
     ],
     errorBuilder: (context, state) => Scaffold(
@@ -167,4 +183,6 @@ class AppRoute {
   static const String admin = '/admin';
   static const String bankListener = '/bank-listener';
   static const String createExpense = '/expenses/new';
+  static const String notifications = '/notifications';
+  static const String notificationSettings = '/notification-settings';
 }

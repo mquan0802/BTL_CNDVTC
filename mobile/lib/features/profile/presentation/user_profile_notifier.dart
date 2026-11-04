@@ -75,18 +75,9 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
   }
 
   /// Bật/Tắt thông báo và lưu cache.
-  Future<void> toggleNotifications(bool value) async {
-    final current = state.value;
-    if (current == null) return;
-
-    final updated = current.copyWith(notificationsEnabled: value);
-    state = AsyncData(updated);
-    await ref.read(profileStorageProvider).saveProfile(updated);
-  }
-
   /// Ghép dữ liệu server (`id`, `displayName`, `email`, `avatarUrl`) vào
   /// profile hiện có, giữ nguyên các tuỳ chọn chỉ lưu local (dark mode,
-  /// thông báo, tiền tệ, ngôn ngữ).
+  /// tiền tệ, ngôn ngữ).
   UserProfile _mergeServerData(UserProfile? current, Map<String, dynamic> remote) {
     final base = current ??
         const UserProfile(id: '', name: '', email: '');
