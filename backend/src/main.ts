@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { RequestHandler } from 'express';
 import helmet from 'helmet';
+import { inspect } from 'node:util';
 
 import { AppModule } from './app.module';
 import { APP_ENV, type AppEnvironment } from './common/constants';
@@ -39,6 +40,17 @@ async function bootstrap(): Promise<void> {
   // instance đã tạo qua DI thay vì tự new, để nơi khác cũng inject được nó.
   const appLogger = app.get(AppLogger);
   app.useLogger(appLogger);
+
+  // Lưới cuối của cổng thông báo (spec Mục 7.3): một promise bị bỏ quên không được phép giết tiến trình API.
+  // Không thay thế bốn lớp chặn trong NotificationsService/Dispatcher — chỉ biến "sập" thành "một dòng log".
+  // Lưu ý: handler này áp cho MỌI unhandledRejection của tiến trình, không riêng thông báo.
+  process.on('unhandledRejection', (reason: unknown) => {
+    appLogger.error(
+      `Unhandled rejection: ${reason instanceof Error ? reason.message : inspect(reason)}`,
+      reason instanceof Error ? reason.stack : undefined,
+      'Process'
+    );
+  });
 
   const createHelmetMiddleware = helmet as unknown as () => RequestHandler;
   app.use(createHelmetMiddleware());

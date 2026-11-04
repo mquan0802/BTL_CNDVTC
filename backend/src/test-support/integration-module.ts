@@ -22,6 +22,13 @@ import { GroupsService } from 'src/modules/groups/groups.service';
 import { LabelsService } from 'src/modules/groups/labels.service';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { DeviceTokenEntity } from 'src/modules/notifications/entities/device-token.entity';
+import { NotificationChannelEntity } from 'src/modules/notifications/entities/notification-channel.entity';
+import { NotificationDeliveryEntity } from 'src/modules/notifications/entities/notification-delivery.entity';
+import { NotificationPreferenceEntity } from 'src/modules/notifications/entities/notification-preference.entity';
+import { NotificationEntity } from 'src/modules/notifications/entities/notification.entity';
+import { NotificationDispatcherService } from 'src/modules/notifications/notification-dispatcher.service';
+import { NotificationsService } from 'src/modules/notifications/notifications.service';
 import { BankRuleEntity } from 'src/modules/payments/entities/bank-rule.entity';
 import { ListenerDeviceUserEntity } from 'src/modules/payments/entities/listener-device-user.entity';
 import { ListenerDeviceEntity } from 'src/modules/payments/entities/listener-device.entity';
@@ -66,7 +73,12 @@ const ENTITIES = [
   WebhookEventEntity,
   BankRuleEntity,
   ListenerDeviceEntity,
-  ListenerDeviceUserEntity
+  ListenerDeviceUserEntity,
+  NotificationChannelEntity,
+  DeviceTokenEntity,
+  NotificationPreferenceEntity,
+  NotificationEntity,
+  NotificationDeliveryEntity
 ];
 
 /**
@@ -95,6 +107,10 @@ export async function createIntegrationModule(opts?: {
       BalancesService,
       LedgerService,
       LabelsService,
+      NotificationsService,
+      // Dispatcher mặc định là bản "câm": các test nghiệp vụ không muốn thấy hàng đợi bị rút hết giữa chừng.
+      // Test của dispatcher truyền bản thật qua `opts.providers` (provider khai sau thắng).
+      { provide: NotificationDispatcherService, useValue: { drain: () => Promise.resolve() } },
       ...(opts?.providers ?? []),
       {
         provide: GroupsService,
