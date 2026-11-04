@@ -7,6 +7,7 @@ import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.enti
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { EnqueueInput, NotificationsService } from 'src/modules/notifications/notifications.service';
 import { SettlementEntity } from './entities/settlement.entity';
 import { SettlementsService } from './settlements.service';
 
@@ -38,6 +39,15 @@ export function makeSettlement(over: Partial<SettlementEntity> = {}): Settlement
   });
 }
 
+/** Chạy thunk mà service đã đưa cho notifyAfterCommit và trả danh sách thông báo nó dựng ra. */
+export async function builtNotifications(
+  notifications: { notifyAfterCommit: jest.Mock<void, [() => Promise<EnqueueInput[]>]> },
+  callIndex = 0
+) {
+  const [build] = notifications.notifyAfterCommit.mock.calls[callIndex];
+  return build();
+}
+
 export async function buildService() {
   const repo = {
     create: jest.fn((v: Partial<SettlementEntity>) => Object.assign(new SettlementEntity(), { id: 'new-1', ...v })),
@@ -54,6 +64,7 @@ export async function buildService() {
   const balances = { getBalances: jest.fn() };
   const expenses = { lockAllActiveExpenses: jest.fn().mockResolvedValue(2) };
   const ledger = { appendAfterCommit: jest.fn() };
+  const notifications = { notifyAfterCommit: jest.fn() };
 
   const moduleRef = await Test.createTestingModule({
     providers: [
@@ -62,11 +73,12 @@ export async function buildService() {
       { provide: GroupsService, useValue: groups },
       { provide: BalancesService, useValue: balances },
       { provide: ExpensesService, useValue: expenses },
-      { provide: LedgerService, useValue: ledger }
+      { provide: LedgerService, useValue: ledger },
+      { provide: NotificationsService, useValue: notifications }
     ]
   }).compile();
 
-  return { service: moduleRef.get(SettlementsService), repo, groups, balances, expenses, ledger };
+  return { service: moduleRef.get(SettlementsService), repo, groups, balances, expenses, ledger, notifications };
 }
 
 describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
@@ -508,5 +520,112 @@ describe('SettlementsService — chuyển trạng thái', () => {
       expect(repo.update).toHaveBeenCalledWith({ id: 'settlement-1' }, { paymentMethod: 'GATEWAY' });
       expect(ledger.appendAfterCommit).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('SettlementsService — thông báo', () => {
+  // B là người trả, A là người nhận (xem makeSettlement). groups.getActiveMembers có A, B, C.
+  function withMemberships(groups: { getMembership: jest.Mock }) {
+    const byUser: Record<string, GroupMemberEntity> = {
+      [A.userId]: memberOf(A),
+      [B.userId]: memberOf(B),
+      [C.userId]: memberOf(C)
+    };
+    groups.getMembership.mockImplementation((_g: string, userId: string) => Promise.resolve(byUser[userId] ?? null));
+  }
+
+  it('createManual → người NHẬN nhận SETTLEMENT_AWAITING_CONFIRMATION', async () => {
+    const { service, balances, notifications } = await buildService();
+    balances.getBalances.mockResolvedValue({ [A.memberId]: '100000', [B.memberId]: '-50000' });
+
+    await service.createManual(memberOf(B), { toMemberId: A.memberId, amount: '30000' });
+
+    expect(notifications.notifyAfterCommit).toHaveBeenCalledTimes(1);
+    expect(await builtNotifications(notifications)).toEqual([
+      expect.objectContaining({
+        type: 'SETTLEMENT_AWAITING_CONFIRMATION',
+        recipientIds: [A.userId],
+        body: '30.000đ',
+        data: expect.objectContaining({ groupId: GROUP_ID }) as unknown
+      })
+    ]);
+  });
+
+  it('markPaid (người trả báo đã chuyển) → người nhận nhận SETTLEMENT_AWAITING_CONFIRMATION', async () => {
+    const { service, repo, groups, notifications } = await buildService();
+    withMemberships(groups);
+    repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', createdByMemberId: A.memberId }));
+
+    await service.markPaid('settlement-1', B.userId);
+
+    expect(await builtNotifications(notifications)).toEqual([
+      expect.objectContaining({ type: 'SETTLEMENT_AWAITING_CONFIRMATION', recipientIds: [A.userId] })
+    ]);
+  });
+
+  it('markPaidBySystem (ngân hàng báo tiền ra trên máy người trả) → người nhận cũng được báo', async () => {
+    const { service, repo, notifications } = await buildService();
+    repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING' }));
+
+    await service.markPaidBySystem('settlement-1', B.userId);
+
+    expect(await builtNotifications(notifications)).toEqual([
+      expect.objectContaining({ type: 'SETTLEMENT_AWAITING_CONFIRMATION', recipientIds: [A.userId] })
+    ]);
+  });
+
+  it('confirm → người TRẢ nhận SETTLEMENT_CONFIRMED, đúng một lần dù confirm gọi completeSettlement', async () => {
+    const { service, repo, groups, notifications } = await buildService();
+    withMemberships(groups);
+    repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+    await service.confirm('settlement-1', A.userId);
+
+    expect(notifications.notifyAfterCommit).toHaveBeenCalledTimes(1);
+    expect(await builtNotifications(notifications)).toEqual([
+      expect.objectContaining({ type: 'SETTLEMENT_CONFIRMED', recipientIds: [B.userId], body: '30.000đ' })
+    ]);
+  });
+
+  it('completeSettlement từ đối soát ngân hàng cũng báo người trả, với SỐ THỰC NHẬN (actualAmount) chứ không phải số yêu cầu', async () => {
+    const { service, repo, notifications } = await buildService();
+    repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', amount: '30000' }));
+
+    await service.completeSettlement('settlement-1', '28000', B.userId, 'BANK_NOTIFICATION');
+
+    expect(await builtNotifications(notifications)).toEqual([
+      expect.objectContaining({ type: 'SETTLEMENT_CONFIRMED', recipientIds: [B.userId], body: '28.000đ' })
+    ]);
+  });
+
+  it('người nhận từ chối → người TRẢ nhận SETTLEMENT_REJECTED (đối phương của người thao tác)', async () => {
+    const { service, repo, groups, notifications } = await buildService();
+    withMemberships(groups);
+    repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+    await service.decline('settlement-1', A.userId);
+
+    expect(await builtNotifications(notifications)).toEqual([
+      expect.objectContaining({ type: 'SETTLEMENT_REJECTED', recipientIds: [B.userId] })
+    ]);
+  });
+
+  it('cancel không phát thông báo nào', async () => {
+    const { service, repo, groups, notifications } = await buildService();
+    withMemberships(groups);
+    repo.findOne.mockResolvedValue(makeSettlement({ status: 'PENDING', createdByMemberId: A.memberId }));
+
+    await service.cancel('settlement-1', A.userId);
+
+    expect(notifications.notifyAfterCommit).not.toHaveBeenCalled();
+  });
+
+  it('createSelfPay (dòng PENDING chờ QR) không thông báo — chưa có ai đang chờ xác nhận', async () => {
+    const { service, balances, notifications } = await buildService();
+    balances.getBalances.mockResolvedValue({ [A.memberId]: '100000', [B.memberId]: '-50000' });
+
+    await service.createSelfPay(memberOf(B), { toMemberId: A.memberId, amount: '30000' });
+
+    expect(notifications.notifyAfterCommit).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ import { Repository } from 'typeorm';
 import { UsersService } from '../users/users.service';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { LedgerService } from '../ledger/ledger.service';
+import { EnqueueInput, NotificationsService } from '../notifications/notifications.service';
 import { BalanceChecker } from './interfaces/balance-checker.interface';
 import { GroupMemberEntity } from './entities/group-member.entity';
 import { GroupSettingsEntity } from './entities/group-settings.entity';
@@ -58,6 +59,7 @@ describe('GroupsService', () => {
   let labelMapRepo: jest.Mocked<Repository<GroupLabelMapEntity>>;
   let usersService: jest.Mocked<Pick<UsersService, 'findByIds'>>;
   let ledgerService: jest.Mocked<Pick<LedgerService, 'appendSafe'>>;
+  let notificationsService: { notifyAfterCommit: jest.Mock<void, [() => Promise<EnqueueInput[]>]> };
   let balanceChecker: jest.Mocked<BalanceChecker>;
 
   beforeEach(() => {
@@ -83,6 +85,7 @@ describe('GroupsService', () => {
     labelMapRepo = { find: jest.fn().mockResolvedValue([]) } as unknown as jest.Mocked<Repository<GroupLabelMapEntity>>;
     usersService = { findByIds: jest.fn() };
     ledgerService = { appendSafe: jest.fn() };
+    notificationsService = { notifyAfterCommit: jest.fn<void, [() => Promise<EnqueueInput[]>]>() };
     balanceChecker = {
       assertAllZero: jest.fn(),
       assertMemberZero: jest.fn(),
@@ -97,7 +100,8 @@ describe('GroupsService', () => {
       labelMapRepo,
       usersService as unknown as UsersService,
       ledgerService as unknown as LedgerService,
-      balanceChecker
+      balanceChecker,
+      notificationsService as unknown as NotificationsService
     );
   });
 
@@ -358,6 +362,38 @@ describe('GroupsService', () => {
       expect(ledgerService.appendSafe).toHaveBeenCalledWith(
         expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'MEMBER_ADDED' })
       );
+    });
+
+    it('thông báo GROUP_MEMBER_ADDED cho người được thêm khi người thêm là người khác', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      usersService.findByIds.mockResolvedValue([{ id: 'user-2', displayName: 'Bình', avatarUrl: null }]);
+      memberRepo.findOne.mockResolvedValue(null);
+      memberRepo.save.mockResolvedValue(makeMember({ id: 'member-2', userId: 'user-2', role: 'MEMBER' }));
+
+      await service.addMember('group-1', 'user-2', 'user-1');
+
+      expect(notificationsService.notifyAfterCommit).toHaveBeenCalledTimes(1);
+      const [build] = notificationsService.notifyAfterCommit.mock.calls[0];
+      expect(await build()).toEqual([
+        {
+          type: 'GROUP_MEMBER_ADDED',
+          recipientIds: ['user-2'],
+          title: 'Bạn được thêm vào nhóm',
+          body: 'Bạn vừa được thêm vào nhóm "Du lịch Đà Lạt"',
+          data: { type: 'GROUP_MEMBER_ADDED', groupId: 'group-1' }
+        }
+      ]);
+    });
+
+    it('tự vào nhóm (người thêm chính là người được thêm, vd quét QR) → không thông báo cho chính mình', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup());
+      usersService.findByIds.mockResolvedValue([{ id: 'user-2', displayName: 'Bình', avatarUrl: null }]);
+      memberRepo.findOne.mockResolvedValue(null);
+      memberRepo.save.mockResolvedValue(makeMember({ id: 'member-2', userId: 'user-2', role: 'MEMBER' }));
+
+      await service.addMember('group-1', 'user-2', 'user-2');
+
+      expect(notificationsService.notifyAfterCommit).not.toHaveBeenCalled();
     });
 
     it('creates a fresh membership row for someone who had previously left the group', async () => {

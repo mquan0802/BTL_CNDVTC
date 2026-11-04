@@ -1,20 +1,20 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 import { FriendRequestEntity } from './entities/friend-request.entity';
 import { FriendshipEntity } from './entities/friendship.entity';
 import { FriendshipsController } from './friendships.controller';
 import { FriendshipsService } from './friendships.service';
 import { FRIEND_NOTIFICATION_DISPATCHER } from './interfaces/friend-notification-dispatcher.interface';
-import { NoopFriendNotificationDispatcher } from './providers/noop-friend-notification-dispatcher.provider';
+import { NotificationsFriendNotificationDispatcher } from './providers/notifications-friend-notification-dispatcher.provider';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([FriendshipEntity, FriendRequestEntity]), UsersModule],
+  imports: [TypeOrmModule.forFeature([FriendshipEntity, FriendRequestEntity]), UsersModule, NotificationsModule],
   controllers: [FriendshipsController],
   providers: [
     FriendshipsService,
-    // TODO(G3-3): thay bằng cài đặt đẩy job hàng đợi thật khi worker thông báo xong.
-    { provide: FRIEND_NOTIFICATION_DISPATCHER, useClass: NoopFriendNotificationDispatcher }
+    { provide: FRIEND_NOTIFICATION_DISPATCHER, useClass: NotificationsFriendNotificationDispatcher }
   ],
   exports: [FriendshipsService]
 })

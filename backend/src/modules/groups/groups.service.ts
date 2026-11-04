@@ -6,6 +6,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { LedgerTargetType } from '../ledger/constants/ledger-target-type.constant';
 import { LedgerEntryType } from '../ledger/enums/ledger-entry-type.enum';
 import { LedgerService } from '../ledger/ledger.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UsersService } from '../users/users.service';
 import { GroupErrorCode } from './constants/group-error-code.constant';
 import { GroupMemberRole } from './constants/group-member-role.constant';
@@ -30,7 +31,8 @@ export class GroupsService {
     @InjectRepository(GroupLabelMapEntity) private readonly labelMapRepo: Repository<GroupLabelMapEntity>,
     private readonly usersService: UsersService,
     private readonly ledgerService: LedgerService,
-    @Inject(BALANCE_CHECKER) private readonly balanceChecker: BalanceChecker
+    @Inject(BALANCE_CHECKER) private readonly balanceChecker: BalanceChecker,
+    private readonly notificationsService: NotificationsService
   ) {}
 
   @Transactional()
@@ -183,6 +185,22 @@ export class GroupsService {
       targetId: member.id,
       afterData: { memberId: member.id, userId: member.userId }
     });
+
+    // `addMember` là cửa duy nhất để vào nhóm (lời mời cũng gọi qua đây). Tự vào thì không báo cho chính mình.
+    if (userId !== actorUserId) {
+      this.notificationsService.notifyAfterCommit(async () => {
+        const group = await this.findGroupOrThrow(groupId);
+        return [
+          {
+            type: 'GROUP_MEMBER_ADDED',
+            recipientIds: [userId],
+            title: 'Bạn được thêm vào nhóm',
+            body: `Bạn vừa được thêm vào nhóm "${group.name}"`,
+            data: { type: 'GROUP_MEMBER_ADDED', groupId }
+          }
+        ];
+      });
+    }
 
     return {
       id: member.id,

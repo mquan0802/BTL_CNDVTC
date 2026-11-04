@@ -11,6 +11,8 @@ import { GroupsService } from 'src/modules/groups/groups.service';
 import { LedgerTargetType } from 'src/modules/ledger/constants/ledger-target-type.constant';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { formatVnd } from 'src/modules/notifications/notification-text';
+import { NotificationsService } from 'src/modules/notifications/notifications.service';
 import { SettlementErrorCode } from './constants/settlement-error-code.constant';
 import { CreateSettlementDto } from './dto/create-settlement.dto';
 import { SettlementEntity } from './entities/settlement.entity';
@@ -26,6 +28,14 @@ import {
 
 type CreateKind = 'manual' | 'request' | 'pay';
 
+type SettlementNoticeType = 'SETTLEMENT_AWAITING_CONFIRMATION' | 'SETTLEMENT_CONFIRMED' | 'SETTLEMENT_REJECTED';
+
+const SETTLEMENT_NOTICE_TITLE: Record<SettlementNoticeType, string> = {
+  SETTLEMENT_AWAITING_CONFIRMATION: 'Có người báo đã chuyển tiền cho bạn',
+  SETTLEMENT_CONFIRMED: 'Thanh toán đã được xác nhận',
+  SETTLEMENT_REJECTED: 'Thanh toán bị từ chối'
+};
+
 @Injectable()
 export class SettlementsService {
   constructor(
@@ -33,7 +43,8 @@ export class SettlementsService {
     private readonly groupsService: GroupsService,
     private readonly balancesService: BalancesService,
     private readonly expensesService: ExpensesService,
-    private readonly ledgerService: LedgerService
+    private readonly ledgerService: LedgerService,
+    private readonly notificationsService: NotificationsService
   ) {}
 
   /** Người trả bấm "Tôi đã chuyển" — tạo thẳng dòng AWAITING_CONFIRMATION. */
@@ -103,6 +114,8 @@ export class SettlementsService {
         targetId: saved.id,
         afterData: this.toLedgerData(saved)
       });
+      // Người trả vừa báo "tôi đã chuyển" → người nhận là người đang chờ. Dòng PENDING (mở màn QR) thì chưa ai chờ.
+      this.notifySettlement('SETTLEMENT_AWAITING_CONFIRMATION', saved, 'PAYEE');
     }
 
     return saved;
@@ -183,6 +196,9 @@ export class SettlementsService {
       afterData: { ...this.toLedgerData(saved), ...ledgerNote, lockedExpenseCount, source }
     });
 
+    // Đặt ở đây (không phải ở `confirm`) để đường đối soát ngân hàng cũng thông báo — một chỗ phủ cả hai đường.
+    this.notifySettlement('SETTLEMENT_CONFIRMED', saved, 'PAYER');
+
     return saved;
   }
 
@@ -219,6 +235,8 @@ export class SettlementsService {
       beforeData: before,
       afterData: { ...this.toLedgerData(saved), ...ledgerNote, source: 'BANK_NOTIFICATION' }
     });
+    // Ngân hàng báo tiền đã ra khỏi tài khoản người trả → người nhận cần biết để chờ/xác nhận.
+    this.notifySettlement('SETTLEMENT_AWAITING_CONFIRMATION', saved, 'PAYEE');
     return saved;
   }
 
@@ -298,7 +316,32 @@ export class SettlementsService {
       // người tự bấm — gắn nhãn để mọi dòng SETTLEMENT_MARKED_PAID/DECLINED/CANCELLED nhất quán (Mục 12.6).
       afterData: { ...this.toLedgerData(saved), source: 'USER_CLAIM' }
     });
+
+    // Gửi cho ĐỐI PHƯƠNG của người thao tác. cancel không thông báo.
+    const counterpart = membership.id === saved.payerMemberId ? 'PAYEE' : 'PAYER';
+    if (action === 'MARK_PAID') this.notifySettlement('SETTLEMENT_AWAITING_CONFIRMATION', saved, 'PAYEE');
+    else if (action === 'DECLINE') this.notifySettlement('SETTLEMENT_REJECTED', saved, counterpart);
     return saved;
+  }
+
+  /** Mọi tra cứu (thành viên → người dùng) nằm trong thunk để lỗi ở đây không chạm tới nghiệp vụ (QĐ-14). */
+  private notifySettlement(type: SettlementNoticeType, settlement: SettlementEntity, to: 'PAYER' | 'PAYEE'): void {
+    this.notificationsService.notifyAfterCommit(async () => {
+      const members = await this.groupsService.getActiveMembers(settlement.groupId);
+      const memberId = to === 'PAYER' ? settlement.payerMemberId : settlement.payeeMemberId;
+      const recipient = members.find((m) => m.id === memberId)?.userId;
+      if (!recipient) return []; // người nhận đã rời nhóm — không có ai để báo
+      return [
+        {
+          type,
+          recipientIds: [recipient],
+          title: SETTLEMENT_NOTICE_TITLE[type],
+          // QĐ-G: số tiền thật đã đến nằm ở actualAmount; amount là số đã yêu cầu và không bao giờ bị sửa.
+          body: formatVnd(settlement.actualAmount ?? settlement.amount),
+          data: { type, groupId: settlement.groupId, settlementId: settlement.id }
+        }
+      ];
+    });
   }
 
   /**
