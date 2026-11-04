@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { formatMoney, MoneyString, parseMoney } from 'src/common/money';
@@ -85,9 +85,7 @@ export class SettlementsService {
     const payerMemberId = kind === 'request' ? dto.toMemberId : membership.id;
     const payeeMemberId = kind === 'request' ? membership.id : dto.toMemberId;
 
-    if (kind !== 'manual') {
-      await this.assertNoPendingRequest(groupId, payerMemberId, payeeMemberId);
-    }
+    await this.assertNoOpenSettlement(groupId, payerMemberId, payeeMemberId);
     await this.assertWithinLimit(groupId, payerMemberId, payeeMemberId, amount);
 
     const saved = await this.saveNewSettlement(
@@ -394,18 +392,24 @@ export class SettlementsService {
     }
   }
 
-  /** QT-18, lớp kiểm trước: báo lỗi rõ ràng. Lớp cuối là index UQ_settlements_pending_pair. */
-  private async assertNoPendingRequest(groupId: string, memberA: string, memberB: string): Promise<void> {
+  /**
+   * QT-18: mỗi cặp thành viên chỉ có MỘT thanh toán đang mở (PENDING hoặc AWAITING_CONFIRMATION), áp dụng cho
+   * mọi cách tạo — nếu không, bấm "Tôi đã chuyển" nhiều lần sẽ đẻ nhiều dòng chờ xác nhận trùng nhau.
+   * Lớp kiểm trước để báo lỗi rõ; lớp cuối (hai request chạy đua) là index UQ_settlements_pending_pair,
+   * phủ cả hai trạng thái (migration 1757700051000), bắt 23505 ở saveNewSettlement.
+   */
+  private async assertNoOpenSettlement(groupId: string, memberA: string, memberB: string): Promise<void> {
+    const status = In(['PENDING', 'AWAITING_CONFIRMATION']);
     const existing = await this.settlementRepo.findOne({
       where: [
-        { groupId, status: 'PENDING', payerMemberId: memberA, payeeMemberId: memberB },
-        { groupId, status: 'PENDING', payerMemberId: memberB, payeeMemberId: memberA }
+        { groupId, status, payerMemberId: memberA, payeeMemberId: memberB },
+        { groupId, status, payerMemberId: memberB, payeeMemberId: memberA }
       ]
     });
     if (existing) {
       throw new BusinessException(
         SettlementErrorCode.PENDING_REQUEST_EXISTS,
-        'Cặp thành viên này đang có một yêu cầu thanh toán chưa xử lý',
+        'Hai thành viên này đang có một thanh toán chưa xử lý xong. Mỗi cặp chỉ được một thanh toán đang chờ.',
         HttpStatus.CONFLICT
       );
     }

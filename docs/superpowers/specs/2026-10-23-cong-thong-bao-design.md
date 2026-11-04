@@ -556,7 +556,7 @@ Partial index: bảng sẽ gần như toàn dòng `SENT`, nên index chỉ cần
 |---|---|---|---|
 | `DEBT_REMINDER` | Chủ nợ bấm nhắc nợ (Mục 7.15) | bật | **không** |
 | `SETTLEMENT_AWAITING_CONFIRMATION` | Có người báo đã chuyển tiền cho bạn | bật | có |
-| `SETTLEMENT_CONFIRMED` | Bên nhận xác nhận đã nhận | bật | có |
+| `SETTLEMENT_CONFIRMED` | Bên nhận xác nhận đã nhận (báo bên trả). Nếu hoàn tất qua đối soát ngân hàng thì báo **cả bên nhận** ("Bạn đã nhận được tiền thanh toán"), vì bên nhận không tự bấm gì | bật | có |
 | `SETTLEMENT_REJECTED` | Bên nhận từ chối | bật | có |
 | `FRIEND_REQUEST` | Có lời mời kết bạn | bật | có |
 | `GROUP_MEMBER_ADDED` | Bạn được thêm vào nhóm | bật | có |

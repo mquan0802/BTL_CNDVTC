@@ -178,6 +178,21 @@ describe('Settlements — kiểm thử tích hợp (Postgres thật)', () => {
     await expect(insert(ctx.a.memberId, ctx.b.memberId)).rejects.toMatchObject({ driverError: { code: '23505' } });
   });
 
+  it('QT-18 ở tầng DB: index phủ cả AWAITING_CONFIRMATION, dòng đã đóng thì không chặn', async () => {
+    const ctx = await setupGroup();
+    const insert = (status: string) =>
+      ds.query(
+        `INSERT INTO settlements (group_id, payer_member_id, payee_member_id, amount, payment_method, status, created_by_member_id)
+         VALUES ($1, $2, $3, 1000, 'MANUAL', $4, $2)`,
+        [ctx.groupId, ctx.b.memberId, ctx.a.memberId, status]
+      );
+
+    await insert('CANCELLED');
+    await insert('AWAITING_CONFIRMATION');
+    await expect(insert('AWAITING_CONFIRMATION')).rejects.toMatchObject({ driverError: { code: '23505' } });
+    await expect(insert('PENDING')).rejects.toMatchObject({ driverError: { code: '23505' } });
+  });
+
   // ponytail: Postgres loopback cục bộ trả lời dưới 1ms nên 2 lệnh confirm() trong cùng
   // 1 process Node vẫn tự nhiên chạy đủ tuần tự để pass dù bỏ `lock: pessimistic_write`
   // ở loadForWrite (đã thử tay, pass 3/3 lần) — ca này không chứng minh được khóa dòng
