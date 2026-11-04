@@ -29,6 +29,10 @@ export const envValidationSchema = Joi.object({
 
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'log', 'debug', 'verbose').default('log'),
 
+  // Tuỳ chọn có chủ ý: dựng môi trường dev, chạy test hay deploy bản chỉ dùng API không nên đòi
+  // tài khoản Firebase. Thiếu thì kênh PUSH tự tắt (spec cổng thông báo, QĐ-11).
+  FIREBASE_SERVICE_ACCOUNT_JSON: Joi.string().allow('').optional(),
+
   CORS_ORIGIN: Joi.string().default('*'),
 
   GOOGLE_CLIENT_ID: Joi.string().required(),
