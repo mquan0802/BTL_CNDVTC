@@ -149,7 +149,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
             ),
             const SizedBox(height: 8),
           ],
-          if (balanced && open.isEmpty)
+          if (balanced && !open.any((s) => s.status == 'AWAITING_CONFIRMATION'))
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
@@ -159,8 +159,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
               ),
               child: const Center(child: Text('Nhóm đã cân bằng')),
             ),
-          if (!balanced) ..._suggestionSection(suggestions, myMemberId, offline),
-          ..._requestSection(open, myMemberId, offline),
+          if (!balanced) ..._suggestionSection(suggestions, open, myMemberId, offline),
           ..._awaitingSection(open, myMemberId, offline),
         ],
       ),
@@ -184,6 +183,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
 
   List<Widget> _suggestionSection(
     AsyncValue<List<SettlementSuggestionItem>> suggestions,
+    List<CachedSettlement> open,
     String? myMemberId,
     bool offline,
   ) {
@@ -200,74 +200,94 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
         ),
         error: (e, _) => Text('Không tải được gợi ý: ${userMessage(e)}'),
         data: (items) => Column(
-          children: [
-            for (final item in items)
-              _TransferCard(
-                from: _name(item.fromMemberId),
-                to: _name(item.toMemberId),
-                amount: item.amount,
-                caption: 'Gợi ý chuyển khoản',
-                actions: item.fromMemberId == myMemberId
-                    ? [
-                        FilledButton(
-                          onPressed: offline || _busy.contains('suggest-pay:${item.toMemberId}')
-                              ? null
-                              : () => _paySuggestion(item),
-                          child: const Text('Thanh toán'),
-                        ),
-                        OutlinedButton(
-                          onPressed: offline || _busy.contains('suggest:${item.toMemberId}')
-                              ? null
-                              : () => _run(
-                                    'suggest:${item.toMemberId}',
-                                    () => ref.read(balancesServiceProvider).createManual(
-                                          widget.group.id,
-                                          toMemberId: item.toMemberId,
-                                          amount: item.amount,
-                                        ),
-                                  ),
-                          child: const Text('Tôi đã chuyển'),
-                        ),
-                      ]
-                    : const [],
-              ),
-          ],
+          children: [for (final item in items) _suggestionCard(item, open, myMemberId, offline)],
         ),
       ),
       const SizedBox(height: 8),
     ];
   }
 
-  /// Yêu cầu đang chờ (PENDING): mình là bên trả thì trả hoặc từ chối; mình là bên nhận thì hủy.
-  List<Widget> _requestSection(List<CachedSettlement> open, String? myMemberId, bool offline) {
-    final items = open.where((s) => s.status == 'PENDING').toList();
-    if (items.isEmpty) return const [];
-    return [
-      _SectionHeader(title: 'Yêu cầu từ thành viên', count: items.length, trailing: 'Chờ xác nhận'),
-      for (final s in items)
-        _TransferCard(
-          from: _name(s.payerMemberId),
-          to: _name(s.payeeMemberId),
-          amount: s.amount,
-          caption: 'Yêu cầu đang chờ người trả',
-          actions: [
-            if (s.payerMemberId == myMemberId) ...[
+  /// QT-18: mỗi cặp thành viên chỉ có MỘT thanh toán đang mở. Thẻ gợi ý vì thế có ba dạng:
+  /// - chưa có gì → tạo mới như thường;
+  /// - đã bấm "Thanh toán" mở QR rồi thoát (PENDING mình trả) → tiếp tục đúng dòng đó, không tạo thêm;
+  /// - đã báo chuyển, đang chờ xác nhận → làm mờ, khóa nút, nói rõ lý do.
+  Widget _suggestionCard(
+    SettlementSuggestionItem item,
+    List<CachedSettlement> open,
+    String? myMemberId,
+    bool offline,
+  ) {
+    final mine = item.fromMemberId == myMemberId;
+    CachedSettlement? existing;
+    for (final s in open) {
+      if ({s.payerMemberId, s.payeeMemberId}.containsAll([item.fromMemberId, item.toMemberId])) existing = s;
+    }
+    final resumable = existing != null && existing.status == 'PENDING' && existing.payerMemberId == myMemberId;
+    final blocked = mine && existing != null && !resumable;
+    final payKey = resumable ? existing.id : 'suggest-pay:${item.toMemberId}';
+    final paidKey = resumable ? existing.id : 'suggest:${item.toMemberId}';
+
+    final card = _TransferCard(
+      from: _name(item.fromMemberId),
+      to: _name(item.toMemberId),
+      amount: item.amount,
+      caption: blocked
+          ? 'Đã báo chuyển, đang chờ ${_name(item.toMemberId)} xác nhận'
+          : resumable
+              ? 'Bạn đã mở mã QR ${formatVndForDisplay(existing.amount)} nhưng chưa báo đã chuyển'
+              : 'Gợi ý chuyển khoản',
+      actions: mine
+          ? [
               FilledButton(
-                onPressed: offline || _busy.contains(s.id) ? null : () => _openPaymentQr(s),
+                onPressed: offline || blocked || _busy.contains(payKey)
+                    ? null
+                    : () => resumable ? _openPaymentQr(existing!) : _paySuggestion(item),
                 child: const Text('Thanh toán'),
               ),
-              ..._actionButtons(s, [
-                _Action('Tôi đã chuyển', (id) => ref.read(balancesServiceProvider).markPaid(id)),
-                _Action('Từ chối', (id) => ref.read(balancesServiceProvider).decline(id)),
-              ], offline),
+              OutlinedButton(
+                onPressed: offline || blocked || _busy.contains(paidKey)
+                    ? null
+                    : () => _run(
+                          paidKey,
+                          () => resumable
+                              ? ref.read(balancesServiceProvider).markPaid(existing!.id)
+                              : ref.read(balancesServiceProvider).createManual(
+                                    widget.group.id,
+                                    toMemberId: item.toMemberId,
+                                    amount: item.amount,
+                                  ),
+                        ),
+                child: const Text('Tôi đã chuyển'),
+              ),
+            ]
+          : const [],
+    );
+    if (!blocked) return card;
+
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Opacity(opacity: 0.45, child: card),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, size: 16, color: scheme.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Mỗi cặp thành viên chỉ có 1 thanh toán đang chờ. Đợi bên nhận xác nhận, '
+                  'hoặc hủy thanh toán ở mục "Đang chờ xác nhận" để tạo lại.',
+                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
+              ),
             ],
-            if (s.payeeMemberId == myMemberId)
-              ..._actionButtons(s, [_Action('Hủy', (id) => ref.read(balancesServiceProvider).cancel(id))], offline),
-          ],
-          onTap: () => _openDetail(s.id),
+          ),
         ),
-      const SizedBox(height: 8),
-    ];
+      ],
+    );
   }
 
   /// Đang chờ xác nhận (AWAITING_CONFIRMATION): bên nhận xác nhận hoặc từ chối; bên trả hủy (xem Vấn đề mở).

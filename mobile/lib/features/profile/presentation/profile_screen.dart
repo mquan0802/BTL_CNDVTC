@@ -526,8 +526,8 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   /// Tile "Tài khoản nhận tiền" — đọc `payoutAccountProvider` riêng, không
-  /// qua `UserProfileNotifier`, vì dữ liệu này hiếm đổi và chỉ cần mới nhất
-  /// khi mở dialog chỉnh sửa, không cần cache offline như các tùy chọn khác.
+  /// qua `UserProfileNotifier`. Đang hiện bản lưu mà chưa kiểm được với máy chủ
+  /// (mất mạng) thì có icon chưa đồng bộ ở cuối dòng.
   Widget _buildPayoutAccountTile(
     BuildContext context,
     WidgetRef ref, {
@@ -563,18 +563,33 @@ class ProfileScreen extends ConsumerWidget {
         subtitleColor: subtitleColor,
         onTap: () => ref.invalidate(payoutAccountProvider),
       ),
-      data: (account) => _buildListTile(
-        icon: Icons.account_balance_outlined,
-        iconBgColor: tileIconBg,
-        iconColor: tileIconColor,
-        title: 'Tài khoản nhận tiền',
-        subtitle: account == null
-            ? 'Chưa thiết lập — cần để nhận thanh toán tự động qua QR'
-            : '${account.bankCode} •• ${_lastDigits(account.accountNumber)}',
-        titleColor: titleColor,
-        subtitleColor: subtitleColor,
-        onTap: () => _showEditPayoutAccountDialog(context, ref, account),
-      ),
+      data: (cached) {
+        final account = cached.data;
+        return _buildListTile(
+          icon: Icons.account_balance_outlined,
+          iconBgColor: tileIconBg,
+          iconColor: tileIconColor,
+          title: 'Tài khoản nhận tiền',
+          subtitle: account == null
+              ? 'Chưa thiết lập — cần để nhận thanh toán tự động qua QR'
+              : '${account.bankCode} •• ${_lastDigits(account.accountNumber)}',
+          titleColor: titleColor,
+          subtitleColor: subtitleColor,
+          trailing: cached.fromCache
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
+                      message: 'Chưa đồng bộ',
+                      child: Icon(Icons.cloud_off_rounded, size: 18, color: subtitleColor),
+                    ),
+                    Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ],
+                )
+              : null,
+          onTap: () => _showEditPayoutAccountDialog(context, ref, account),
+        );
+      },
     );
   }
 
@@ -1060,7 +1075,7 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
             accountNumber: _accountNumberController.text.trim(),
             accountName: _accountNameController.text.trim(),
           );
-      ref.invalidate(payoutAccountProvider);
+      await reloadPayoutAccount(ref);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {

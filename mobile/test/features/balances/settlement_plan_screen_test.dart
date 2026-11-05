@@ -60,6 +60,16 @@ class _RecordingBalancesService extends BalancesService {
 
   final calls = <String>[];
 
+  @override
+  Future<void> createManual(String groupId, {required String toMemberId, required String amount}) async {
+    calls.add('manual $toMemberId $amount');
+  }
+
+  @override
+  Future<void> markPaid(String settlementId) async {
+    calls.add('markPaid $settlementId');
+  }
+
   /*
   @override
   Future<void> createRequest(String groupId, {required String toMemberId, required String amount}) async {
@@ -106,13 +116,15 @@ List<Override> _overrides({
   bool offline = false,
   bool serverDown = false,
   Future<List<SettlementSuggestionItem>> Function()? loadSuggestions,
+  List<SettlementSuggestionItem> suggestions = const [],
+  List<CachedSettlement> open = const [],
 }) =>
     [
       balancesServiceProvider.overrideWithValue(loadSuggestions == null ? service : _SuggestionsService(loadSuggestions)),
       groupFinanceProvider('g1').overrideWith((ref) => Stream.value(summary)),
-      openSettlementsProvider('g1').overrideWith((ref) => Stream.value(const <CachedSettlement>[])),
+      openSettlementsProvider('g1').overrideWith((ref) => Stream.value(open)),
       if (loadSuggestions == null)
-        suggestionsProvider('g1').overrideWith((ref) async => const <SettlementSuggestionItem>[]),
+        suggestionsProvider('g1').overrideWith((ref) async => suggestions),
       groupSyncEngineProvider.overrideWithValue(_NoNetworkSyncEngine()),
       userProfileNotifierProvider.overrideWith(() => _FakeProfile()),
       networkStatusProvider.overrideWith((offline || serverDown) ? _Offline.new : _Online.new),
@@ -186,6 +198,51 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tạo yêu cầu thanh toán'), findsNothing);
+  });
+
+  group('QT-18: mỗi cặp chỉ một thanh toán đang mở', () {
+    const suggestion = SettlementSuggestionItem(fromMemberId: 'me', toMemberId: 'b', amount: '30000');
+
+    Future<_RecordingBalancesService> pump(WidgetTester tester, CachedSettlement existing) async {
+      final service = _RecordingBalancesService();
+      await tester.pumpWidget(ProviderScope(
+        overrides: _overrides(
+          summary: finance({'me': '-30000', 'b': '30000'}),
+          service: service,
+          suggestions: const [suggestion],
+          open: [existing],
+        ),
+        child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+      ));
+      await tester.pumpAndSettle();
+      return service;
+    }
+
+    ButtonStyleButton button(WidgetTester tester, String label) =>
+        tester.widget<ButtonStyleButton>(find.ancestor(of: find.text(label).first, matching: find.bySubtype<ButtonStyleButton>()));
+
+    testWidgets('đã báo chuyển (AWAITING): thẻ gợi ý mờ, khóa nút, giải thích luật một thanh toán', (tester) async {
+      await pump(tester, const CachedSettlement(
+          id: 's1', payerMemberId: 'me', payeeMemberId: 'b', amount: '30000', status: 'AWAITING_CONFIRMATION'));
+
+      expect(find.text('Yêu cầu từ thành viên'), findsNothing);
+      expect(find.byType(Opacity), findsOneWidget);
+      expect(button(tester, 'Thanh toán').onPressed, isNull);
+      expect(button(tester, 'Tôi đã chuyển').onPressed, isNull);
+      expect(find.textContaining('chỉ có 1 thanh toán đang chờ'), findsOneWidget);
+    });
+
+    testWidgets('đã mở QR rồi thoát (PENDING mình trả): không hiện mục yêu cầu, Tôi đã chuyển dùng lại dòng cũ', (tester) async {
+      final service = await pump(tester,
+          const CachedSettlement(id: 's1', payerMemberId: 'me', payeeMemberId: 'b', amount: '30000', status: 'PENDING'));
+
+      expect(find.text('Yêu cầu từ thành viên'), findsNothing);
+      expect(find.byType(Opacity), findsNothing);
+      await tester.tap(find.text('Tôi đã chuyển'));
+      await tester.pumpAndSettle();
+
+      expect(service.calls, ['markPaid s1']);
+    });
   });
 
   testWidgets('nhóm cân bằng hiện trạng thái rỗng, không hiện gợi ý', (tester) async {

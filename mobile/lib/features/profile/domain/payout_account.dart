@@ -17,6 +17,8 @@ class PayoutAccount {
         accountNumber: json['accountNumber'] as String,
         accountName: json['accountName'] as String,
       );
+
+  Map<String, dynamic> toJson() => {'bankCode': bankCode, 'accountNumber': accountNumber, 'accountName': accountName};
 }
 
 /// Một dòng trong danh sách ngân hàng hỗ trợ VietQR (`GET /users/banks`).

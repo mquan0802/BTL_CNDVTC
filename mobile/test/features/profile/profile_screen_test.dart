@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:group_expense/core/auth/auth_service.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
+import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/features/friends/data/friends_service.dart';
 import 'package:group_expense/features/notifications/push/push_registrar.dart';
 import 'package:group_expense/features/profile/data/payout_account_service.dart';
@@ -80,9 +81,17 @@ class FakePayoutAccountService implements PayoutAccountService {
 
   PayoutAccount? payoutAccount;
   int upsertCallCount = 0;
+  int getCallCount = 0;
+
+  /// Khác null thì getPayoutAccount ném lỗi này (giả mất mạng).
+  Object? getError;
 
   @override
-  Future<PayoutAccount?> getPayoutAccount() async => payoutAccount;
+  Future<PayoutAccount?> getPayoutAccount() async {
+    getCallCount++;
+    if (getError != null) throw getError!;
+    return payoutAccount;
+  }
 
   @override
   Future<PayoutAccount> upsertPayoutAccount({
@@ -112,6 +121,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -152,6 +162,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -184,6 +195,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -253,6 +265,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -278,6 +291,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -310,6 +324,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -331,6 +346,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService(isAdmin: true)),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -352,6 +368,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -374,6 +391,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
@@ -395,6 +413,62 @@ void main() {
       expect(find.textContaining('MB •• 6789'), findsOneWidget);
     });
 
+    Future<InMemoryLocalStore> cachedVcb() async {
+      final store = InMemoryLocalStore();
+      await store.putAll(Boxes.apiCache, {
+        'payout-account': {
+          'savedAt': '2026-11-01T00:00:00.000',
+          'account': const PayoutAccount(bankCode: 'VCB', accountNumber: '9999888877', accountName: 'A').toJson(),
+        },
+      });
+      return store;
+    }
+
+    Future<void> pumpProfile(WidgetTester tester, InMemoryLocalStore store, FakePayoutAccountService service) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localStoreProvider.overrideWithValue(store),
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(service),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('số tài khoản đã đổi ở máy khác: kiểm với máy chủ, ghi đè bản lưu, không còn icon chưa đồng bộ',
+        (tester) async {
+      final store = await cachedVcb();
+      final service = FakePayoutAccountService(
+        payoutAccount: const PayoutAccount(bankCode: 'MB', accountNumber: '0123456789', accountName: 'A'),
+      );
+
+      await pumpProfile(tester, store, service);
+
+      expect(service.getCallCount, 1);
+      expect(find.textContaining('MB •• 6789'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+      final saved = await store.get(Boxes.apiCache, 'payout-account');
+      expect((saved!['account'] as Map)['accountNumber'], '0123456789');
+    });
+
+    testWidgets('mất mạng: hiện số trong bản lưu kèm icon chưa đồng bộ, không báo lỗi', (tester) async {
+      final service = FakePayoutAccountService()..getError = Exception('offline');
+
+      await pumpProfile(tester, await cachedVcb(), service);
+
+      expect(find.textContaining('VCB •• 8877'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+      expect(find.textContaining('Không tải được'), findsNothing);
+    });
+
     testWidgets('lưu tài khoản nhận tiền mới qua dialog', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
@@ -405,6 +479,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             profileStorageProvider.overrideWithValue(FakeProfileStorage()),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
