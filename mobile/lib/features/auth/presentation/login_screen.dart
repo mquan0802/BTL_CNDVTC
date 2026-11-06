@@ -6,9 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
+import '../../bank_listener/data/bank_listener_bridge.dart';
+import '../../bank_listener/domain/bank_listener_setup.dart';
 import '../../profile/data/profile_storage.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 
@@ -38,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Xóa cache hồ sơ và buộc tải lại từ máy chủ cho phiên đăng nhập mới —
   /// nếu không, `UserProfileNotifier` (khởi tạo từ lúc app mở, trước khi biết
   /// ai đăng nhập) vẫn giữ dữ liệu của tài khoản trước đó, kể cả cờ `isAdmin`.
-  Future<void> _resetProfileForNewSession(WidgetRef ref) async {
+  Future<void> _resetProfileForNewSession(WidgetRef ref, AuthResult result) async {
     await ref.read(profileStorageProvider).clear();
     // Kho cục bộ thuộc về một tài khoản; đăng nhập mới thì bỏ dữ liệu của phiên trước.
     await ref.read(localStoreProvider).clearAll();
@@ -46,16 +49,19 @@ class _LoginScreenState extends State<LoginScreen> {
     ref.invalidate(userProfileNotifierProvider);
     // Gửi tiếp khoản chi chưa đồng bộ của chính tài khoản này (spec G3-7, quyết định 6).
     unawaited(ref.read(outboxSenderProvider).flush());
+    // Máy đã bật tự ghi nhận thanh toán thì tự gắn tài khoản vừa đăng nhập (spec cổng lắng nghe Mục 12.2).
+    // Lỗi (mất mạng…) không được chặn đăng nhập — vào màn cài đặt vẫn bấm "Gắn tài khoản này" được.
+    if (ref.read(bankListenerBridgeProvider).isSupported) {
+      ref.read(bankListenerSetupProvider).linkOnLogin(result.user['id'] as String).ignore();
+    }
   }
 
   String _getErrorMessage(Object error) {
     if (error is ApiException) return error.message;
-    if (error is DioException && error.error is ApiException) {
-      return (error.error as ApiException).message;
-    }
+    // AuthService ném Exception('…') với câu tiếng Việt viết sẵn (vd. huỷ đăng nhập Google) — giữ câu đó.
     final str = error.toString();
-    if (str.startsWith('Exception: ')) return str.replaceFirst('Exception: ', '');
-    return str;
+    if (error is! DioException && str.startsWith('Exception: ')) return str.replaceFirst('Exception: ', '');
+    return userMessage(error);
   }
 
   Future<void> _handleGoogleSignIn(WidgetRef ref) async {
@@ -68,7 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
       if (result != null) {
-        await _resetProfileForNewSession(ref);
+        await _resetProfileForNewSession(ref, result);
         if (mounted) context.go(AppRoute.home);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -95,13 +101,13 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      await ref.read(authServiceProvider).signInWithDemo(
+      final result = await ref.read(authServiceProvider).signInWithDemo(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
 
       if (!mounted) return;
-      await _resetProfileForNewSession(ref);
+      await _resetProfileForNewSession(ref, result);
       if (mounted) context.go(AppRoute.home);
     } catch (e) {
       if (!mounted) return;

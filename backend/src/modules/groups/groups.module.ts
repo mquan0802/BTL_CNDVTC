@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { BalancesModule } from '../balances/balances.module';
 import { LedgerModule } from '../ledger/ledger.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 import { GroupMemberEntity } from './entities/group-member.entity';
 import { GroupLabelEntity } from './entities/group-label.entity';
@@ -25,6 +26,7 @@ import { GroupsService } from './groups.service';
     ]),
     AuthModule,
     UsersModule,
+    NotificationsModule,
     forwardRef(() => BalancesModule),
     // LedgerModule cũng import GroupsModule (cho GroupMembershipGuard) — vòng lặp
     // thật sự giữa hai module, phá bằng forwardRef ở cả hai phía (Mục 4, G1-7.3).

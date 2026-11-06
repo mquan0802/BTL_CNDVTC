@@ -18,9 +18,8 @@ const MAX_REFCODE_ATTEMPTS = 5;
 const EXPIRES_IN_MS = 15 * 60 * 1000;
 
 /**
- * Sinh mã QR cho luồng "Thanh toán trong hệ thống". Chỉ phần sinh QR — chưa có
- * bộ lắng nghe thông báo ngân hàng tự động đối soát (gói G3-2′ riêng, chưa xây).
- * Người trả vẫn bấm "Tôi đã chuyển" như luồng thủ công hiện có sau khi quét.
+ * Sinh mã QR cho luồng "Thanh toán trong hệ thống". Đối soát tự động khi tiền về nằm ở
+ * `BankNotificationsService`; nút "Tôi đã chuyển" của đường thủ công luôn còn (spec Mục 9.3).
  */
 @Injectable()
 export class PaymentIntentsService {
@@ -37,7 +36,15 @@ export class PaymentIntentsService {
    * app) thu hồi mã đang sống rồi sinh mã khác, dù chưa hết hạn.
    */
   async createOrGet(settlementId: string, actorUserId: string, forceNew = false): Promise<PaymentIntentEntity> {
+    const existing = await this.paymentIntentRepo.findOne({ where: { settlementId, revokedAt: IsNull() } });
+    if (existing) {
+      const expired = existing.expiresAt !== null && existing.expiresAt <= new Date();
+      if (!forceNew && !expired && (await this.stillPaysCurrentAccount(existing, actorUserId))) return existing;
+      await this.paymentIntentRepo.update({ id: existing.id }, { revokedAt: new Date() });
+    }
+
     const settlement = await this.settlementsService.get(settlementId, actorUserId);
+
     if (settlement.status !== 'PENDING') {
       throw new BusinessException(
         PaymentErrorCode.INVALID_SETTLEMENT_STATE,
@@ -55,14 +62,32 @@ export class PaymentIntentsService {
       );
     }
 
-    const existing = await this.paymentIntentRepo.findOne({ where: { settlementId, revokedAt: IsNull() } });
-    if (existing) {
-      const expired = existing.expiresAt !== null && existing.expiresAt <= new Date();
-      if (!forceNew && !expired) return existing;
-      await this.paymentIntentRepo.update({ id: existing.id }, { revokedAt: new Date() });
-    }
+    const payee = await this.payeeAccount(members, settlement.payeeMemberId);
+    return this.createWithRetry(settlementId, settlement.amount, payee.bankBin, payee.accountNumber, payee.accountName);
+  }
 
-    const payeeMember = members.find((m) => m.id === settlement.payeeMemberId);
+  /**
+   * Người nhận đổi số tài khoản sau khi mã được tạo thì mã cũ vẫn trỏ vào số cũ — phải bỏ. So bằng cách dựng
+   * lại chuỗi QR từ tài khoản HIỆN TẠI với cùng mã tham chiếu: chuỗi là hàm thuần nên khác nhau đúng khi
+   * ngân hàng/số/tên đổi. Không còn tài khoản hợp lệ cũng coi là đã đổi — nhánh tạo mới sẽ báo lỗi rõ ràng.
+   */
+  private async stillPaysCurrentAccount(intent: PaymentIntentEntity, actorUserId: string): Promise<boolean> {
+    const settlement = await this.settlementsService.get(intent.settlementId, actorUserId);
+    const members = await this.groupsService.getActiveMembers(settlement.groupId);
+    try {
+      const payee = await this.payeeAccount(members, settlement.payeeMemberId);
+      const current = buildVietQrPayload({ ...payee, amount: settlement.amount, referenceCode: intent.refCode });
+      return current === intent.qrPayload;
+    } catch {
+      return false;
+    }
+  }
+
+  private async payeeAccount(
+    members: { id: string; userId: string }[],
+    payeeMemberId: string
+  ): Promise<{ bankBin: string; accountNumber: string; accountName: string }> {
+    const payeeMember = members.find((m) => m.id === payeeMemberId);
     if (!payeeMember) throw new NotFoundException('Không tìm thấy người nhận');
 
     const payout = await this.usersService.getPayoutAccount(payeeMember.userId);
@@ -80,8 +105,7 @@ export class PaymentIntentsService {
         'Ngân hàng của người nhận chưa được hỗ trợ VietQR'
       );
     }
-
-    return this.createWithRetry(settlementId, settlement.amount, bank.bin, payout.accountNumber, payout.accountName);
+    return { bankBin: bank.bin, accountNumber: payout.accountNumber, accountName: payout.accountName };
   }
 
   /**

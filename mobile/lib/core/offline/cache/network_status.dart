@@ -154,3 +154,22 @@ final connectivityStateProvider = Provider.autoDispose<ConnectivityState>((ref) 
   if (ref.watch(networkStatusProvider) == NetworkStatus.offline) return ConnectivityState.serverDown;
   return ConnectivityState.online;
 });
+
+/// Tăng mỗi lần chuyển từ mất kết nối (máy mất mạng hoặc máy chủ không với tới) sang có kết nối.
+/// Tự theo dõi [connectivityStateProvider] nên không cần ai gọi.
+class ReconnectTick extends Notifier<int> {
+  @override
+  int build() {
+    ref.listen(connectivityStateProvider, (previous, next) {
+      if (previous != null && previous != ConnectivityState.online && next == ConnectivityState.online) state++;
+    });
+    return 0;
+  }
+}
+
+final reconnectTickProvider = NotifierProvider<ReconnectTick, int>(ReconnectTick.new);
+
+extension RefetchOnReconnect on Ref {
+  /// Gọi đầu provider tải từ mạng: có mạng lại thì tự tải lại — kể cả khi lần trước lỗi vì mất mạng.
+  void refetchOnReconnect() => watch(reconnectTickProvider);
+}

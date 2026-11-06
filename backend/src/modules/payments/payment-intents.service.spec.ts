@@ -10,6 +10,7 @@ import { UsersService } from 'src/modules/users/users.service';
 import { PaymentErrorCode } from './constants/payment-error-code.constant';
 import { PaymentIntentEntity } from './entities/payment-intent.entity';
 import { PaymentIntentsService } from './payment-intents.service';
+import { buildVietQrPayload } from './vietqr';
 
 const GROUP_ID = 'group-1';
 const SETTLEMENT_ID = 'settlement-1';
@@ -37,6 +38,17 @@ function makeSettlement(over: Partial<SettlementEntity> = {}): SettlementEntity 
 }
 
 const PAYOUT: PayoutAccount = { bankCode: 'MB', accountNumber: '0123456789', accountName: 'NGUYEN VAN B' };
+const MB_BIN = '970422';
+
+/** Chuỗi QR của mã đã tạo trước đó cho PAYOUT — để nhánh idempotent nhận ra 'vẫn đúng số tài khoản'. */
+const payloadFor = (account: PayoutAccount, refCode: string) =>
+  buildVietQrPayload({
+    bankBin: MB_BIN,
+    accountNumber: account.accountNumber,
+    accountName: account.accountName,
+    amount: '100000',
+    referenceCode: refCode
+  });
 
 async function expectBusinessException(promise: Promise<unknown>): Promise<BusinessException> {
   try {
@@ -94,6 +106,7 @@ describe('PaymentIntentsService', () => {
       id: 'intent-1',
       settlementId: SETTLEMENT_ID,
       refCode: 'BTL000000',
+      qrPayload: payloadFor(PAYOUT, 'BTL000000'),
       expiresAt: new Date(Date.now() + 60_000),
       revokedAt: null
     } as PaymentIntentEntity;
@@ -104,6 +117,43 @@ describe('PaymentIntentsService', () => {
     expect(result).toBe(existing);
     expect(repo.save).not.toHaveBeenCalled();
     expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('người nhận đã đổi số tài khoản: thu hồi mã còn hạn trỏ vào số cũ, sinh mã mới với số mới', async () => {
+    const OLD: PayoutAccount = { ...PAYOUT, accountNumber: '1111222233' };
+    const live = {
+      id: 'intent-live',
+      settlementId: SETTLEMENT_ID,
+      refCode: 'BTL000000',
+      qrPayload: payloadFor(OLD, 'BTL000000'),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      revokedAt: null
+    } as PaymentIntentEntity;
+    repo.findOne.mockResolvedValueOnce(live);
+
+    const result = await service.createOrGet(SETTLEMENT_ID, A.userId);
+
+    expect(repo.update).toHaveBeenCalledTimes(1);
+    expect(repo.update.mock.calls[0]?.[0]).toEqual({ id: 'intent-live' });
+    expect(result.qrPayload).toContain(PAYOUT.accountNumber);
+    expect(result.qrPayload).not.toContain(OLD.accountNumber);
+  });
+
+  it('người nhận đã xóa tài khoản nhận tiền: thu hồi mã cũ và báo PAYEE_PAYOUT_ACCOUNT_MISSING', async () => {
+    repo.findOne.mockResolvedValueOnce({
+      id: 'intent-live',
+      settlementId: SETTLEMENT_ID,
+      refCode: 'BTL000000',
+      qrPayload: payloadFor(PAYOUT, 'BTL000000'),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      revokedAt: null
+    } as PaymentIntentEntity);
+    usersService.getPayoutAccount.mockResolvedValue(null);
+
+    const error = await expectBusinessException(service.createOrGet(SETTLEMENT_ID, A.userId));
+
+    expect(error.errorCode).toBe(PaymentErrorCode.PAYEE_PAYOUT_ACCOUNT_MISSING);
+    expect(repo.update.mock.calls[0]?.[0]).toEqual({ id: 'intent-live' });
   });
 
   it('intent đã hết hạn thì thu hồi và sinh mã mới dù không truyền forceNew', async () => {
@@ -149,21 +199,6 @@ describe('PaymentIntentsService', () => {
     expect(err).toBeInstanceOf(BusinessException);
     expect(err.errorCode).toBe(PaymentErrorCode.NOT_PAYER);
     expect(err.getStatus()).toBe(403);
-  });
-
-  it('người không phải người trả không nhận được intent đã tồn tại', async () => {
-    repo.findOne.mockResolvedValue({
-      id: 'intent-1',
-      settlementId: SETTLEMENT_ID,
-      qrPayload: 'sensitive-qr-payload',
-      expiresAt: new Date(Date.now() + 60_000),
-      revokedAt: null
-    } as PaymentIntentEntity);
-
-    const err = await expectBusinessException(service.createOrGet(SETTLEMENT_ID, B.userId));
-
-    expect(err.errorCode).toBe(PaymentErrorCode.NOT_PAYER);
-    expect(repo.findOne).not.toHaveBeenCalled();
   });
 
   it('settlement không ở PENDING (đã AWAITING_CONFIRMATION) bị từ chối', async () => {

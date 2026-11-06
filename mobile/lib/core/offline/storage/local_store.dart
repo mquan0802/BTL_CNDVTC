@@ -22,12 +22,15 @@ abstract final class Boxes {
   static const settlements = 'settlements';
   static const syncMeta = 'sync_meta';
 
+  /// Bản lưu của màn chỉ-đọc được offline (danh sách thiết bị, cấu hình ngân hàng) — `fetchWithCache`.
+  static const apiCache = 'api_cache';
+
   /// Hàng đợi thao tác chờ gửi và hàng đợi chết (G3-7). Key là `localId`.
   static const outbox = 'outbox';
   static const outboxDead = 'outbox_dead';
 
   /// Bản sao dữ liệu máy chủ — phần `clearAll` xóa.
-  static const cache = [groups, expenses, settlements, syncMeta];
+  static const cache = [groups, expenses, settlements, syncMeta, apiCache];
   static const all = [...cache, outbox, outboxDead];
 
   static String itemKey(String groupId, String id) => '$groupId|$id';

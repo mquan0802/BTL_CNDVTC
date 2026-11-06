@@ -21,6 +21,7 @@ import { LedgerModule } from './modules/ledger/ledger.module';
 import { OwnershipModule } from './modules/groups/ownership/ownership.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { RecurringModule } from './modules/recurring/recurring.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SettlementsModule } from './modules/settlements/settlements.module';
 import { StatisticsModule } from './modules/statistics/statistics.module';
 import { SyncModule } from './modules/sync/sync.module';
@@ -66,7 +67,8 @@ import { SharedModule } from './shared/shared.module';
     SettlementsModule,
     StatisticsModule,
     PaymentsModule,
-    RecurringModule
+    RecurringModule,
+    NotificationsModule
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ],
   providers: [{ provide: APP_GUARD, useClass: UuidParamsGuard }]

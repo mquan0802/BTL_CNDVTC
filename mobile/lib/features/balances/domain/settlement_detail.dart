@@ -13,6 +13,7 @@ class SettlementDetail {
     required this.createdByMemberId,
     required this.confirmedAt,
     required this.createdAt,
+    this.actualAmount,
   });
 
   final String id;
@@ -26,6 +27,9 @@ class SettlementDetail {
   final DateTime? confirmedAt;
   final DateTime createdAt;
 
+  /// QĐ-G: số tiền thực nhận khi khác số yêu cầu (sự kiện tiền vào hoặc người nhận xác nhận). null = đúng `amount`.
+  final String? actualAmount;
+
   factory SettlementDetail.fromJson(Map<String, dynamic> json) => SettlementDetail(
         id: json['id'] as String,
         groupId: json['groupId'] as String,
@@ -37,6 +41,7 @@ class SettlementDetail {
         createdByMemberId: json['createdByMemberId'] as String,
         confirmedAt: json['confirmedAt'] == null ? null : DateTime.parse(json['confirmedAt'] as String),
         createdAt: DateTime.parse(json['createdAt'] as String),
+        actualAmount: json['actualAmount'] as String?,
       );
 }
 

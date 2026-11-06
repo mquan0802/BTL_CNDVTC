@@ -4,10 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/bank_listener/presentation/bank_listener_screen.dart';
 import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/my_groups_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/notifications/presentation/notification_settings_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../auth/auth_service.dart';
 import '../widgets/main_shell.dart';
@@ -119,6 +122,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdminScreen(),
       ),
 
+      // ── Tự động ghi nhận thanh toán (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: AppRoute.bankListener,
+        name: 'bank-listener',
+        builder: (context, state) => const BankListenerScreen(),
+      ),
+
       // ── Tạo/sửa khoản chi (ngoài shell, có nút quay lại) ──
       // groupId tùy chọn: có sẵn khi mở từ trong một nhóm cụ thể (nút "Thêm
       // khoản chi" / FAB / sửa 1 dòng), không có khi mở từ nút "Thêm chi
@@ -134,6 +144,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           pendingLocalId: state.uri.queryParameters['pendingLocalId'],
           deadLocalId: state.uri.queryParameters['deadLocalId'],
         ),
+      ),
+
+      // ── Hộp thư thông báo (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: AppRoute.notifications,
+        name: 'notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+
+      // ── Cài đặt thông báo (ngoài shell, có nút quay lại) ──
+      GoRoute(
+        path: AppRoute.notificationSettings,
+        name: 'notification-settings',
+        builder: (context, state) => const NotificationSettingsScreen(),
       ),
 
       // >>> Các route của từng tính năng được thêm vào đây <<<
@@ -157,5 +181,8 @@ class AppRoute {
   static const String profile = '/profile';
   static const String login = '/login';
   static const String admin = '/admin';
+  static const String bankListener = '/bank-listener';
   static const String createExpense = '/expenses/new';
+  static const String notifications = '/notifications';
+  static const String notificationSettings = '/notification-settings';
 }

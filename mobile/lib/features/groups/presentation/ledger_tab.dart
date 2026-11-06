@@ -13,6 +13,7 @@ import '../data/ledger_service.dart';
 
 /// Tải trang mới nhất và ghi đè bản lưu; màn hình luôn đọc bản lưu.
 final _ledgerFetchProvider = FutureProvider.autoDispose.family<void, String>((ref, groupId) async {
+  ref.refetchOnReconnect();
   final page = await ref.watch(ledgerServiceProvider).getLedger(groupId);
   await saveLedger(ref.read(localStoreProvider), groupId, page);
 });

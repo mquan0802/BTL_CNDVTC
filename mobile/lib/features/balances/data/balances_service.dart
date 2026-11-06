@@ -74,6 +74,13 @@ class BalancesService {
     return SettlementDetail.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
 
+  /// Số sự kiện ngân hàng mang mã của thanh toán này về sau khi nó đã kết thúc (spec cổng lắng nghe
+  /// Mục 6.2) — hệ thống không tự đổi trạng thái, chỉ để hai bên nhìn thấy.
+  Future<int> getBankWarnings(String settlementId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/settlements/$settlementId/bank-warnings');
+    return (response.data!['data'] as Map<String, dynamic>)['count'] as int;
+  }
+
   /// Idempotent phía server: gọi lại trên cùng một thanh toán trả về đúng mã đã tạo.
   /// `refresh: true` thu hồi mã đang hiệu lực và sinh mã khác (nút "Tạo mã mới").
   Future<PaymentIntent> createPaymentIntent(String settlementId, {bool refresh = false}) async {

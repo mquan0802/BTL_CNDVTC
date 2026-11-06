@@ -7,7 +7,13 @@ export class SettlementResponseDto {
   @ApiProperty() groupId: string;
   @ApiProperty({ description: 'group_member_id của người trả' }) payerMemberId: string;
   @ApiProperty({ description: 'group_member_id của người nhận' }) payeeMemberId: string;
-  @ApiProperty({ description: 'MoneyString — số tiền dự kiến, hoặc số thực nhận khi đã COMPLETED' }) amount: string;
+  @ApiProperty({ description: 'MoneyString — số tiền đã yêu cầu, không bao giờ đổi (QĐ-G)' }) amount: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'MoneyString — số thực nhận do ngân hàng báo về; NULL với thanh toán thủ công'
+  })
+  actualAmount: string | null;
   @ApiProperty({ enum: ['MANUAL', 'GATEWAY'] }) paymentMethod: SettlementPaymentMethod;
   @ApiProperty({ enum: SETTLEMENT_STATUSES }) status: SettlementStatus;
   @ApiProperty() createdByMemberId: string;
@@ -22,6 +28,7 @@ export function toSettlementResponse(s: SettlementEntity): SettlementResponseDto
     payerMemberId: s.payerMemberId,
     payeeMemberId: s.payeeMemberId,
     amount: s.amount,
+    actualAmount: s.actualAmount,
     paymentMethod: s.paymentMethod,
     status: s.status,
     createdByMemberId: s.createdByMemberId,

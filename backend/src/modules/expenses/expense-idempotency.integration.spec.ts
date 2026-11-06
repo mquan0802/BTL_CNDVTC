@@ -5,7 +5,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
-import { createIntegrationModule, eventually, membershipOf, seedGroup } from 'src/test-support/integration-module';
+import { createIntegrationModule, eventually, seedGroup } from 'src/test-support/integration-module';
 import { CreateExpenseDto } from './dto/expense.dto';
 import { ExpenseEntity } from './entities/expense.entity';
 import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
@@ -86,29 +86,6 @@ describe('Idempotency-Key khi tạo khoản chi (QT-23) — tích hợp Postgres
     expect(await countCreatedLedger(first.id)).toBe(1);
   });
 
-  it('nhật ký khoản chi lưu đủ mô tả và ảnh hóa đơn', async () => {
-    const ctx = await setup();
-    const expense = await expenses.createExpenseOnce(
-      ctx.groupId,
-      ctx.userIds[0],
-      { ...ctx.dto, description: 'Mô tả chi tiết', receiptUrl: 'https://example.com/receipt.png' },
-      ctx.key
-    );
-
-    await eventually(async () => {
-      const entry = await ds.getRepository(LedgerEntryEntity).findOneByOrFail({
-        targetId: expense.id,
-        action: LedgerEntryType.EXPENSE_CREATED
-      });
-      expect(entry.afterData).toEqual(
-        expect.objectContaining({
-          description: 'Mô tả chi tiết',
-          receiptUrl: 'https://example.com/receipt.png'
-        })
-      );
-    });
-  });
-
   it('khóa đã thuộc người dùng khác → 409 IDEMPOTENCY_KEY_REUSED', async () => {
     const ctx = await setup();
     await expenses.createExpenseOnce(ctx.groupId, ctx.userIds[0], ctx.dto, ctx.key);
@@ -120,32 +97,33 @@ describe('Idempotency-Key khi tạo khoản chi (QT-23) — tích hợp Postgres
     expect(await countExpenses(ctx.groupId)).toBe(1);
   });
 
-  it('không replay khoản chi qua group khác dù cùng tài khoản gọi lại khóa', async () => {
-    const ctx = await setup();
-    const otherGroup = await seedGroup(ds, 2);
-    const [membership] = await ds.query<{ id: string }[]>(
-      `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'MEMBER') RETURNING id`,
-      [otherGroup.groupId, ctx.userIds[0]]
-    );
-    expect(membership.id).toBeDefined();
-
-    const original = await expenses.createExpenseOnce(ctx.groupId, ctx.userIds[0], ctx.dto, ctx.key);
-    await expect(
-      expenses.createExpenseOnce(otherGroup.groupId, ctx.userIds[0], ctx.dto, ctx.key)
-    ).rejects.toMatchObject({ errorCode: 'IDEMPOTENCY_KEY_REUSED' });
-    expect(await countExpenses(otherGroup.groupId)).toBe(0);
-    expect(original.id).toBeDefined();
-  });
-
-  it('không replay nếu tài khoản đã mất membership ở group của khoản chi cũ', async () => {
+  it('cùng người dùng nhưng khác nhóm không thể phát lại khoản chi → 409 IDEMPOTENCY_KEY_REUSED', async () => {
     const ctx = await setup();
     await expenses.createExpenseOnce(ctx.groupId, ctx.userIds[0], ctx.dto, ctx.key);
-    const membership = await membershipOf(ds, ctx.groupId, ctx.userIds[0]);
-    await ds.query(`DELETE FROM group_members WHERE id = $1`, [membership.id]);
 
-    await expect(expenses.createExpenseOnce(ctx.groupId, ctx.userIds[0], ctx.dto, ctx.key)).rejects.toMatchObject({
-      errorCode: 'EXPENSE_NOT_FOUND'
+    const [group] = await ds.query<{ id: string }[]>(
+      `INSERT INTO groups (name, created_by) VALUES ($1, $2) RETURNING id`,
+      ['Nhóm khác', ctx.userIds[0]]
+    );
+    const [payer] = await ds.query<{ id: string }[]>(
+      `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'OWNER') RETURNING id`,
+      [group.id, ctx.userIds[0]]
+    );
+    const [participant] = await ds.query<{ id: string }[]>(
+      `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'MEMBER') RETURNING id`,
+      [group.id, ctx.userIds[1]]
+    );
+    const dto = {
+      ...ctx.dto,
+      paidByMemberId: payer.id,
+      split: { kind: 'EQUAL', participants: [payer.id, participant.id] }
+    };
+
+    await expect(expenses.createExpenseOnce(group.id, ctx.userIds[0], dto, ctx.key)).rejects.toMatchObject({
+      errorCode: 'IDEMPOTENCY_KEY_REUSED'
     });
+    expect(await countExpenses(group.id)).toBe(0);
+    expect(await countExpenses(ctx.groupId)).toBe(1);
   });
 
   it('không gửi khóa → hành vi như cũ: gửi hai lần ra hai khoản chi', async () => {

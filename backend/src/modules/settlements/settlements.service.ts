@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { formatMoney, MoneyString, parseMoney } from 'src/common/money';
@@ -11,6 +11,8 @@ import { GroupsService } from 'src/modules/groups/groups.service';
 import { LedgerTargetType } from 'src/modules/ledger/constants/ledger-target-type.constant';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { formatVnd } from 'src/modules/notifications/notification-text';
+import { NotificationsService } from 'src/modules/notifications/notifications.service';
 import { SettlementErrorCode } from './constants/settlement-error-code.constant';
 import { CreateSettlementDto } from './dto/create-settlement.dto';
 import { SettlementEntity } from './entities/settlement.entity';
@@ -19,11 +21,20 @@ import {
   maxPayableAmount,
   rolesOf,
   SettlementAction,
+  SettlementActionSource,
   SettlementStatus,
   TransitionResult
 } from './settlement-rules';
 
 type CreateKind = 'manual' | 'request' | 'pay';
+
+type SettlementNoticeType = 'SETTLEMENT_AWAITING_CONFIRMATION' | 'SETTLEMENT_CONFIRMED' | 'SETTLEMENT_REJECTED';
+
+const SETTLEMENT_NOTICE_TITLE: Record<SettlementNoticeType, string> = {
+  SETTLEMENT_AWAITING_CONFIRMATION: 'Có người báo đã chuyển tiền cho bạn',
+  SETTLEMENT_CONFIRMED: 'Thanh toán đã được xác nhận',
+  SETTLEMENT_REJECTED: 'Thanh toán bị từ chối'
+};
 
 @Injectable()
 export class SettlementsService {
@@ -32,7 +43,8 @@ export class SettlementsService {
     private readonly groupsService: GroupsService,
     private readonly balancesService: BalancesService,
     private readonly expensesService: ExpensesService,
-    private readonly ledgerService: LedgerService
+    private readonly ledgerService: LedgerService,
+    private readonly notificationsService: NotificationsService
   ) {}
 
   /** Người trả bấm "Tôi đã chuyển" — tạo thẳng dòng AWAITING_CONFIRMATION. */
@@ -73,9 +85,7 @@ export class SettlementsService {
     const payerMemberId = kind === 'request' ? dto.toMemberId : membership.id;
     const payeeMemberId = kind === 'request' ? membership.id : dto.toMemberId;
 
-    if (kind !== 'manual') {
-      await this.assertNoPendingRequest(groupId, payerMemberId, payeeMemberId);
-    }
+    await this.assertNoOpenSettlement(groupId, payerMemberId, payeeMemberId);
     await this.assertWithinLimit(groupId, payerMemberId, payeeMemberId, amount);
 
     const saved = await this.saveNewSettlement(
@@ -91,14 +101,20 @@ export class SettlementsService {
       })
     );
 
-    await this.ledgerService.append({
-      groupId,
-      actorUserId: membership.userId,
-      action: kind === 'manual' ? LedgerEntryType.SETTLEMENT_CREATED : LedgerEntryType.SETTLEMENT_REQUESTED,
-      targetType: LedgerTargetType.SETTLEMENT,
-      targetId: saved.id,
-      afterData: this.toLedgerData(saved)
-    });
+    // Chỉ lời khai "tôi đã trả" mới đáng vào nhật ký. Mở màn QR (PENDING) chưa có tiền nào đi, có thể bỏ dở
+    // hoặc hết hạn — ai tạo, lúc nào, bao nhiêu vẫn còn trong chính bảng settlements.
+    if (kind === 'manual') {
+      this.ledgerService.appendAfterCommit({
+        groupId,
+        actorUserId: membership.userId,
+        action: LedgerEntryType.SETTLEMENT_CREATED,
+        targetType: LedgerTargetType.SETTLEMENT,
+        targetId: saved.id,
+        afterData: this.toLedgerData(saved)
+      });
+      // Người trả vừa báo "tôi đã chuyển" → người nhận là người đang chờ. Dòng PENDING (mở màn QR) thì chưa ai chờ.
+      this.notifySettlement('SETTLEMENT_AWAITING_CONFIRMATION', saved, 'PAYEE');
+    }
 
     return saved;
   }
@@ -127,51 +143,113 @@ export class SettlementsService {
 
     this.assertTransitionOk(evaluateTransition('CONFIRM', settlement.status, rolesOf(settlement, membership.id)));
 
-    return this.completeSettlement(settlementId, settlement.amount, actorUserId);
+    return this.completeSettlement(settlementId, null, actorUserId, 'USER_CLAIM');
   }
 
   /**
-   * Hoàn tất một thanh toán. Hàm dùng chung cho `confirm` (đường thủ công) và webhook
-   * (G3-2): nhận số tiền thực nhận làm tham số (QT-13) và chạy trong transaction của
-   * người gọi. `actorUserId` là người xác nhận (thủ công) hoặc người trả (webhook) — dùng
-   * để ghi nhật ký EXPENSE_LOCKED. Không kiểm lại QT-17: tiền đã đến thật.
+   * Hoàn tất một thanh toán. Dùng chung cho `confirm` (đường thủ công) và đối soát ngân hàng
+   * (spec cổng lắng nghe, Mục 4.5). Chạy trong transaction của người gọi.
+   *
+   * QĐ-G: `amount` (số đã yêu cầu) KHÔNG bao giờ bị sửa. Số thực nhận do ngân hàng báo ghi vào
+   * `actualAmount`, đúng một lần, ngay lúc này; đường thủ công truyền `null` nên cột để NULL và
+   * số dư rơi về `amount`. Không kiểm lại QT-17: tiền đã đến thật.
+   *
+   * `source` ghi vào nhật ký là bằng chứng đứng sau lần hoàn tất này — lời khai của người nhận
+   * hay thông báo ngân hàng thật (Mục 12.6) — bắt buộc truyền, không còn suy ra bằng "có/không
+   * có ghi chú" như trước. `ledgerNote` gộp thêm chi tiết khác vào afterData (mã tham chiếu, đã
+   * thu hồi hay chưa…); không được đặt lại khoá `source`.
    */
   @Transactional()
   async completeSettlement(
     settlementId: string,
-    actualAmount: MoneyString,
-    actorUserId: string
+    actualAmount: MoneyString | null,
+    actorUserId: string,
+    source: SettlementActionSource,
+    ledgerNote?: Record<string, unknown>
   ): Promise<SettlementEntity> {
-    const settlement = await this.settlementRepo.findOne({
-      where: { id: settlementId },
-      lock: { mode: 'pessimistic_write' }
-    });
+    const settlement = await this.findForUpdate(settlementId);
     if (!settlement) throw new NotFoundException('Không tìm thấy thanh toán');
 
     const result = evaluateTransition('COMPLETE', settlement.status, new Set<'SYSTEM'>(['SYSTEM']));
     this.assertTransitionOk(result);
-    const actual = this.parsePositiveAmount(actualAmount);
 
     const before = this.toLedgerData(settlement);
-    settlement.amount = formatMoney(actual);
+    if (actualAmount !== null) {
+      settlement.actualAmount = formatMoney(this.parsePositiveAmount(actualAmount));
+    }
     settlement.status = result.to;
     settlement.confirmedAt = new Date();
     const saved = await this.settlementRepo.save(settlement);
 
     // Cùng transaction: lỗi ở đây thì status ở trên cũng rollback.
-    await this.expensesService.lockAllActiveExpenses(saved.groupId, actorUserId);
+    const lockedExpenseCount = await this.expensesService.lockAllActiveExpenses(saved.groupId);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
       actorUserId,
       action: LedgerEntryType.SETTLEMENT_CONFIRMED,
       targetType: LedgerTargetType.SETTLEMENT,
       targetId: saved.id,
       beforeData: before,
-      afterData: this.toLedgerData(saved)
+      afterData: { ...this.toLedgerData(saved), ...ledgerNote, lockedExpenseCount, source }
     });
 
+    // Đặt ở đây (không phải ở `confirm`) để đường đối soát ngân hàng cũng thông báo — một chỗ phủ cả hai đường.
+    this.notifySettlement('SETTLEMENT_CONFIRMED', saved, 'PAYER');
+    // Xác nhận thủ công thì người nhận vừa tự bấm, báo lại là thừa. Đối soát ngân hàng thì hệ thống tự hoàn tất —
+    // người nhận không làm gì nên phải được báo.
+    if (source !== 'USER_CLAIM') {
+      this.notifySettlement('SETTLEMENT_CONFIRMED', saved, 'PAYEE', 'Bạn đã nhận được tiền thanh toán');
+    }
+
     return saved;
+  }
+
+  /**
+   * Trục A (spec cổng lắng nghe, Mục 9.2): thông báo TIỀN RA trên máy người trả đẩy
+   * PENDING → AWAITING_CONFIRMATION. Không bao giờ COMPLETED và không ghi `actualAmount` —
+   * nó biết tiền đã đi, không biết bao nhiêu đã đến. Chạy trong transaction của người gọi.
+   *
+   * Chỗ gọi duy nhất là đối soát ngân hàng, nên `source: 'BANK_NOTIFICATION'` gắn cứng (Mục
+   * 12.6) — khác `markPaid` (người trả tự bấm, qua `applyTransition`).
+   */
+  @Transactional()
+  async markPaidBySystem(
+    settlementId: string,
+    actorUserId: string,
+    ledgerNote?: Record<string, unknown>
+  ): Promise<SettlementEntity> {
+    const settlement = await this.findForUpdate(settlementId);
+    if (!settlement) throw new NotFoundException('Không tìm thấy thanh toán');
+
+    const result = evaluateTransition('MARK_PAID', settlement.status, new Set<'SYSTEM'>(['SYSTEM']));
+    this.assertTransitionOk(result);
+
+    const before = this.toLedgerData(settlement);
+    settlement.status = result.to;
+    const saved = await this.settlementRepo.save(settlement);
+
+    this.ledgerService.appendAfterCommit({
+      groupId: saved.groupId,
+      actorUserId,
+      action: LedgerEntryType.SETTLEMENT_MARKED_PAID,
+      targetType: LedgerTargetType.SETTLEMENT,
+      targetId: saved.id,
+      beforeData: before,
+      afterData: { ...this.toLedgerData(saved), ...ledgerNote, source: 'BANK_NOTIFICATION' }
+    });
+    // Ngân hàng báo tiền đã ra khỏi tài khoản người trả → người nhận cần biết để chờ/xác nhận.
+    this.notifySettlement('SETTLEMENT_AWAITING_CONFIRMATION', saved, 'PAYEE');
+    return saved;
+  }
+
+  /**
+   * Khoá dòng (SELECT … FOR UPDATE) cho đối soát ngân hàng — không kiểm thành viên như
+   * `loadForWrite`, vì người gọi tự kiểm chủ thiết bị bên trong cùng khoá. TypeORM ném lỗi
+   * nếu gọi ngoài transaction, nên luôn gọi bên trong một `@Transactional()`.
+   */
+  findForUpdate(settlementId: string): Promise<SettlementEntity | null> {
+    return this.settlementRepo.findOne({ where: { id: settlementId }, lock: { mode: 'pessimistic_write' } });
   }
 
   /**
@@ -230,16 +308,48 @@ export class SettlementsService {
     settlement.status = result.to;
     const saved = await this.settlementRepo.save(settlement);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
       actorUserId,
       action: ledgerAction,
       targetType: LedgerTargetType.SETTLEMENT,
       targetId: saved.id,
       beforeData: before,
-      afterData: this.toLedgerData(saved)
+      // Chỉ MARK_PAID có đường hệ thống song song (markPaidBySystem); qua applyTransition luôn là
+      // người tự bấm — gắn nhãn để mọi dòng SETTLEMENT_MARKED_PAID/DECLINED/CANCELLED nhất quán (Mục 12.6).
+      afterData: { ...this.toLedgerData(saved), source: 'USER_CLAIM' }
     });
+
+    // Gửi cho ĐỐI PHƯƠNG của người thao tác. cancel không thông báo.
+    const counterpart = membership.id === saved.payerMemberId ? 'PAYEE' : 'PAYER';
+    if (action === 'MARK_PAID') this.notifySettlement('SETTLEMENT_AWAITING_CONFIRMATION', saved, 'PAYEE');
+    else if (action === 'DECLINE') this.notifySettlement('SETTLEMENT_REJECTED', saved, counterpart);
     return saved;
+  }
+
+  /** Mọi tra cứu (thành viên → người dùng) nằm trong thunk để lỗi ở đây không chạm tới nghiệp vụ (QĐ-14). */
+  private notifySettlement(
+    type: SettlementNoticeType,
+    settlement: SettlementEntity,
+    to: 'PAYER' | 'PAYEE',
+    title = SETTLEMENT_NOTICE_TITLE[type]
+  ): void {
+    this.notificationsService.notifyAfterCommit(async () => {
+      const members = await this.groupsService.getActiveMembers(settlement.groupId);
+      const memberId = to === 'PAYER' ? settlement.payerMemberId : settlement.payeeMemberId;
+      const recipient = members.find((m) => m.id === memberId)?.userId;
+      if (!recipient) return []; // người nhận đã rời nhóm — không có ai để báo
+      return [
+        {
+          type,
+          recipientIds: [recipient],
+          title,
+          // QĐ-G: số tiền thật đã đến nằm ở actualAmount; amount là số đã yêu cầu và không bao giờ bị sửa.
+          body: formatVnd(settlement.actualAmount ?? settlement.amount),
+          data: { type, groupId: settlement.groupId, settlementId: settlement.id }
+        }
+      ];
+    });
   }
 
   /**
@@ -282,18 +392,24 @@ export class SettlementsService {
     }
   }
 
-  /** QT-18, lớp kiểm trước: báo lỗi rõ ràng. Lớp cuối là index UQ_settlements_pending_pair. */
-  private async assertNoPendingRequest(groupId: string, memberA: string, memberB: string): Promise<void> {
+  /**
+   * QT-18: mỗi cặp thành viên chỉ có MỘT thanh toán đang mở (PENDING hoặc AWAITING_CONFIRMATION), áp dụng cho
+   * mọi cách tạo — nếu không, bấm "Tôi đã chuyển" nhiều lần sẽ đẻ nhiều dòng chờ xác nhận trùng nhau.
+   * Lớp kiểm trước để báo lỗi rõ; lớp cuối (hai request chạy đua) là index UQ_settlements_pending_pair,
+   * phủ cả hai trạng thái (migration 1757700051000), bắt 23505 ở saveNewSettlement.
+   */
+  private async assertNoOpenSettlement(groupId: string, memberA: string, memberB: string): Promise<void> {
+    const status = In(['PENDING', 'AWAITING_CONFIRMATION']);
     const existing = await this.settlementRepo.findOne({
       where: [
-        { groupId, status: 'PENDING', payerMemberId: memberA, payeeMemberId: memberB },
-        { groupId, status: 'PENDING', payerMemberId: memberB, payeeMemberId: memberA }
+        { groupId, status, payerMemberId: memberA, payeeMemberId: memberB },
+        { groupId, status, payerMemberId: memberB, payeeMemberId: memberA }
       ]
     });
     if (existing) {
       throw new BusinessException(
         SettlementErrorCode.PENDING_REQUEST_EXISTS,
-        'Cặp thành viên này đang có một yêu cầu thanh toán chưa xử lý',
+        'Hai thành viên này đang có một thanh toán chưa xử lý xong. Mỗi cặp chỉ được một thanh toán đang chờ.',
         HttpStatus.CONFLICT
       );
     }
@@ -345,6 +461,7 @@ export class SettlementsService {
     return {
       status: s.status,
       amount: s.amount,
+      actualAmount: s.actualAmount,
       payerMemberId: s.payerMemberId,
       payeeMemberId: s.payeeMemberId,
       paymentMethod: s.paymentMethod

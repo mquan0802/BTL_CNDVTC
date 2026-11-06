@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/core/app_retry.dart';
+import 'package:group_expense/core/network/api_exception.dart';
 import 'package:group_expense/core/offline/cache/group_finance.dart';
 import 'package:group_expense/core/offline/cache/group_sync_engine.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
@@ -58,12 +60,32 @@ class _RecordingBalancesService extends BalancesService {
 
   final calls = <String>[];
 
+  @override
+  Future<void> createManual(String groupId, {required String toMemberId, required String amount}) async {
+    calls.add('manual $toMemberId $amount');
+  }
+
+  @override
+  Future<void> markPaid(String settlementId) async {
+    calls.add('markPaid $settlementId');
+  }
+
   /*
   @override
   Future<void> createRequest(String groupId, {required String toMemberId, required String amount}) async {
     calls.add('request $toMemberId $amount');
   }
   */
+}
+
+/// Gợi ý đi qua provider THẬT (kể cả `refetchOnReconnect`), chỉ phần gọi máy chủ là giả.
+class _SuggestionsService extends BalancesService {
+  _SuggestionsService(this.load) : super(dio: Dio());
+
+  final Future<List<SettlementSuggestionItem>> Function() load;
+
+  @override
+  Future<List<SettlementSuggestionItem>> getSuggestions(String groupId) => load();
 }
 
 class _Offline extends NetworkStatusNotifier {
@@ -93,12 +115,16 @@ List<Override> _overrides({
   // nhưng chỉ server chết (chỉ set networkStatusProvider), vì QT-22 phải báo đúng lý do.
   bool offline = false,
   bool serverDown = false,
+  Future<List<SettlementSuggestionItem>> Function()? loadSuggestions,
+  List<SettlementSuggestionItem> suggestions = const [],
+  List<CachedSettlement> open = const [],
 }) =>
     [
-      balancesServiceProvider.overrideWithValue(service),
+      balancesServiceProvider.overrideWithValue(loadSuggestions == null ? service : _SuggestionsService(loadSuggestions)),
       groupFinanceProvider('g1').overrideWith((ref) => Stream.value(summary)),
-      openSettlementsProvider('g1').overrideWith((ref) => Stream.value(const <CachedSettlement>[])),
-      suggestionsProvider('g1').overrideWith((ref) async => const <SettlementSuggestionItem>[]),
+      openSettlementsProvider('g1').overrideWith((ref) => Stream.value(open)),
+      if (loadSuggestions == null)
+        suggestionsProvider('g1').overrideWith((ref) async => suggestions),
       groupSyncEngineProvider.overrideWithValue(_NoNetworkSyncEngine()),
       userProfileNotifierProvider.overrideWith(() => _FakeProfile()),
       networkStatusProvider.overrideWith((offline || serverDown) ? _Offline.new : _Online.new),
@@ -106,6 +132,61 @@ List<Override> _overrides({
     ];
 
 void main() {
+  group('mất mạng: gợi ý báo lỗi ngay, không quay vô tận', () {
+    DioException offlineError() => DioException(
+          requestOptions: RequestOptions(path: '/'),
+          type: DioExceptionType.connectionError,
+          error: ApiException.network('Không kết nối được máy chủ, kiểm tra lại đường truyền'),
+        );
+
+    testWidgets('lỗi hiện ngay kèm lý do đọc được, không còn vòng quay', (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        retry: noAutoRetry,
+        overrides: _overrides(
+          summary: finance({'me': '30000', 'b': '-30000'}),
+          service: _RecordingBalancesService(),
+          offline: true,
+          loadSuggestions: () => Future.error(offlineError()),
+        ),
+        child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.textContaining('Không kết nối được máy chủ'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('có mạng lại thì tự tải lại gợi ý', (tester) async {
+      var calls = 0;
+      await tester.pumpWidget(ProviderScope(
+        retry: noAutoRetry,
+        overrides: _overrides(
+          summary: finance({'me': '30000', 'b': '-30000'}),
+          service: _RecordingBalancesService(),
+          offline: true,
+          loadSuggestions: () {
+            calls++;
+            return calls == 1 ? Future.error(offlineError()) : Future.value(const <SettlementSuggestionItem>[]);
+          },
+        ),
+        child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('Không kết nối được máy chủ'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(tester.element(find.byType(SettlementPlanScreen)));
+      container.read(deviceOnlineProvider.notifier).set(true);
+      container.read(networkStatusProvider.notifier).set(NetworkStatus.online);
+      await tester.pump();
+      await tester.pump();
+
+      expect(calls, 2);
+      expect(find.textContaining('Không kết nối được máy chủ'), findsNothing);
+    });
+  });
+
   testWidgets('nút tạo yêu cầu thanh toán tạm thời bị ẩn khỏi màn hình', (tester) async {
     await tester.pumpWidget(ProviderScope(
       overrides: _overrides(
@@ -117,6 +198,51 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Tạo yêu cầu thanh toán'), findsNothing);
+  });
+
+  group('QT-18: mỗi cặp chỉ một thanh toán đang mở', () {
+    const suggestion = SettlementSuggestionItem(fromMemberId: 'me', toMemberId: 'b', amount: '30000');
+
+    Future<_RecordingBalancesService> pump(WidgetTester tester, CachedSettlement existing) async {
+      final service = _RecordingBalancesService();
+      await tester.pumpWidget(ProviderScope(
+        overrides: _overrides(
+          summary: finance({'me': '-30000', 'b': '30000'}),
+          service: service,
+          suggestions: const [suggestion],
+          open: [existing],
+        ),
+        child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+      ));
+      await tester.pumpAndSettle();
+      return service;
+    }
+
+    ButtonStyleButton button(WidgetTester tester, String label) =>
+        tester.widget<ButtonStyleButton>(find.ancestor(of: find.text(label).first, matching: find.bySubtype<ButtonStyleButton>()));
+
+    testWidgets('đã báo chuyển (AWAITING): thẻ gợi ý mờ, khóa nút, giải thích luật một thanh toán', (tester) async {
+      await pump(tester, const CachedSettlement(
+          id: 's1', payerMemberId: 'me', payeeMemberId: 'b', amount: '30000', status: 'AWAITING_CONFIRMATION'));
+
+      expect(find.text('Yêu cầu từ thành viên'), findsNothing);
+      expect(find.byType(Opacity), findsOneWidget);
+      expect(button(tester, 'Thanh toán').onPressed, isNull);
+      expect(button(tester, 'Tôi đã chuyển').onPressed, isNull);
+      expect(find.textContaining('chỉ có 1 thanh toán đang chờ'), findsOneWidget);
+    });
+
+    testWidgets('đã mở QR rồi thoát (PENDING mình trả): không hiện mục yêu cầu, Tôi đã chuyển dùng lại dòng cũ', (tester) async {
+      final service = await pump(tester,
+          const CachedSettlement(id: 's1', payerMemberId: 'me', payeeMemberId: 'b', amount: '30000', status: 'PENDING'));
+
+      expect(find.text('Yêu cầu từ thành viên'), findsNothing);
+      expect(find.byType(Opacity), findsNothing);
+      await tester.tap(find.text('Tôi đã chuyển'));
+      await tester.pumpAndSettle();
+
+      expect(service.calls, ['markPaid s1']);
+    });
   });
 
   testWidgets('nhóm cân bằng hiện trạng thái rỗng, không hiện gợi ý', (tester) async {

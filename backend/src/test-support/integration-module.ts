@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Provider } from '@nestjs/common';
+import { config as loadEnv } from 'dotenv';
+import { Provider, Type } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
@@ -21,18 +22,39 @@ import { GroupsService } from 'src/modules/groups/groups.service';
 import { LabelsService } from 'src/modules/groups/labels.service';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { DeviceTokenEntity } from 'src/modules/notifications/entities/device-token.entity';
+import { NotificationChannelEntity } from 'src/modules/notifications/entities/notification-channel.entity';
+import { NotificationDeliveryEntity } from 'src/modules/notifications/entities/notification-delivery.entity';
+import { NotificationPreferenceEntity } from 'src/modules/notifications/entities/notification-preference.entity';
+import { NotificationEntity } from 'src/modules/notifications/entities/notification.entity';
+import { NotificationDispatcherService } from 'src/modules/notifications/notification-dispatcher.service';
+import { NotificationsService } from 'src/modules/notifications/notifications.service';
+import { BankRuleEntity } from 'src/modules/payments/entities/bank-rule.entity';
+import { ListenerDeviceUserEntity } from 'src/modules/payments/entities/listener-device-user.entity';
+import { ListenerDeviceEntity } from 'src/modules/payments/entities/listener-device.entity';
+import { PaymentIntentEntity } from 'src/modules/payments/entities/payment-intent.entity';
+import { WebhookEventEntity } from 'src/modules/payments/entities/webhook-event.entity';
 import { SettlementEntity } from 'src/modules/settlements/entities/settlement.entity';
 import { SettlementsService } from 'src/modules/settlements/settlements.service';
 import { UsersService } from 'src/modules/users/users.service';
 
-/** Chỉ đọc TEST_DB_*, tuyệt đối không đọc DB_* của app (đang trỏ DB đã deploy). */
-const TEST_DB = {
-  host: process.env.TEST_DB_HOST ?? 'localhost',
-  port: parseInt(process.env.TEST_DB_PORT ?? '5433', 10),
-  username: process.env.TEST_DB_USERNAME ?? 'postgres',
-  password: process.env.TEST_DB_PASSWORD ?? 'postgres',
-  database: process.env.TEST_DB_NAME ?? 'group_expense_test'
-};
+loadEnv();
+
+/**
+ * Cùng DB mà `jest.integration.global-setup.js` vừa chạy migration lên: `DATABASE_URL` trong
+ * `.env` nếu có (Neon của dự án — người dùng chọn chạy test trên DB thật, 2026-10-27), không thì
+ * Postgres test trong Docker qua TEST_DB_*. Hai file phải chọn giống hệt nhau, lệch là test chạy
+ * trên một DB trống trong khi migration đã lên DB kia.
+ */
+const TEST_DB = process.env.DATABASE_URL
+  ? { url: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } }
+  : {
+      host: process.env.TEST_DB_HOST ?? 'localhost',
+      port: parseInt(process.env.TEST_DB_PORT ?? '5433', 10),
+      username: process.env.TEST_DB_USERNAME ?? 'postgres',
+      password: process.env.TEST_DB_PASSWORD ?? 'postgres',
+      database: process.env.TEST_DB_NAME ?? 'group_expense_test'
+    };
 
 const ENTITIES = [
   UserEntity,
@@ -46,7 +68,17 @@ const ENTITIES = [
   GroupLabelEntity,
   GroupLabelMapEntity,
   LedgerEntryEntity,
-  IdempotencyKeyEntity
+  IdempotencyKeyEntity,
+  PaymentIntentEntity,
+  WebhookEventEntity,
+  BankRuleEntity,
+  ListenerDeviceEntity,
+  ListenerDeviceUserEntity,
+  NotificationChannelEntity,
+  DeviceTokenEntity,
+  NotificationPreferenceEntity,
+  NotificationEntity,
+  NotificationDeliveryEntity
 ];
 
 /**
@@ -54,7 +86,10 @@ const ENTITIES = [
  * BalancesService, LedgerService đều là bản thật. Chỉ GroupsService và UsersService
  * được thay bằng bản tối giản (GroupsService thật kéo theo cả cây module nhóm).
  */
-export async function createIntegrationModule(opts?: { providers?: Provider[] }): Promise<TestingModule> {
+export async function createIntegrationModule(opts?: {
+  providers?: Provider[];
+  controllers?: Type<unknown>[];
+}): Promise<TestingModule> {
   configureTransactionalContext();
 
   const moduleRef = await Test.createTestingModule({
@@ -65,12 +100,17 @@ export async function createIntegrationModule(opts?: { providers?: Provider[] })
       }),
       TypeOrmModule.forFeature(ENTITIES)
     ],
+    controllers: opts?.controllers ?? [],
     providers: [
       SettlementsService,
       ExpensesService,
       BalancesService,
       LedgerService,
       LabelsService,
+      NotificationsService,
+      // Dispatcher mặc định là bản "câm": các test nghiệp vụ không muốn thấy hàng đợi bị rút hết giữa chừng.
+      // Test của dispatcher truyền bản thật qua `opts.providers` (provider khai sau thắng).
+      { provide: NotificationDispatcherService, useValue: { drain: () => Promise.resolve() } },
       ...(opts?.providers ?? []),
       {
         provide: GroupsService,
@@ -137,7 +177,7 @@ export function seedExpense(
   return expenses.createExpense(p.groupId, p.payerUserId, dto);
 }
 
-/** Thử lại assertion tới khi qua hoặc hết giờ cho các tác vụ có thời gian hoàn tất không đồng bộ. */
+/** Thử lại assertion tới khi qua hoặc hết giờ — dùng cho việc ghi nhật ký chạy sau commit. */
 export async function eventually(assertion: () => Promise<void>, timeoutMs = 3000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

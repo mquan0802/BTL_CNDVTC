@@ -15,6 +15,17 @@ describe('evaluateTransition', () => {
     });
   });
 
+  it('MARK_PAID do hệ thống (trục A — thông báo tiền ra): chỉ từ PENDING', () => {
+    expect(evaluateTransition('MARK_PAID', 'PENDING', roles('SYSTEM'))).toEqual({
+      ok: true,
+      to: 'AWAITING_CONFIRMATION'
+    });
+    expect(evaluateTransition('MARK_PAID', 'COMPLETED', roles('SYSTEM'))).toEqual({
+      ok: false,
+      reason: 'INVALID_TRANSITION'
+    });
+  });
+
   it('DECLINE: người trả từ chối PENDING, người nhận từ chối AWAITING_CONFIRMATION', () => {
     expect(evaluateTransition('DECLINE', 'PENDING', roles('PAYER'))).toEqual({ ok: true, to: 'REJECTED' });
     expect(evaluateTransition('DECLINE', 'PENDING', roles('PAYEE'))).toEqual({ ok: false, reason: 'FORBIDDEN' });

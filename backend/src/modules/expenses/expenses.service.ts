@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Not, QueryFailedError, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
@@ -17,6 +17,8 @@ import { GroupsService } from 'src/modules/groups/groups.service';
 import { LedgerTargetType } from 'src/modules/ledger/constants/ledger-target-type.constant';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { formatVnd } from 'src/modules/notifications/notification-text';
+import { EnqueueInput, NotificationsService } from 'src/modules/notifications/notifications.service';
 import { ExpenseErrorCode } from './constants/expense-error-code.constant';
 import {
   CreateExpenseDto,
@@ -32,15 +34,14 @@ import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
 
 @Injectable()
 export class ExpensesService {
-  private readonly logger = new Logger(ExpensesService.name);
-
   constructor(
     @InjectRepository(ExpenseEntity) private readonly expenseRepo: Repository<ExpenseEntity>,
     @InjectRepository(ExpenseShareEntity) private readonly shareRepo: Repository<ExpenseShareEntity>,
     @InjectRepository(ExpenseCategoryEntity) private readonly categoryRepo: Repository<ExpenseCategoryEntity>,
     @InjectRepository(IdempotencyKeyEntity) private readonly idempotencyRepo: Repository<IdempotencyKeyEntity>,
     private readonly groupsService: GroupsService,
-    private readonly ledgerService: LedgerService
+    private readonly ledgerService: LedgerService,
+    private readonly notificationsService: NotificationsService
   ) {}
 
   /**
@@ -121,7 +122,7 @@ export class ExpensesService {
       });
     }
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_CREATED,
@@ -130,7 +131,8 @@ export class ExpensesService {
       afterData: this.toLedgerData(expense, shareEntities)
     });
 
-    this.dispatchNotificationAsync({ type: 'EXPENSE_CREATED', groupId, expenseId: expense.id });
+    // Đặt SAU khối kiểm Idempotency-Key replay ở đầu hàm: gửi lại cùng khoá trả về sớm, không bao giờ chạm tới đây.
+    this.notifyExpenseCreated(actorUserId, expense, Object.keys(shares));
 
     return this.toResponse(expense, shareEntities);
   }
@@ -218,14 +220,15 @@ export class ExpensesService {
       );
     }
 
-    if (expense.status === 'LOCKED') {
+    // QT-05/QT-16: LOCKED chỉ cho sửa mô tả, danh mục, ảnh hóa đơn.
+    const touchesBalance = dto.amount !== undefined || dto.split !== undefined || dto.paidByMemberId !== undefined;
+    if (expense.status === 'LOCKED' && (touchesBalance || dto.spentAt !== undefined)) {
       throw new BusinessException(
         ExpenseErrorCode.EXPENSE_LOCKED,
-        'Khoản chi đã bị khóa — không thể sửa. Hãy tạo khoản chi mới để bù phần chênh lệch.'
+        'Khoản chi đã bị khóa — chỉ sửa được mô tả, danh mục và ảnh hóa đơn. Hãy tạo khoản chi mới để bù phần chênh lệch.'
       );
     }
 
-    const touchesBalance = dto.amount !== undefined || dto.split !== undefined || dto.paidByMemberId !== undefined;
     await this.groupsService.assertGroupWritable(expense.groupId);
 
     let shareEntities = await this.shareRepo.find({ where: { expenseId: expense.id } });
@@ -270,7 +273,7 @@ export class ExpensesService {
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_UPDATED,
@@ -280,7 +283,7 @@ export class ExpensesService {
       afterData: this.toLedgerData(saved, shareEntities)
     });
 
-    this.dispatchNotificationAsync({ type: 'EXPENSE_UPDATED', groupId: saved.groupId, expenseId: saved.id });
+    this.notifyExpenseUpdated(actorUserId, saved, shareEntities);
 
     return this.toResponse(saved, shareEntities);
   }
@@ -308,7 +311,7 @@ export class ExpensesService {
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
       actorUserId,
       action: LedgerEntryType.EXPENSE_DELETED,
@@ -322,30 +325,17 @@ export class ExpensesService {
   /**
    * Mục 7.4: khi một thanh toán của nhóm chuyển sang hoàn tất, mọi khoản chi đang
    * ACTIVE chuyển sang LOCKED. Module settlements gọi hàm này bên trong transaction
-   * xác nhận thanh toán, với `actorUserId` là người xác nhận.
+   * xác nhận thanh toán. Không ghi nhật ký: một lần thanh toán là một sự kiện, và người gọi ghi
+   * đúng một dòng SETTLEMENT_CONFIRMED kèm số khoản chi vừa bị khoá (trả về ở đây).
    */
-  async lockAllActiveExpenses(groupId: string, actorUserId: string): Promise<number> {
+  async lockAllActiveExpenses(groupId: string): Promise<number> {
     const result = await this.expenseRepo
       .createQueryBuilder()
       .update(ExpenseEntity)
       .set({ status: 'LOCKED', version: () => 'version + 1' })
       .where('group_id = :groupId AND status = :status', { groupId, status: 'ACTIVE' })
-      .returning('id')
       .execute();
-
-    const ids = (result.raw as { id: string }[]).map((r) => r.id);
-    for (const id of ids) {
-      await this.ledgerService.append({
-        groupId,
-        actorUserId,
-        action: LedgerEntryType.EXPENSE_LOCKED,
-        targetType: LedgerTargetType.EXPENSE,
-        targetId: id,
-        beforeData: { status: 'ACTIVE' },
-        afterData: { status: 'LOCKED' }
-      });
-    }
-    return ids.length;
+    return result.affected ?? 0;
   }
 
   /**
@@ -522,7 +512,6 @@ export class ExpensesService {
     return {
       id: e.id,
       title: e.title,
-      description: e.description,
       categoryId: e.categoryId,
       paidByMemberId: e.paidByMemberId,
       createdBy: e.createdBy,
@@ -531,7 +520,6 @@ export class ExpensesService {
       status: e.status,
       version: e.version,
       spentAt: e.spentAt.toISOString(),
-      receiptUrl: e.receiptUrl,
       shares: shares.map((s) => ({ groupMemberId: s.groupMemberId, amount: s.amount }))
     };
   }
@@ -580,8 +568,70 @@ export class ExpensesService {
     return driver?.code === '23505' && driver.constraint === 'UQ_idempotency_keys_key';
   }
 
-  private dispatchNotificationAsync(payload: Record<string, unknown>): void {
-    // TODO(notifications): thay bằng notification dispatcher thật khi module notifications xong.
-    setTimeout(() => this.logger.log(`NOTIFICATION_DISPATCHED (placeholder): ${JSON.stringify(payload)}`), 0);
+  /**
+   * Người tham gia chia (trừ người tạo) nhận EXPENSE_CREATED. Nếu người tạo ghi hộ người khác trả tiền
+   * thì người trả nhận EXPENSE_PAID_BY_YOU THAY CHO EXPENSE_CREATED — không nhận cả hai cho một khoản chi.
+   * Mọi truy vấn phụ nằm trong thunk nên lỗi ở đây không chạm tới nghiệp vụ (QĐ-14).
+   */
+  private notifyExpenseCreated(actorUserId: string, expense: ExpenseEntity, shareMemberIds: string[]): void {
+    this.notificationsService.notifyAfterCommit(async () => {
+      const members = await this.groupsService.getActiveMembers(expense.groupId);
+      const userOfMember = new Map(members.map((m) => [m.id, m.userId]));
+      const data = { type: 'EXPENSE_CREATED', groupId: expense.groupId, expenseId: expense.id };
+      const summary = `${expense.title} · ${formatVnd(expense.amount)}`;
+
+      const payerUserId = userOfMember.get(expense.paidByMemberId);
+      const payerToNotify = payerUserId && payerUserId !== actorUserId ? payerUserId : null;
+      const participants = shareMemberIds
+        .map((memberId) => userOfMember.get(memberId))
+        .filter((userId) => userId && userId !== actorUserId && userId !== payerToNotify);
+
+      const inputs: EnqueueInput[] = [];
+      if (participants.length > 0) {
+        inputs.push({
+          type: 'EXPENSE_CREATED',
+          recipientIds: participants,
+          title: 'Khoản chi mới',
+          body: summary,
+          data
+        });
+      }
+      if (payerToNotify) {
+        inputs.push({
+          type: 'EXPENSE_PAID_BY_YOU',
+          recipientIds: [payerToNotify],
+          title: 'Có người ghi bạn đã trả tiền',
+          body: summary,
+          data
+        });
+      }
+      return inputs;
+    });
+  }
+
+  /**
+   * Người có phần trong khoản chi và người trả (trừ người sửa) nhận EXPENSE_UPDATED. Loại này TẮT ĐƯỢC
+   * (spec Mục 6.6): sửa nhiều lần sinh nhiều thông báo, người nhận phải có quyền từ chối.
+   * Mọi lần sửa đều thông báo, kể cả chỉ đổi mô tả — chưa có giới hạn tần suất.
+   */
+  private notifyExpenseUpdated(actorUserId: string, expense: ExpenseEntity, shares: ExpenseShareEntity[]): void {
+    this.notificationsService.notifyAfterCommit(async () => {
+      const members = await this.groupsService.getActiveMembers(expense.groupId);
+      const userOfMember = new Map(members.map((m) => [m.id, m.userId]));
+      const memberIds = new Set([expense.paidByMemberId, ...shares.map((s) => s.groupMemberId)]);
+      const recipients = [...memberIds]
+        .map((id) => userOfMember.get(id))
+        .filter((userId) => userId && userId !== actorUserId);
+      if (recipients.length === 0) return [];
+      return [
+        {
+          type: 'EXPENSE_UPDATED' as const,
+          recipientIds: recipients,
+          title: 'Khoản chi đã được sửa',
+          body: `${expense.title} · ${formatVnd(expense.amount)}`,
+          data: { type: 'EXPENSE_UPDATED', groupId: expense.groupId, expenseId: expense.id }
+        }
+      ];
+    });
   }
 }

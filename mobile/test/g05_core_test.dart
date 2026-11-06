@@ -11,6 +11,7 @@ import 'package:group_expense/core/format/formatters.dart';
 import 'package:group_expense/core/network/auth_interceptor.dart';
 import 'package:group_expense/core/widgets/async_value_view.dart';
 import 'package:group_expense/core/error/app_failure.dart';
+import 'package:group_expense/core/network/api_exception.dart';
 import 'package:group_expense/core/widgets/money_text.dart';
 
 void main() {
@@ -108,6 +109,102 @@ void main() {
     expect(storage.accessToken, isNull);
     expect(storage.refreshToken, isNull);
   });
+
+  Dio clientWith(MemoryTokenStorage storage, HttpClientAdapter adapter) =>
+      Dio(BaseOptions(baseUrl: 'https://example.test'))
+        ..httpClientAdapter = adapter
+        ..interceptors.add(
+          AuthInterceptor(
+            tokenStorage: storage,
+            refreshClient: Dio(BaseOptions(baseUrl: 'https://example.test', validateStatus: (_) => true))
+              ..httpClientAdapter = adapter,
+          ),
+        );
+
+  test('AuthInterceptor: máy chủ lỗi 5xx lúc làm mới token thì GIỮ token, không đăng xuất', () async {
+    final storage = MemoryTokenStorage(accessToken: 'expired', refreshToken: 'refresh-1');
+
+    await expectLater(
+      clientWith(storage, _RefreshStatusAdapter(503)).get<void>('/protected'),
+      throwsA(isA<DioException>().having((e) => e.error, 'error', isNot(isA<AuthFailure>()))),
+    );
+    expect(storage.refreshToken, 'refresh-1');
+  });
+
+  test('AuthInterceptor: mất mạng lúc làm mới token thì GIỮ token, không đăng xuất', () async {
+    final storage = MemoryTokenStorage(accessToken: 'expired', refreshToken: 'refresh-1');
+
+    await expectLater(
+      clientWith(storage, _RefreshOfflineAdapter()).get<void>('/protected'),
+      throwsA(isA<DioException>().having((e) => e.error, 'error', isNot(isA<AuthFailure>()))),
+    );
+    expect(storage.refreshToken, 'refresh-1');
+  });
+
+  test('AuthInterceptor: request gửi lại sau khi làm mới mà trả 400 thì báo lỗi, không coi là thành công', () async {
+    final storage = MemoryTokenStorage(accessToken: 'expired', refreshToken: 'refresh-1');
+
+    await expectLater(
+      clientWith(storage, _RetryRejectedAdapter()).get<void>('/protected'),
+      throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 400)),
+    );
+    expect(storage.accessToken, 'fresh-access');
+  });
+
+  test('userMessage: lỗi API và phiên hết hạn ra câu tiếng Việt đọc được', () {
+    final apiError = DioException(
+      requestOptions: RequestOptions(path: '/'),
+      error: const ApiException(statusCode: 409, errorCode: 'X', message: 'Thanh toán đã kết thúc'),
+    );
+    expect(userMessage(apiError), 'Thanh toán đã kết thúc');
+    expect(userMessage(DioException(requestOptions: RequestOptions(path: '/'), error: const AuthFailure())),
+        'Phiên đăng nhập đã hết hạn');
+  });
+
+  test('AppFailure: lỗi không phải từ API thì hiện câu chung, không lộ chuỗi kỹ thuật', () {
+    expect(userMessage(StateError('Bad state: internal detail')), isNot(contains('Bad state')));
+    expect(userMessage(const FormatException('raw')), isNot(contains('FormatException')));
+  });
+}
+
+/// Mọi request được bảo vệ trả 401; `/auth/refresh` trả [status].
+class _RefreshStatusAdapter extends RefreshingAdapter {
+  _RefreshStatusAdapter(this.status);
+
+  final int status;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    if (options.uri.path == '/auth/refresh') return _jsonResponse(<String, dynamic>{'message': 'down'}, status: status);
+    return _jsonResponse(<String, dynamic>{'message': 'expired'}, status: 401);
+  }
+}
+
+class _RefreshOfflineAdapter extends RefreshingAdapter {
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    if (options.uri.path == '/auth/refresh') {
+      throw DioException.connectionError(requestOptions: options, reason: 'offline');
+    }
+    return _jsonResponse(<String, dynamic>{'message': 'expired'}, status: 401);
+  }
+}
+
+/// Lần đầu 401, làm mới thành công, lần gửi lại bị máy chủ từ chối 400.
+class _RetryRejectedAdapter extends RefreshingAdapter {
+  bool _first = true;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    if (options.uri.path == '/auth/refresh') {
+      return _jsonResponse(<String, dynamic>{'accessToken': 'fresh-access', 'refreshToken': 'refresh-2'});
+    }
+    if (_first) {
+      _first = false;
+      return _jsonResponse(<String, dynamic>{'message': 'expired'}, status: 401);
+    }
+    return _jsonResponse(<String, dynamic>{'message': 'Quy tắc không hợp lệ'}, status: 400);
+  }
 }
 
 class MemoryTokenStorage implements TokenStorage {

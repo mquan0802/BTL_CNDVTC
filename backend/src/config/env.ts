@@ -59,7 +59,9 @@ export const env = {
   },
 
   firebase: {
-    projectId: process.env.FIREBASE_PROJECT_ID || undefined
+    projectId: process.env.FIREBASE_PROJECT_ID || undefined,
+    /** JSON service account trên một dòng. Thiếu → kênh PUSH tự tắt, API vẫn khởi động (QĐ-11). */
+    serviceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? ''
   },
 
   admin: {
@@ -67,6 +69,20 @@ export const env = {
       .split(',')
       .map((email) => email.trim().toLowerCase())
       .filter((email) => email.length > 0)
+  },
+
+  listener: {
+    /**
+     * Khoá gốc suy ra secret của từng thiết bị lắng nghe (spec cổng lắng nghe, Mục 2.2).
+     * Đổi khoá = MỌI máy phải đăng ký lại. Giá trị mặc định chỉ để test chạy được; Joi bắt
+     * buộc giá trị thật ở mọi môi trường khởi động app.
+     */
+    masterKey: process.env.LISTENER_MASTER_KEY ?? 'change-me-listener-master-key-0000',
+    /**
+     * Tiền tố sinh mã tham chiếu mới (BTL7K3M4X). Đổi được bằng env; tiền tố cũ vẫn được nhận
+     * nhờ bảng ref_code_prefixes, và máy học danh sách qua GET /bank-rules/ref-code-prefixes.
+     */
+    refCodePrefix: process.env.REF_CODE_PREFIX ?? 'BTL'
   },
 
   log: {

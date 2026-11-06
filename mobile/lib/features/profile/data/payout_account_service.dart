@@ -2,6 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../../../core/offline/cache/cached_fetch.dart';
+import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/storage/local_store.dart';
 import '../domain/payout_account.dart';
 
 /// Gọi API tài khoản nhận tiền (`/users/me/payout-account`) và danh sách
@@ -45,9 +49,39 @@ final payoutAccountServiceProvider = Provider<PayoutAccountService>((ref) {
   return PayoutAccountService(dio: ref.watch(dioProvider));
 });
 
-/// Tài khoản nhận tiền hiện tại — không cache offline, dữ liệu hiếm đổi và
-/// chỉ cần mới nhất khi người dùng mở dialog chỉnh sửa. Gọi
-/// `ref.invalidate(payoutAccountProvider)` sau khi lưu để tile tự làm mới.
-final payoutAccountProvider = FutureProvider.autoDispose<PayoutAccount?>((ref) {
-  return ref.watch(payoutAccountServiceProvider).getPayoutAccount();
+const _payoutAccountCacheKey = 'payout-account';
+
+/// Tài khoản nhận tiền hiện tại: hiện ngay bản lưu trên máy, rồi hỏi máy chủ và ghi đè bản lưu —
+/// nên đổi số tài khoản ở máy khác thì lần mở Hồ sơ kế tiếp (hoặc lúc có mạng lại) là đúng.
+/// Máy chủ không trả lời được thì giữ bản lưu, `fromCache` = true để màn hình hiện icon chưa đồng bộ.
+/// Box `apiCache` nằm trong `Boxes.cache` nên đăng nhập/đăng xuất là xóa.
+final payoutAccountProvider = StreamProvider.autoDispose<Cached<PayoutAccount?>>((ref) async* {
+  ref.refetchOnReconnect();
+  final store = ref.watch(localStoreProvider);
+  final service = ref.watch(payoutAccountServiceProvider);
+
+  final saved = await store.get(Boxes.apiCache, _payoutAccountCacheKey);
+  if (saved != null) {
+    final json = saved['account'];
+    yield Cached(
+      json == null ? null : PayoutAccount.fromJson(json as Map<String, dynamic>),
+      savedAt: DateTime.tryParse(saved['savedAt'] as String? ?? '') ?? DateTime(0),
+    );
+  }
+
+  try {
+    final account = await service.getPayoutAccount();
+    await store.putAll(Boxes.apiCache, {
+      _payoutAccountCacheKey: {'savedAt': DateTime.now().toIso8601String(), 'account': account?.toJson()},
+    });
+    yield Cached(account);
+  } catch (_) {
+    if (saved == null) rethrow; // chưa có gì để hiện thì báo lỗi; có bản lưu thì cứ hiện nó
+  }
 });
+
+/// Có số tài khoản mới: xóa bản lưu trên máy rồi nạp lại từ máy chủ.
+Future<void> reloadPayoutAccount(WidgetRef ref) async {
+  await ref.read(localStoreProvider).deleteAll(Boxes.apiCache, [_payoutAccountCacheKey]);
+  ref.invalidate(payoutAccountProvider);
+}

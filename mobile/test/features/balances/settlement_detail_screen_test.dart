@@ -33,6 +33,7 @@ SettlementDetail _detail({
   String payeeMemberId = 'b',
   String status = 'PENDING',
   String paymentMethod = 'MANUAL',
+  String? actualAmount,
 }) =>
     SettlementDetail(
       id: _settlementId,
@@ -45,6 +46,7 @@ SettlementDetail _detail({
       createdByMemberId: payeeMemberId,
       confirmedAt: null,
       createdAt: DateTime(2026, 1, 1),
+      actualAmount: actualAmount,
     );
 
 class _FakeProfile extends UserProfileNotifier {
@@ -57,6 +59,10 @@ class _RecordingBalancesService extends BalancesService {
 
   final calls = <String>[];
   Object? throwOnCreatePaymentIntent;
+  int warnings = 0;
+
+  @override
+  Future<int> getBankWarnings(String settlementId) async => warnings;
 
   @override
   Future<void> markPaid(String settlementId) async => calls.add('markPaid $settlementId');
@@ -165,6 +171,24 @@ void main() {
 
       expect(find.text('Hủy yêu cầu'), findsOneWidget);
       expect(find.text('Thanh toán trong hệ thống'), findsNothing);
+    });
+
+    testWidgets('có tiền về sau khi thanh toán đã kết thúc thì hiện cảnh báo', (tester) async {
+      final service = _RecordingBalancesService()..warnings = 1;
+
+      await _pump(tester, detail: _detail(status: 'COMPLETED'), service: service);
+
+      expect(find.textContaining('1 giao dịch ngân hàng'), findsOneWidget);
+    });
+
+    testWidgets('số thực nhận khác số yêu cầu thì hiện dòng Thực nhận', (tester) async {
+      await _pump(
+        tester,
+        detail: _detail(status: 'COMPLETED', actualAmount: '98000'),
+        service: _RecordingBalancesService(),
+      );
+
+      expect(find.text('Thực nhận'), findsOneWidget);
     });
   });
 }

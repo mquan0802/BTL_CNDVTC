@@ -6,10 +6,15 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/error/app_failure.dart';
+import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
+import '../../bank_listener/data/bank_listener_bridge.dart';
+import '../../bank_listener/presentation/listener_hints.dart';
 import '../../friends/data/friends_service.dart';
+import '../../notifications/push/push_registrar.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/payout_account_service.dart';
 import '../data/profile_storage.dart';
@@ -45,7 +50,7 @@ class ProfileScreen extends ConsumerWidget {
       ),
       error: (err, stack) => Scaffold(
         body: Center(
-          child: Text('Lỗi tải thông tin: $err'),
+          child: Text('Lỗi tải thông tin: ${userMessage(err)}'),
         ),
       ),
       data: (profile) {
@@ -163,6 +168,25 @@ class ProfileScreen extends ConsumerWidget {
 
                 const SizedBox(height: 24),
 
+                // Spec cổng lắng nghe Mục 9.5: trạng thái thật mỗi lần render, không theo cờ tự nhớ.
+                _buildCardGroup(
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  children: [
+                    _buildListTile(
+                      icon: Icons.notifications_active_outlined,
+                      iconBgColor: tileIconBg,
+                      iconColor: tileIconColor,
+                      title: 'Tự động ghi nhận thanh toán',
+                      subtitle: listenerTileSubtitle(ref.watch(listenerStatusProvider).value),
+                      titleColor: titleColor,
+                      subtitleColor: subtitleColor,
+                      onTap: () => context.push(AppRoute.bankListener),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+
                 if (profile.isAdmin) ...[
                   _buildCardGroup(
                     cardBg: cardBg,
@@ -223,18 +247,10 @@ class ProfileScreen extends ConsumerWidget {
                       iconBgColor: tileIconBg,
                       iconColor: tileIconColor,
                       title: 'Thông báo',
-                      subtitle: 'Nhận thông báo khi có chi phí mới',
+                      subtitle: 'Chọn loại thông báo muốn nhận',
                       titleColor: titleColor,
                       subtitleColor: subtitleColor,
-                      trailing: Switch(
-                        value: profile.notificationsEnabled,
-                        activeTrackColor: primaryGreen,
-                        onChanged: (val) {
-                          ref
-                              .read(userProfileNotifierProvider.notifier)
-                              .toggleNotifications(val);
-                        },
-                      ),
+                      onTap: () => context.push(AppRoute.notificationSettings),
                     ),
                     Divider(height: 1, indent: 64, color: dividerColor),
                     _buildListTile(
@@ -510,8 +526,8 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   /// Tile "Tài khoản nhận tiền" — đọc `payoutAccountProvider` riêng, không
-  /// qua `UserProfileNotifier`, vì dữ liệu này hiếm đổi và chỉ cần mới nhất
-  /// khi mở dialog chỉnh sửa, không cần cache offline như các tùy chọn khác.
+  /// qua `UserProfileNotifier`. Đang hiện bản lưu mà chưa kiểm được với máy chủ
+  /// (mất mạng) thì có icon chưa đồng bộ ở cuối dòng.
   Widget _buildPayoutAccountTile(
     BuildContext context,
     WidgetRef ref, {
@@ -547,18 +563,33 @@ class ProfileScreen extends ConsumerWidget {
         subtitleColor: subtitleColor,
         onTap: () => ref.invalidate(payoutAccountProvider),
       ),
-      data: (account) => _buildListTile(
-        icon: Icons.account_balance_outlined,
-        iconBgColor: tileIconBg,
-        iconColor: tileIconColor,
-        title: 'Tài khoản nhận tiền',
-        subtitle: account == null
-            ? 'Chưa thiết lập — cần để nhận thanh toán tự động qua QR'
-            : '${account.bankCode} •• ${_lastDigits(account.accountNumber)}',
-        titleColor: titleColor,
-        subtitleColor: subtitleColor,
-        onTap: () => _showEditPayoutAccountDialog(context, ref, account),
-      ),
+      data: (cached) {
+        final account = cached.data;
+        return _buildListTile(
+          icon: Icons.account_balance_outlined,
+          iconBgColor: tileIconBg,
+          iconColor: tileIconColor,
+          title: 'Tài khoản nhận tiền',
+          subtitle: account == null
+              ? 'Chưa thiết lập — cần để nhận thanh toán tự động qua QR'
+              : '${account.bankCode} •• ${_lastDigits(account.accountNumber)}',
+          titleColor: titleColor,
+          subtitleColor: subtitleColor,
+          trailing: cached.fromCache
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
+                      message: 'Chưa đồng bộ',
+                      child: Icon(Icons.cloud_off_rounded, size: 18, color: subtitleColor),
+                    ),
+                    Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ],
+                )
+              : null,
+          onTap: () => _showEditPayoutAccountDialog(context, ref, account),
+        );
+      },
     );
   }
 
@@ -701,6 +732,8 @@ class ProfileScreen extends ConsumerWidget {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
+              // Huỷ token push TRƯỚC: lệnh huỷ cần JWT, mà signOut() xoá JWT ở cuối. Không bao giờ ném.
+              await ref.read(pushRegistrarProvider).unregister();
               await ref.read(authServiceProvider).signOut();
               await ref.read(profileStorageProvider).clear();
               await ref.read(localStoreProvider).clearAll();
@@ -779,7 +812,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi cập nhật hồ sơ: $e'),
+            content: Text('Lỗi cập nhật hồ sơ: ${userMessage(e)}'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -1042,13 +1075,13 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
             accountNumber: _accountNumberController.text.trim(),
             accountName: _accountNameController.text.trim(),
           );
-      ref.invalidate(payoutAccountProvider);
+      await reloadPayoutAccount(ref);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi cập nhật tài khoản nhận tiền: $e'),
+            content: Text('Lỗi cập nhật tài khoản nhận tiền: ${userMessage(e)}'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -1077,7 +1110,7 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
             const SizedBox(height: 16),
             banksAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, stack) => Text('Không tải được danh sách ngân hàng: $err'),
+              error: (err, stack) => Text('Không tải được danh sách ngân hàng: ${userMessage(err)}'),
               data: (banks) => DropdownButtonFormField<String>(
                 initialValue: _selectedBankCode,
                 decoration: const InputDecoration(labelText: 'Ngân hàng', border: OutlineInputBorder()),
@@ -1132,5 +1165,6 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
 /// Danh sách ngân hàng cho dropdown — tĩnh, không đổi trong một phiên dùng
 /// app, nên không cần `autoDispose` hay làm mới sau khi lưu.
 final _banksProvider = FutureProvider<List<Bank>>((ref) {
+  ref.refetchOnReconnect();
   return ref.watch(payoutAccountServiceProvider).getBanks();
 });

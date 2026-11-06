@@ -29,11 +29,22 @@ export const envValidationSchema = Joi.object({
 
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'log', 'debug', 'verbose').default('log'),
 
+  // Tuỳ chọn có chủ ý: dựng môi trường dev, chạy test hay deploy bản chỉ dùng API không nên đòi
+  // tài khoản Firebase. Thiếu thì kênh PUSH tự tắt (spec cổng thông báo, QĐ-11).
+  FIREBASE_SERVICE_ACCOUNT_JSON: Joi.string().allow('').optional(),
+
   CORS_ORIGIN: Joi.string().default('*'),
 
   GOOGLE_CLIENT_ID: Joi.string().required(),
   JWT_ACCESS_SECRET: Joi.string().min(32).required(),
   JWT_REFRESH_SECRET: Joi.string().min(32).required(),
+
+  // Ai có khoá này là suy ra được secret của mọi thiết bị lắng nghe — cùng mức với khoá JWT.
+  LISTENER_MASTER_KEY: Joi.string().min(32).required(),
+  // Chữ in hoa A–Z, 2–5 ký tự — vừa trường nội dung VietQR. Đổi thì tiền tố cũ vẫn được nhận (bảng ref_code_prefixes).
+  REF_CODE_PREFIX: Joi.string()
+    .pattern(/^[A-Z]{2,5}$/)
+    .default('BTL'),
 
   CLOUDINARY_CLOUD_NAME: Joi.string().required(),
   CLOUDINARY_API_KEY: Joi.string().required(),

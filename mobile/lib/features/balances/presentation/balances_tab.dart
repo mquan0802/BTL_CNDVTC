@@ -2,11 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/router/app_router.dart';
+import '../../bank_listener/data/bank_listener_bridge.dart';
+import '../../bank_listener/presentation/listener_hints.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../domain/my_member.dart';
@@ -63,11 +68,14 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
 
     return finance.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Không đọc được số dư: $e')),
+      error: (e, _) => Center(child: Text('Không đọc được số dư: ${userMessage(e)}')),
       data: (summary) {
         final rows = summary.balances.entries.toList()
           ..sort((a, b) => parseMoney(b.value, allowNegative: true).compareTo(parseMoney(a.value, allowNegative: true)));
         final balanced = summary.balances.values.every((v) => v == '0');
+        final owed = myMemberId != null &&
+            parseMoney(summary.balances[myMemberId] ?? '0', allowNegative: true) > BigInt.zero;
+        final nudge = creditorHint(ref.watch(listenerStatusProvider).value ?? ListenerStatus.unsupported, owed: owed);
 
         return Column(
           children: [
@@ -75,6 +83,17 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  if (nudge != null)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.notifications_active_outlined),
+                        title: Text(nudge),
+                        trailing: TextButton(
+                          onPressed: () => context.push(AppRoute.bankListener),
+                          child: const Text('Bật'),
+                        ),
+                      ),
+                    ),
                   if (balanced)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),

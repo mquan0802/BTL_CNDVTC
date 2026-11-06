@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CHỈ bản debug. Android 9+ chặn HTTP thường theo mặc định
+     (https://developer.android.com/privacy-and-security/security-config), và listener Kotlin
+     gửi bằng HttpURLConnection nên chịu luật này — khác Dio phía Dart. Mở riêng cho backend chạy
+     trên máy tính khi kiểm thử: localhost (qua `adb reverse`) và 10.0.2.2 (máy ảo). -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
