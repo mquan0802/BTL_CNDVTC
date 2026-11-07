@@ -1,0 +1,8 @@
+[
+  { "key": "BUG", "label": "Lỗi app" },
+  { "key": "POOR_UX", "label": "Trải nghiệm chưa tốt" },
+  { "key": "SLOW", "label": "App chạy chậm" },
+  { "key": "FEATURE_REQUEST", "label": "Đề xuất tính năng" },
+  { "key": "PRAISE", "label": "Khen ngợi" },
+  { "key": "OTHER", "label": "Khác" }
+]
