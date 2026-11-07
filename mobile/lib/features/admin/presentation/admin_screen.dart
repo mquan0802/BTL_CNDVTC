@@ -7,6 +7,7 @@ import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/widgets/offline_data_note.dart';
 import '../../app_settings/data/app_settings_service.dart';
+import '../../feedback/presentation/feedback_inbox_screen.dart';
 import '../../notifications/data/notifications_api.dart';
 import '../../notifications/domain/notification_models.dart';
 import '../../share_channels/data/share_channels_service.dart';
@@ -99,6 +100,18 @@ class AdminScreen extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         children: [
           const _AppSettingsCard(),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.rate_review_outlined),
+              title: const Text('Phản hồi người dùng'),
+              subtitle: const Text('Đánh giá và góp ý gửi từ ứng dụng'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const FeedbackInboxScreen()),
+              ),
+            ),
+          ),
           const SizedBox(height: 24),
           const Text('Kênh chia sẻ liên kết kết bạn', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
