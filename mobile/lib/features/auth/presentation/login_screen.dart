@@ -10,10 +10,54 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
+import '../../app_settings/data/app_settings_service.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../../bank_listener/domain/bank_listener_setup.dart';
 import '../../profile/data/profile_storage.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
+
+/// Logo và tên ứng dụng do admin cấu hình. Chưa có logo, hoặc tải ảnh lỗi (offline), thì hiện icon.
+class _AppBrandHeader extends ConsumerWidget {
+  const _AppBrandHeader();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(currentAppSettingsProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final fallback = Container(
+      width: 72,
+      height: 72,
+      decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(20)),
+      child: Icon(Icons.groups_rounded, size: 40, color: scheme.onPrimaryContainer),
+    );
+    final logoUrl = settings.logoUrl;
+
+    return Column(
+      children: [
+        if (logoUrl == null)
+          fallback
+        else
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Image.network(
+              logoUrl,
+              width: 72,
+              height: 72,
+              fit: BoxFit.cover,
+              semanticLabel: 'Logo ${settings.appName}',
+              errorBuilder: (context, error, stackTrace) => fallback,
+            ),
+          ),
+        const SizedBox(height: 12),
+        Text(
+          settings.appName,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: scheme.onSurface),
+        ),
+      ],
+    );
+  }
+}
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -157,6 +201,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const _AppBrandHeader(),
+                        const SizedBox(height: 24),
                         // --- Field 1: Email / SĐT ---
                         Text(
                           'Số điện thoại hoặc Email',

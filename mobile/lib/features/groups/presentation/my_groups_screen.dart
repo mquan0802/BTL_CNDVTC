@@ -56,8 +56,6 @@ class MyGroupsScreen extends ConsumerWidget {
         backgroundColor: colorScheme.surfaceContainerLowest,
         floatingActionButton: FloatingActionButton(
           heroTag: 'my-groups-fab',
-          backgroundColor: _green,
-          foregroundColor: Colors.white,
           shape: const CircleBorder(),
           onPressed: () => _createGroup(context, ref),
           child: const Icon(Icons.add_rounded, size: 30),
@@ -88,7 +86,6 @@ class MyGroupsScreen extends ConsumerWidget {
                     ),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: _green,
                         minimumSize: const Size(0, 40),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),

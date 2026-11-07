@@ -16,6 +16,7 @@ import 'core/theme/app_theme.dart';
 import 'core/widgets/maintenance_screen.dart';
 import 'firebase_options.dart';
 
+import 'features/app_settings/data/app_settings_service.dart';
 import 'features/notifications/push/push_events_provider.dart';
 import 'features/notifications/push/push_registrar.dart';
 import 'features/profile/presentation/user_profile_notifier.dart';
@@ -38,10 +39,14 @@ Future<void> main() async {
   };
 
   final localStore = await HiveLocalStore.open();
+  final savedSettings = await readSavedAppSettings(localStore);
   runApp(
     ProviderScope(
       retry: noAutoRetry,
-      overrides: [localStoreProvider.overrideWithValue(localStore)],
+      overrides: [
+        localStoreProvider.overrideWithValue(localStore),
+        if (savedSettings != null) initialAppSettingsProvider.overrideWithValue(savedSettings),
+      ],
       child: const GroupExpenseApp(),
     ),
   );
@@ -52,10 +57,11 @@ class GroupExpenseApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final seedColor = ref.watch(currentAppSettingsProvider).seedColor;
     if (AppConfig.maintenanceMode) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
+        theme: AppTheme.light(seedColor),
         home: const MaintenanceScreen(),
       );
     }
@@ -79,8 +85,8 @@ class GroupExpenseApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Quản lý chi tiêu nhóm',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.light(seedColor),
+      darkTheme: AppTheme.dark(seedColor),
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       routerConfig: router,
       scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),

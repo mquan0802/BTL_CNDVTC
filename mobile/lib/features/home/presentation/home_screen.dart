@@ -75,10 +75,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             height: 44,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                colors: [Color(0xFFE8F5E9), Color(0xFFC8E6C9)],
-              ),
-              border: Border.all(color: const Color(0xFF4CAF50), width: 2),
+              color: colorScheme.primaryContainer,
+              border: Border.all(color: colorScheme.primary, width: 2),
             ),
             child: const Center(
               child: Text('🐻', style: TextStyle(fontSize: 22)),
@@ -342,8 +340,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 context,
                 icon: Icons.receipt_long_rounded,
                 label: 'Thêm chi tiêu',
-                gradient: const [Color(0xFF2E7D32), Color(0xFF43A047)],
-                textColor: colorScheme.onPrimary,
+                gradient: [colorScheme.primaryContainer, colorScheme.primaryContainer],
+                textColor: colorScheme.onPrimaryContainer,
+                iconColor: colorScheme.onPrimaryContainer,
                 isHighlighted: true,
                 onTap: () => context.push(AppRoute.createExpense),
               ),
@@ -414,7 +413,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             boxShadow: isHighlighted
                 ? [
                     BoxShadow(
-                      color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
+                      color: colorScheme.primary.withValues(alpha: 0.2),
                       blurRadius: 8,
                       offset: const Offset(0, 4),
                     ),
@@ -481,12 +480,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ),
               GestureDetector(
                 onTap: () => context.go(AppRoute.groups),
-                child: const Text(
+                child: Text(
                   'Xem tất cả',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF2E7D32),
+                    color: colorScheme.primary,
                   ),
                 ),
               ),
