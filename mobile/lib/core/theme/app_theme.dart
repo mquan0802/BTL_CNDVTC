@@ -8,14 +8,14 @@ import 'package:flutter/material.dart';
 class AppTheme {
   const AppTheme._();
 
-  static const Color _seedColor = Color(0xFF2E7D32);
+  /// [seedColor] là màu chủ đạo admin chọn (cài đặt ứng dụng). `fromSeed` dùng biến thể mặc định
+  /// `tonalSpot` nên bảng màu sinh ra luôn dịu, kể cả với seed đậm.
+  static ThemeData light(Color seedColor) => _build(Brightness.light, seedColor);
+  static ThemeData dark(Color seedColor) => _build(Brightness.dark, seedColor);
 
-  static ThemeData get light => _build(Brightness.light);
-  static ThemeData get dark => _build(Brightness.dark);
-
-  static ThemeData _build(Brightness brightness) {
+  static ThemeData _build(Brightness brightness, Color seedColor) {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: _seedColor,
+      seedColor: seedColor,
       brightness: brightness,
     );
 

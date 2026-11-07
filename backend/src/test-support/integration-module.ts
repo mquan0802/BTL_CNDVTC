@@ -5,6 +5,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { configureTransactionalContext, createTransactionalDataSource } from 'src/database/transactional.config';
+import { AppSettingsEntity } from 'src/modules/admin/entities/app-settings.entity';
 import { BalancesService } from 'src/modules/balances/balances.service';
 import { SettlementBalanceViewEntity } from 'src/modules/balances/entities/settlement-view.entity';
 import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
@@ -78,7 +79,8 @@ const ENTITIES = [
   DeviceTokenEntity,
   NotificationPreferenceEntity,
   NotificationEntity,
-  NotificationDeliveryEntity
+  NotificationDeliveryEntity,
+  AppSettingsEntity
 ];
 
 /**

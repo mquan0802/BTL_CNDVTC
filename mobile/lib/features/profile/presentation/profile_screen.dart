@@ -145,13 +145,13 @@ class ProfileScreen extends ConsumerWidget {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFD1FAE5),
+                              color: colorScheme.primaryContainer,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               profile.currency,
-                              style: const TextStyle(
-                                color: Color(0xFF059669),
+                              style: TextStyle(
+                                color: colorScheme.onPrimaryContainer,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                               ),

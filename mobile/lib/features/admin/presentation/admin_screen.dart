@@ -6,10 +6,12 @@ import '../../../core/offline/cache/cached_fetch.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/widgets/offline_data_note.dart';
+import '../../app_settings/data/app_settings_service.dart';
 import '../../notifications/data/notifications_api.dart';
 import '../../notifications/domain/notification_models.dart';
 import '../../share_channels/data/share_channels_service.dart';
 import '../data/bank_rules_admin_service.dart';
+import 'app_settings_form_screen.dart';
 import 'bank_rule_failures_screen.dart';
 import 'bank_rule_form_screen.dart';
 import 'share_channel_form_screen.dart';
@@ -96,6 +98,8 @@ class AdminScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         children: [
+          const _AppSettingsCard(),
+          const SizedBox(height: 24),
           const Text('Kênh chia sẻ liên kết kết bạn', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           channelsAsync.when(
@@ -186,6 +190,25 @@ class AdminScreen extends ConsumerWidget {
   }
 }
 
+/// Tên, logo, màu chủ đạo đang áp dụng; bấm để sửa.
+class _AppSettingsCard extends ConsumerWidget {
+  const _AppSettingsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(currentAppSettingsProvider);
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.palette_outlined),
+        title: const Text('Cài đặt ứng dụng'),
+        subtitle: Text(settings.appName),
+        trailing: CircleAvatar(radius: 12, backgroundColor: settings.seedColor),
+        onTap: () => Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const AppSettingsFormScreen())),
+      ),
+    );
+  }
+}
+
 /// Gửi thông báo hệ thống tới mọi người dùng đang hoạt động (spec Mục 9.2). Thay khối "đang phát triển".
 class _BroadcastCard extends StatelessWidget {
   const _BroadcastCard({required this.offline});
@@ -200,6 +223,8 @@ class _BroadcastCard extends StatelessWidget {
         title: const Text('Đẩy thông báo'),
         subtitle: const Text('Gửi thông báo hệ thống tới mọi người dùng'),
         trailing: FilledButton(
+          // Theme đặt minimumSize rộng vô hạn → trong trailing sẽ ép title còn 1 ký tự/dòng.
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
           onPressed: offline ? null : () => _compose(context),
           child: const Text('Soạn'),
         ),
