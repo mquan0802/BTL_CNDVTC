@@ -13,6 +13,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../../bank_listener/presentation/listener_hints.dart';
+import '../../feedback/presentation/feedback_form_screen.dart';
 import '../../friends/data/friends_service.dart';
 import '../../notifications/push/push_registrar.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
@@ -296,6 +297,19 @@ class ProfileScreen extends ConsumerWidget {
                   cardBg: cardBg,
                   borderColor: borderColor,
                   children: [
+                    _buildListTile(
+                      icon: Icons.rate_review_outlined,
+                      iconBgColor: tileIconBg,
+                      iconColor: tileIconColor,
+                      title: 'Gửi phản hồi & đánh giá',
+                      subtitle: 'Góp ý giúp ứng dụng tốt hơn',
+                      titleColor: titleColor,
+                      subtitleColor: subtitleColor,
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(builder: (_) => const FeedbackFormScreen()),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 64, color: dividerColor),
                     _buildListTile(
                       icon: Icons.help_outline_rounded,
                       iconBgColor: tileIconBg,
