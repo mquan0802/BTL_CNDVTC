@@ -8,6 +8,7 @@ Những định dạng hai phía phải hiểu giống nhau. Đổi định dạ
 |---|---|
 | `money-fixtures.json` | Bộ ca kiểm thử tiền dùng chung cho `backend` và `mobile` (G0-2) |
 | `app-colors.json` | Bảng 8 màu chủ đạo admin được chọn (cài đặt ứng dụng). Backend (`APP_PRIMARY_COLORS`) và mobile (`appPrimaryColors`) mỗi bên giữ một bản, có test so với tệp này |
+| `feedback-tags.json` | Nhãn có sẵn của phản hồi người dùng (`key` lưu DB và gửi qua API, `label` để hiển thị). Backend (`FEEDBACK_TAG_KEYS`) và mobile (`feedbackTags`) mỗi bên giữ một bản, có test so với tệp này |
 
 ## Deep link
 
