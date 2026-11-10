@@ -11,6 +11,13 @@ const ADMIN_EMAIL = 'dtu161205@gmail.com';
 const ADMIN_PASSWORD = 'nguyenthiduyen';
 const ADMIN_USERNAME = 'dtu161205';
 
+/** 5 tài khoản thường để thử nhóm, chia tiền, công nợ giữa nhiều người. */
+const SAMPLE_USERS: SeedUserParams[] = [1, 2, 3, 4, 5].map((n) => ({
+  email: `user${n}@example.com`,
+  password: 'nguyenthiduyen',
+  username: `user${n}`
+}));
+
 interface SeedUserParams {
   email: string;
   password: string;
@@ -53,6 +60,14 @@ export function seedAdminUser(repository: Repository<UserEntity>): Promise<UserE
   return seedUser(repository, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, username: ADMIN_USERNAME });
 }
 
+export async function seedSampleUsers(repository: Repository<UserEntity>): Promise<UserEntity[]> {
+  const users: UserEntity[] = [];
+  for (const params of SAMPLE_USERS) {
+    users.push(await seedUser(repository, params));
+  }
+  return users;
+}
+
 if (require.main === module) {
   void dataSource
     .initialize()
@@ -62,6 +77,8 @@ if (require.main === module) {
       console.log(`Seeded demo user: ${demoUser.email}`);
       const adminUser = await seedAdminUser(repo);
       console.log(`Seeded admin user: ${adminUser.email}`);
+      const sampleUsers = await seedSampleUsers(repo);
+      console.log(`Seeded sample users: ${sampleUsers.map((u) => u.email).join(', ')}`);
     })
     .catch((error: unknown) => {
       console.error('Failed to seed users:', error);

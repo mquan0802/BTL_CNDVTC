@@ -2,7 +2,7 @@
 
 Đồ án môn Lập trình di động — Học viện Ngân hàng.
 
-Kho mã chứa bộ khung ứng dụng cùng các module backend và database migrations đã được thiết lập. Các module nghiệp vụ tiếp theo đang được hoàn thiện theo phân công.
+Ứng dụng đã chạy được các luồng chính: đăng nhập, nhóm, khoản chi với 4 kiểu chia, số dư và kế hoạch thanh toán, VietQR kèm tự động ghi nhận chuyển khoản, thông báo đẩy, chế độ ngoại tuyến và các màn quản trị. Tiến độ chi tiết ở mục [Tiến độ dự án](#tiến-độ-dự-án).
 
 ---
 
@@ -60,8 +60,6 @@ flutter pub get
 flutter run
 ```
 
-Màn hình tạm có nút **Kiểm tra kết nối backend** — bấm vào để xác nhận toàn bộ chuỗi Flutter → Dio → NestJS → PostgreSQL đã thông.
-
 **Địa chỉ API mặc định là `http://10.0.2.2:3000/api/v1`** (cách máy ảo Android trỏ về `localhost` của máy tính). Với các nền tảng khác:
 
 ```bash
@@ -72,7 +70,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api/v1
 flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3000/api/v1
 ```
 
-> ⚠️ **Android toolchain chưa được cài trên máy hiện tại.** Muốn build APK hoặc chạy máy ảo Android, cần cài Android Studio kèm Android SDK, rồi chạy `flutter doctor` để kiểm tra lại. Hiện tại chỉ chạy được trên Chrome.
+> Muốn build APK hoặc chạy máy ảo Android, cần cài Android Studio kèm Android SDK rồi chạy `flutter doctor`. Tự động ghi nhận chuyển khoản (đọc thông báo ngân hàng) chỉ chạy trên Android.
 
 ---
 
@@ -123,23 +121,41 @@ mobile/lib/
 
 ---
 
-## Trạng thái triển khai các module
+## Tiến độ dự án
 
-### Backend (`backend/src/modules/`)
-- [x] Cơ sở dữ liệu & Migrations (17 bảng: Users, Groups, Expenses, Settlements, PaymentIntents, WebhookEvents, Ledger...)
-- [x] Module `auth` (Đăng nhập, Đăng ký, Refresh Token)
-- [x] Module `users` (Quản lý người dùng & bạn bè)
-- [x] Module `groups` (Quản lý nhóm chi tiêu & thành viên)
-- [x] Module `upload` (Tải lên hình ảnh/hóa đơn)
-- [ ] Module `expenses` (Khoản chi & 4 kiểu chia tiền)
-- [ ] Module `settlements` & `payments` (Thanh toán công nợ VietQR Gateway & Ngoài hệ thống)
-- [ ] Module `notifications` & Worker nền
+*Cập nhật 2026-11-10.* Đối chiếu mã nguồn với 18 phân hệ trong [docs/tasks/phan-viec-day-du.csv](docs/tasks/phan-viec-day-du.csv). Mô tả từng chức năng đã dùng được nằm ở [docs/chuc-nang-he-thong.md](docs/chuc-nang-he-thong.md); kịch bản kiểm thử giao diện ở [docs/kiem-thu-giao-dien.md](docs/kiem-thu-giao-dien.md).
 
-### Mobile (`mobile/lib/features/`)
-- [ ] Màn hình Đăng nhập / Đăng ký
-- [ ] Màn hình Quản lý Nhóm
-- [ ] Màn hình Quản lý Khoản chi
-- [ ] Màn hình Thanh toán Công nợ (VietQR Mock Gateway & Xác nhận thủ công)
+> Cột *Trạng thái* trong sheet phân việc đang lệch với mã nguồn (vd. 11, 12.8–12.11, 14.11–14.14 ghi *Chưa bắt đầu* dù đã chạy được). Bảng dưới đây lấy theo mã nguồn.
+
+**Ký hiệu:** ✅ xong · 🟡 xong một phần · ⬜ chưa làm
+
+| Phân hệ | Backend | Mobile | Còn thiếu |
+|---|---|---|---|
+| 01. Xác thực | ✅ | ✅ | Nút đăng xuất mọi thiết bị (API đã có); quên/đổi mật khẩu |
+| 02. Hồ sơ & tài khoản nhận tiền | ✅ | ✅ | Ngôn ngữ, tiền tệ, trợ giúp, điều khoản mới có giao diện |
+| 03. Nhóm, thành viên, nhật ký | ✅ | 🟡 | Giao diện đổi tên/ảnh, lưu trữ nhóm, xóa thành viên, xem nhật ký cũ hơn; lưu *loại nhóm* |
+| 04. Quản trị | 🟡 | 🟡 | API danh sách/khóa người dùng; giao diện quản trị kênh thông báo |
+| 05. Khoản chi & 4 kiểu chia | 🟡 | 🟡 | Màn chi tiết, xóa, danh mục; **chi tiêu định kỳ** (backend có bản đầu, đang thiết kế lại — [spec](docs/superpowers/specs/2026-11-10-chi-tieu-dinh-ky-hien-trang.md)) |
+| 06. Số dư & thanh toán | ✅ | 🟡 | Lịch sử thanh toán; nhắc nợ cá nhân (yêu cầu thanh toán tay đang tạm ngưng) |
+| 07. Kết bạn & mời nhóm | ✅ | 🟡 | Gửi/nhận lời mời, mở deep link, quét QR, duyệt yêu cầu vào nhóm |
+| 08. Tổng nợ song phương | ⬜ | ⬜ | Toàn bộ |
+| 09. Nhãn nhóm | ✅ | ⬜ | Toàn bộ giao diện |
+| 10. Tìm kiếm & lọc | ✅ | ✅ | Lọc theo danh mục |
+| 11. Thống kê | ✅ | ⬜ | Tab Thống kê và biểu đồ |
+| 12. Cổng lắng nghe ngân hàng & VietQR | ✅ | ✅ | Hiển thị phần thiếu/thừa khi số thực nhận lệch |
+| 13. Ngoại tuyến | 🟡 | 🟡 | Màn hàng đợi tổng hợp, xử lý xung đột (đang làm) |
+| 14. Thông báo đẩy | ✅ | ✅ | Phát loại *nhắc nợ* và *nhắc chi tiêu định kỳ* |
+| 15. Xuất CSV/PDF & lưu trữ | 🟡 | ⬜ | Xuất bảng kê; lưu trữ nhóm trong cài đặt nhóm (API đã có) |
+| 16. Hiệu năng & bảo mật | 🟡 | — | Kiểm thử tải, báo cáo P95; đã có [ma trận phân quyền](route-authorization-matrix.md) và [báo cáo bảo mật](security-review.md) |
+| 17. Kiểm thử tích hợp | 🟡 | 🟡 | Hồi quy toàn bộ, CI xanh trước khi đóng cổng |
+| 18. Báo cáo, slide, demo | — | — | Chưa bắt đầu |
+
+Màn **Trang chủ** vẫn hiện số liệu minh họa (tổng số dư, tên, ảnh đại diện) và tab **Activity** là màn giữ chỗ.
+
+### Hạ tầng
+
+- 16 module backend trong `backend/src/modules/`, 45 migration.
+- CI GitHub Actions: backend lint → test → build, mobile analyze → test. Triển khai Render và build Android chỉ chạy khi biến `ENABLE_DEPLOY=true`.
 
 ---
 
@@ -181,6 +197,8 @@ Những quy ước dưới đây bảo vệ tính đúng đắn của phần tà
 npm run start:dev        # Chạy chế độ theo dõi thay đổi
 npm run build            # Biên dịch
 npm run test             # Chạy kiểm thử đơn vị
+npm run test:integration # Kiểm thử tích hợp với cơ sở dữ liệu thật
+npm run seed:user        # Tạo tài khoản mẫu
 npm run lint             # Kiểm tra và sửa lỗi định dạng
 
 npm run migration:create -- src/database/migrations/TenMigration
@@ -193,7 +211,7 @@ npm run migration:revert
 
 ```bash
 flutter run              # Chạy ứng dụng
-flutter test             # Chạy kiểm thử
+flutter test -j 1        # Chạy kiểm thử (tuần tự; chạy song song có thể bị treo)
 flutter analyze          # Phân tích tĩnh
 flutter build apk        # Đóng gói APK (cần Android SDK)
 ```
@@ -202,10 +220,14 @@ flutter build apk        # Đóng gói APK (cần Android SDK)
 
 ## Việc tiếp theo
 
-| Người | Việc đầu tiên |
-|---|---|
-| BE-1 | Thiết kế schema, viết migration đầu tiên, dựng module `auth` |
-| BE-2 | Dựng module `expenses` cùng hàm chia tiền và kiểm thử theo thuộc tính cho bất biến tổng số dư bằng 0 |
-| BE-3 | Dựng khung `notifications` và Mock Payment Gateway |
-| MB-1 | Dựng luồng đăng nhập và danh sách nhóm trong `lib/features/` |
-| MB-2 | Dựng màn hình số dư và thống kê |
+Thứ tự theo mức ảnh hưởng tới người dùng; mục nào backend đã có API thì chỉ còn làm giao diện.
+
+1. **Trang chủ dùng số liệu thật** (tổng số dư, tên, ảnh đại diện) — màn đầu tiên giảng viên nhìn thấy.
+2. **Khép vòng kết bạn và vào nhóm**: mở deep link, quét QR, màn nhận lời mời, duyệt yêu cầu vào nhóm.
+3. **Tab Thống kê** — backend đã đủ API.
+4. **Màn chi tiết và xóa khoản chi.**
+5. **Lưu trữ / đổi tên nhóm, xóa thành viên.**
+6. **Nhãn nhóm.**
+7. **Nhắc nợ** thay cho yêu cầu thanh toán tay đã tạm ngưng.
+8. Chi tiêu định kỳ, tổng nợ song phương, xuất CSV/PDF — còn thiếu cả backend.
+9. Phân hệ 18: kịch bản demo, seed dữ liệu demo, báo cáo, slide.

@@ -297,19 +297,22 @@ class ProfileScreen extends ConsumerWidget {
                   cardBg: cardBg,
                   borderColor: borderColor,
                   children: [
-                    _buildListTile(
-                      icon: Icons.rate_review_outlined,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Gửi phản hồi & đánh giá',
-                      subtitle: 'Góp ý giúp ứng dụng tốt hơn',
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      onTap: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(builder: (_) => const FeedbackFormScreen()),
+                    // Admin là người đọc phản hồi, không phải người gửi.
+                    if (!profile.isAdmin) ...[
+                      _buildListTile(
+                        icon: Icons.rate_review_outlined,
+                        iconBgColor: tileIconBg,
+                        iconColor: tileIconColor,
+                        title: 'Gửi phản hồi & đánh giá',
+                        subtitle: 'Góp ý giúp ứng dụng tốt hơn',
+                        titleColor: titleColor,
+                        subtitleColor: subtitleColor,
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(builder: (_) => const FeedbackFormScreen()),
+                        ),
                       ),
-                    ),
-                    Divider(height: 1, indent: 64, color: dividerColor),
+                      Divider(height: 1, indent: 64, color: dividerColor),
+                    ],
                     _buildListTile(
                       icon: Icons.help_outline_rounded,
                       iconBgColor: tileIconBg,
