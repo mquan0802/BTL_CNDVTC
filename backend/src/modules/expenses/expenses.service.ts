@@ -66,7 +66,7 @@ export class ExpensesService {
       return await this.createExpense(groupId, actorUserId, dto, idempotencyKey);
     } catch (error) {
       if (!this.isIdempotencyKeyConflict(error)) throw error;
-      const replay = await this.findIdempotentResult(idempotencyKey, actorUserId);
+      const replay = await this.findIdempotentResult(idempotencyKey, actorUserId, groupId);
       if (!replay) throw error;
       return replay;
     }
@@ -82,7 +82,7 @@ export class ExpensesService {
     // Gửi lại một thao tác đã ghi: trả bản cũ trước mọi kiểm tra — nhóm có bị lưu trữ sau đó
     // thì khoản chi vẫn đã tồn tại; không ghi nhật ký, không gửi thông báo lần hai.
     if (idempotencyKey) {
-      const replay = await this.findIdempotentResult(idempotencyKey, actorUserId);
+      const replay = await this.findIdempotentResult(idempotencyKey, actorUserId, groupId);
       if (replay) return replay;
     }
     await this.groupsService.assertGroupWritable(groupId);
@@ -116,6 +116,7 @@ export class ExpensesService {
       await this.idempotencyRepo.insert({
         key: idempotencyKey,
         userId: actorUserId,
+        groupId,
         targetType: 'EXPENSE',
         targetId: expense.id
       });
@@ -544,10 +545,10 @@ export class ExpensesService {
     };
   }
 
-  private async findIdempotentResult(key: string, userId: string): Promise<ExpenseResponseDto | null> {
+  private async findIdempotentResult(key: string, userId: string, groupId: string): Promise<ExpenseResponseDto | null> {
     const row = await this.idempotencyRepo.findOne({ where: { key } });
     if (!row) return null;
-    if (row.userId !== userId || row.targetType !== 'EXPENSE' || !row.targetId) {
+    if (row.userId !== userId || row.groupId !== groupId || row.targetType !== 'EXPENSE' || !row.targetId) {
       throw new BusinessException(
         ExpenseErrorCode.IDEMPOTENCY_KEY_REUSED,
         'Khóa chống trùng đã được dùng cho một thao tác khác',
@@ -555,6 +556,9 @@ export class ExpensesService {
       );
     }
     const expense = await this.expenseRepo.findOneOrFail({ where: { id: row.targetId }, relations: ['shares'] });
+    if (expense.groupId !== groupId || !(await this.groupsService.getMembership(expense.groupId, userId))) {
+      throw this.notFound();
+    }
     return this.toResponse(expense, expense.shares ?? []);
   }
 

@@ -40,9 +40,7 @@ export class OwnershipService {
     toMember.role = GroupMemberRole.OWNER;
     await this.memberRepo.save([currentOwner, toMember]);
 
-    // appendSafe (không await): ghi log là tác dụng phụ, lỗi ghi log không được
-    // làm rollback giao dịch đổi quyền chủ nhóm đã thành công.
-    this.ledgerService.appendSafe({
+    await this.ledgerService.append({
       groupId,
       actorUserId: currentOwner.userId,
       action: LedgerEntryType.OWNERSHIP_TRANSFERRED,
@@ -55,6 +53,7 @@ export class OwnershipService {
     return this.groupsService.getGroupDetail(groupId, GroupMemberRole.MEMBER, currentOwner.userId);
   }
 
+  @Transactional()
   async leaveGroup(groupId: string, membership: GroupMemberEntity): Promise<void> {
     await this.balanceChecker.assertMemberZero(groupId, membership.id);
 
@@ -72,7 +71,7 @@ export class OwnershipService {
     membership.leftAt = new Date();
     await this.memberRepo.save(membership);
 
-    this.ledgerService.appendSafe({
+    await this.ledgerService.append({
       groupId,
       actorUserId: membership.userId,
       action: LedgerEntryType.MEMBER_REMOVED,

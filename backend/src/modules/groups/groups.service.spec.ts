@@ -58,7 +58,7 @@ describe('GroupsService', () => {
   let labelRepo: jest.Mocked<Repository<GroupLabelEntity>>;
   let labelMapRepo: jest.Mocked<Repository<GroupLabelMapEntity>>;
   let usersService: jest.Mocked<Pick<UsersService, 'findByIds'>>;
-  let ledgerService: jest.Mocked<Pick<LedgerService, 'appendSafe'>>;
+  let ledgerService: jest.Mocked<Pick<LedgerService, 'append'>>;
   let notificationsService: { notifyAfterCommit: jest.Mock<void, [() => Promise<EnqueueInput[]>]> };
   let balanceChecker: jest.Mocked<BalanceChecker>;
 
@@ -84,7 +84,7 @@ describe('GroupsService', () => {
     labelRepo = { find: jest.fn().mockResolvedValue([]) } as unknown as jest.Mocked<Repository<GroupLabelEntity>>;
     labelMapRepo = { find: jest.fn().mockResolvedValue([]) } as unknown as jest.Mocked<Repository<GroupLabelMapEntity>>;
     usersService = { findByIds: jest.fn() };
-    ledgerService = { appendSafe: jest.fn() };
+    ledgerService = { append: jest.fn() };
     notificationsService = { notifyAfterCommit: jest.fn<void, [() => Promise<EnqueueInput[]>]>() };
     balanceChecker = {
       assertAllZero: jest.fn(),
@@ -359,7 +359,7 @@ describe('GroupsService', () => {
         role: 'MEMBER',
         joinedAt: makeMember().joinedAt
       });
-      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+      expect(ledgerService.append).toHaveBeenCalledWith(
         expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'MEMBER_ADDED' })
       );
     });
@@ -415,7 +415,7 @@ describe('GroupsService', () => {
 
       await expect(service.addMember('group-1', 'user-1', 'user-1')).rejects.toThrow(BusinessException);
       expect(memberRepo.save).not.toHaveBeenCalled();
-      expect(ledgerService.appendSafe).not.toHaveBeenCalled();
+      expect(ledgerService.append).not.toHaveBeenCalled();
     });
 
     it('rejects adding a user id that does not exist', async () => {
@@ -450,7 +450,7 @@ describe('GroupsService', () => {
       expect(balanceChecker.assertMemberZero).toHaveBeenCalledWith('group-1', 'member-2');
       const [savedMember] = memberRepo.save.mock.calls[0] as [GroupMemberEntity];
       expect(savedMember.leftAt).toBeInstanceOf(Date);
-      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+      expect(ledgerService.append).toHaveBeenCalledWith(
         expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'MEMBER_REMOVED' })
       );
     });
@@ -495,7 +495,7 @@ describe('GroupsService', () => {
 
       expect(groupRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'ARCHIVED' }));
       expect(result.status).toBe('ARCHIVED');
-      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+      expect(ledgerService.append).toHaveBeenCalledWith(
         expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'GROUP_ARCHIVED' })
       );
     });
@@ -514,7 +514,7 @@ describe('GroupsService', () => {
       expect(balanceChecker.assertAllZero).not.toHaveBeenCalled();
       expect(groupRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'ACTIVE' }));
       expect(result.status).toBe('ACTIVE');
-      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+      expect(ledgerService.append).toHaveBeenCalledWith(
         expect.objectContaining({ groupId: 'group-1', actorUserId: 'user-1', action: 'GROUP_UNARCHIVED' })
       );
     });

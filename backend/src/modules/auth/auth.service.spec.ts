@@ -84,6 +84,7 @@ describe('AuthService', () => {
   let service: AuthService;
   let userRepo: jest.Mocked<Repository<UserEntity>>;
   let refreshTokenRepo: jest.Mocked<Repository<RefreshTokenEntity>>;
+  let jwtService: jest.Mocked<JwtService>;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -98,6 +99,7 @@ describe('AuthService', () => {
     service = module.get(AuthService);
     userRepo = module.get(getRepositoryToken(UserEntity));
     refreshTokenRepo = module.get(getRepositoryToken(RefreshTokenEntity));
+    jwtService = module.get(JwtService);
 
     // Setup mock verifyIdToken mặc định trả token hợp lệ
     mockVerifyIdToken.mockResolvedValue({
@@ -251,6 +253,7 @@ describe('AuthService', () => {
     it('xoay vòng: thu hồi token cũ, cấp token mới', async () => {
       const user = makeUser();
       const storedToken = makeRefreshToken({ user, revokedAt: null });
+      userRepo.findOne.mockResolvedValue(user);
       refreshTokenRepo.findOne.mockResolvedValue(storedToken);
       refreshTokenRepo.save.mockResolvedValue({ ...storedToken, revokedAt: new Date() });
       refreshTokenRepo.create.mockReturnValue(makeRefreshToken());
@@ -259,23 +262,34 @@ describe('AuthService', () => {
 
       // Token cũ phải bị thu hồi
       expect(refreshTokenRepo.save).toHaveBeenCalledWith(expect.objectContaining({ revokedAt: expect.any(Date) }));
+      expect(userRepo.findOne).toHaveBeenCalledWith({
+        where: { id: payload.sub },
+        lock: { mode: 'pessimistic_write' }
+      });
+      expect(refreshTokenRepo.findOne).toHaveBeenCalledWith({
+        where: { tokenHash: expect.any(String) },
+        lock: { mode: 'pessimistic_write' }
+      });
       expect(result).toHaveProperty('accessToken');
       expect(result).toHaveProperty('refreshToken');
     });
 
     it('ném UnauthorizedException khi token đã bị thu hồi (QT-14)', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
       refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken({ revokedAt: new Date() }));
 
       await expect(service.refresh('revoked-token', payload)).rejects.toThrow(UnauthorizedException);
     });
 
     it('ném UnauthorizedException khi token không tìm thấy trong DB', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
       refreshTokenRepo.findOne.mockResolvedValue(null);
 
       await expect(service.refresh('unknown-token', payload)).rejects.toThrow(UnauthorizedException);
     });
 
     it('ném UnauthorizedException khi token đã hết hạn trong DB', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
       const past = new Date(Date.now() - 1000);
       refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken({ expiresAt: past, revokedAt: null }));
 
@@ -283,25 +297,114 @@ describe('AuthService', () => {
     });
 
     it('ném UnauthorizedException khi stored userId không khớp với payload.sub', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
       const storedToken = makeRefreshToken({ userId: 'other-user-uuid' });
       refreshTokenRepo.findOne.mockResolvedValue(storedToken);
 
       await expect(service.refresh('mismatched-user-token', payload)).rejects.toThrow(UnauthorizedException);
     });
+
+    it('không tìm token hoặc cấp token mới cho tài khoản đã khóa', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser({ status: 'LOCKED' }));
+
+      await expect(service.refresh('raw-refresh-token', payload)).rejects.toThrow(
+        new UnauthorizedException('Tài khoản đã bị khóa')
+      );
+      expect(refreshTokenRepo.findOne).not.toHaveBeenCalled();
+      expect(refreshTokenRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('setAccountStatus', () => {
+    it('khóa tài khoản và thu hồi mọi refresh token đang hoạt động', async () => {
+      const user = makeUser();
+      userRepo.findOne.mockResolvedValue(user);
+      userRepo.save.mockResolvedValue({ ...user, status: 'LOCKED' });
+      refreshTokenRepo.update.mockResolvedValue({ affected: 2 } as any);
+
+      await service.setAccountStatus(user.id, 'LOCKED');
+
+      expect(userRepo.findOne).toHaveBeenCalledWith({
+        where: { id: user.id },
+        lock: { mode: 'pessimistic_write' }
+      });
+      expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'LOCKED' }));
+      expect(refreshTokenRepo.update).toHaveBeenCalledWith(
+        { userId: user.id, revokedAt: IsNull() },
+        { revokedAt: expect.any(Date) }
+      );
+    });
+
+    it('mở khóa không phục hồi refresh token đã bị thu hồi', async () => {
+      const user = makeUser();
+      userRepo.findOne.mockResolvedValueOnce(user).mockResolvedValueOnce({ ...user, status: 'LOCKED' });
+      userRepo.save.mockResolvedValue(user);
+      refreshTokenRepo.update.mockResolvedValue({ affected: 1 } as any);
+
+      await service.setAccountStatus(user.id, 'LOCKED');
+      await service.setAccountStatus(user.id, 'ACTIVE');
+
+      userRepo.findOne.mockResolvedValue(user);
+      refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken({ revokedAt: new Date() }));
+
+      await expect(service.refresh('old-refresh-token', { sub: user.id, tokenId: 'old-token-id' })).rejects.toThrow(
+        UnauthorizedException
+      );
+      expect(refreshTokenRepo.update).toHaveBeenCalledTimes(1);
+      expect(refreshTokenRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  it('cấp access token 15 phút và refresh token 7 ngày', async () => {
+    const user = makeUser();
+    userRepo.findOne.mockResolvedValue(user);
+    refreshTokenRepo.create.mockReturnValue(makeRefreshToken());
+    refreshTokenRepo.save.mockImplementation((token) => Promise.resolve(token as RefreshTokenEntity));
+    const now = Date.now();
+
+    await service.googleSignIn('valid-id-token');
+
+    expect(jwtService.sign).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ sub: user.id }),
+      expect.objectContaining({ expiresIn: '15m' })
+    );
+    expect(jwtService.sign).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ sub: user.id }),
+      expect.objectContaining({ expiresIn: '7d' })
+    );
+    const savedRefreshToken = refreshTokenRepo.create.mock.calls[0]?.[0] as Partial<RefreshTokenEntity>;
+    expect(savedRefreshToken.expiresAt?.getTime()).toBeGreaterThanOrEqual(now + 7 * 24 * 60 * 60 * 1000 - 1000);
+    expect(savedRefreshToken.expiresAt?.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 24 * 60 * 60 * 1000 + 1000);
   });
 
   // ── signOut ────────────────────────────────────────────────────────────────
 
   describe('signOut', () => {
     it('cập nhật revoked_at cho token tương ứng', async () => {
+      refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken());
+      userRepo.findOne.mockResolvedValue(makeUser());
       refreshTokenRepo.update.mockResolvedValue({ affected: 1 } as any);
 
       await service.signOut('some-refresh-token');
 
+      expect(userRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 'user-uuid-1' },
+        lock: { mode: 'pessimistic_write' }
+      });
       expect(refreshTokenRepo.update).toHaveBeenCalledWith(
         { tokenHash: expect.any(String), revokedAt: IsNull() },
         { revokedAt: expect.any(Date) }
       );
+    });
+
+    it('token không tồn tại thì không truy vấn cập nhật DB', async () => {
+      refreshTokenRepo.findOne.mockResolvedValue(null);
+
+      await service.signOut('unknown-token');
+
+      expect(refreshTokenRepo.update).not.toHaveBeenCalled();
     });
   });
 
@@ -309,6 +412,7 @@ describe('AuthService', () => {
 
   describe('signOutAll', () => {
     it('thu hồi toàn bộ token của user', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
       refreshTokenRepo.update.mockResolvedValue({ affected: 3 } as any);
 
       await service.signOutAll('user-uuid-1');
@@ -317,6 +421,10 @@ describe('AuthService', () => {
         { userId: 'user-uuid-1', revokedAt: IsNull() },
         { revokedAt: expect.any(Date) }
       );
+      expect(userRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 'user-uuid-1' },
+        lock: { mode: 'pessimistic_write' }
+      });
     });
   });
 });

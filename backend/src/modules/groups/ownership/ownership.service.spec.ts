@@ -28,13 +28,13 @@ describe('OwnershipService', () => {
   let service: OwnershipService;
   let memberRepo: jest.Mocked<Pick<Repository<GroupMemberEntity>, 'findOne' | 'save' | 'count'>>;
   let groupsService: jest.Mocked<Pick<GroupsService, 'getGroupDetail' | 'archiveGroup'>>;
-  let ledgerService: jest.Mocked<Pick<LedgerService, 'appendSafe'>>;
+  let ledgerService: jest.Mocked<Pick<LedgerService, 'append'>>;
   let balanceChecker: jest.Mocked<BalanceChecker>;
 
   beforeEach(() => {
     memberRepo = { findOne: jest.fn(), save: jest.fn(), count: jest.fn() };
     groupsService = { getGroupDetail: jest.fn(), archiveGroup: jest.fn() };
-    ledgerService = { appendSafe: jest.fn() };
+    ledgerService = { append: jest.fn() };
     balanceChecker = {
       assertAllZero: jest.fn(),
       assertMemberZero: jest.fn(),
@@ -85,7 +85,7 @@ describe('OwnershipService', () => {
       expect(owner.role).toBe('MEMBER');
       expect(target.role).toBe('OWNER');
       expect(memberRepo.save).toHaveBeenCalledWith([owner, target]);
-      expect(ledgerService.appendSafe).toHaveBeenCalledWith(
+      expect(ledgerService.append).toHaveBeenCalledWith(
         expect.objectContaining({
           groupId: 'group-1',
           actorUserId: owner.userId,

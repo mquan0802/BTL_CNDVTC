@@ -118,7 +118,7 @@ export class ExpensesController {
   @SwaggerDoc({
     summary: 'Sửa khoản chi (chỉ người tạo, kèm version cho khóa lạc quan)',
     description:
-      'PATCH phải kèm `version` nhận được từ GET gần nhất. Nếu version không khớp trả về 409 VERSION_CONFLICT. Khoản chi LOCKED chỉ sửa được mô tả, danh mục, ảnh hóa đơn (QT-16); muốn sửa số tiền thì tạo khoản chi mới để bù (Mục 7.4). Đổi số tiền/người trả của khoản chi PERCENTAGE/SHARE phải gửi kèm `split`.',
+      'PATCH phải kèm `version` nhận được từ GET gần nhất. Nếu version không khớp trả về 409 VERSION_CONFLICT. Khoản chi LOCKED không thể sửa bất kỳ trường nào; muốn điều chỉnh hãy tạo khoản chi mới để bù. Đổi số tiền/người trả của khoản chi PERCENTAGE/SHARE phải gửi kèm `split`.',
     bodyType: UpdateExpenseDto,
     responseType: ExpenseResponseDto,
     params: [EXPENSE_ID_PARAM]

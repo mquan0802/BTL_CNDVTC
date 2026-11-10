@@ -12,6 +12,9 @@ export class IdempotencyKeyEntity {
   @Column({ name: 'user_id', type: 'uuid' })
   userId: string;
 
+  @Column({ name: 'group_id', type: 'uuid', nullable: true })
+  groupId: string | null;
+
   @Column({ name: 'target_type', type: 'varchar', length: 50 })
   targetType: string;
 

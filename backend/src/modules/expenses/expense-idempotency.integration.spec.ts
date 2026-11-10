@@ -97,6 +97,35 @@ describe('Idempotency-Key khi tạo khoản chi (QT-23) — tích hợp Postgres
     expect(await countExpenses(ctx.groupId)).toBe(1);
   });
 
+  it('cùng người dùng nhưng khác nhóm không thể phát lại khoản chi → 409 IDEMPOTENCY_KEY_REUSED', async () => {
+    const ctx = await setup();
+    await expenses.createExpenseOnce(ctx.groupId, ctx.userIds[0], ctx.dto, ctx.key);
+
+    const [group] = await ds.query<{ id: string }[]>(
+      `INSERT INTO groups (name, created_by) VALUES ($1, $2) RETURNING id`,
+      ['Nhóm khác', ctx.userIds[0]]
+    );
+    const [payer] = await ds.query<{ id: string }[]>(
+      `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'OWNER') RETURNING id`,
+      [group.id, ctx.userIds[0]]
+    );
+    const [participant] = await ds.query<{ id: string }[]>(
+      `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'MEMBER') RETURNING id`,
+      [group.id, ctx.userIds[1]]
+    );
+    const dto = {
+      ...ctx.dto,
+      paidByMemberId: payer.id,
+      split: { kind: 'EQUAL', participants: [payer.id, participant.id] }
+    };
+
+    await expect(expenses.createExpenseOnce(group.id, ctx.userIds[0], dto, ctx.key)).rejects.toMatchObject({
+      errorCode: 'IDEMPOTENCY_KEY_REUSED'
+    });
+    expect(await countExpenses(group.id)).toBe(0);
+    expect(await countExpenses(ctx.groupId)).toBe(1);
+  });
+
   it('không gửi khóa → hành vi như cũ: gửi hai lần ra hai khoản chi', async () => {
     const ctx = await setup();
     await expenses.createExpenseOnce(ctx.groupId, ctx.userIds[0], ctx.dto);

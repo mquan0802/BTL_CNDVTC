@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
@@ -94,9 +94,19 @@ export class AuthService {
   @Transactional()
   async refresh(rawRefreshToken: string, payload: RefreshJwtPayload) {
     const hash = this.hashToken(rawRefreshToken);
+    const user = await this.userRepo.findOne({
+      where: { id: payload.sub },
+      lock: { mode: 'pessimistic_write' }
+    });
+    if (!user) {
+      throw new UnauthorizedException('Refresh token không hợp lệ');
+    }
+
+    this.assertActive(user);
+
     const stored = await this.refreshTokenRepo.findOne({
       where: { tokenHash: hash },
-      relations: ['user']
+      lock: { mode: 'pessimistic_write' }
     });
 
     if (!stored || stored.revokedAt !== null || stored.expiresAt < new Date()) {
@@ -108,25 +118,53 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token không hợp lệ');
     }
 
-    this.assertActive(stored.user);
-
     // Rotation: thu hồi token cũ
     stored.revokedAt = new Date();
     await this.refreshTokenRepo.save(stored);
 
-    return this.issueTokens(stored.user);
+    return this.issueTokens(user);
+  }
+
+  @Transactional()
+  async setAccountStatus(userId: string, status: UserEntity['status']): Promise<void> {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      lock: { mode: 'pessimistic_write' }
+    });
+    if (!user) {
+      throw new NotFoundException('Không tìm thấy tài khoản');
+    }
+
+    user.status = status;
+    await this.userRepo.save(user);
+
+    if (status === 'LOCKED') {
+      await this.refreshTokenRepo.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    }
   }
 
   // ─── Sign-Out ──────────────────────────────────────────────────────────────
 
   /** Thu hồi một refresh token cụ thể (QT-14). */
+  @Transactional()
   async signOut(rawRefreshToken: string): Promise<void> {
     const hash = this.hashToken(rawRefreshToken);
+    const stored = await this.refreshTokenRepo.findOne({ where: { tokenHash: hash } });
+    if (!stored) return;
+    await this.userRepo.findOne({
+      where: { id: stored.userId },
+      lock: { mode: 'pessimistic_write' }
+    });
     await this.refreshTokenRepo.update({ tokenHash: hash, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
   /** Thu hồi toàn bộ refresh token của user — đăng xuất mọi thiết bị (Mục 7.1). */
+  @Transactional()
   async signOutAll(userId: string): Promise<void> {
+    await this.userRepo.findOne({
+      where: { id: userId },
+      lock: { mode: 'pessimistic_write' }
+    });
     await this.refreshTokenRepo.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
@@ -171,8 +209,7 @@ export class AuthService {
       expiresIn: env.auth.jwt.refreshExpiresIn
     });
 
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     await this.refreshTokenRepo.save(
       this.refreshTokenRepo.create({
