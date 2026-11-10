@@ -29,4 +29,11 @@ describe('RecurringController authorization', () => {
     expect(Reflect.getMetadata(REQUIRE_GROUP_ROLE_KEY, createRuleHandler)).toBe('OWNER');
     await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
+
+  it('chỉ chủ nhóm được bấm nhắc nợ', () => {
+    const remindHandler = Object.getOwnPropertyDescriptor(RecurringController.prototype, 'remindDebtors')
+      ?.value as () => void;
+    expect(remindHandler).toBeDefined();
+    expect(Reflect.getMetadata(REQUIRE_GROUP_ROLE_KEY, remindHandler)).toBe('OWNER');
+  });
 });

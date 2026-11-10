@@ -126,7 +126,7 @@ class BroadcastResult {
   final int push;
 }
 
-/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (11 loại).
+/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (12 loại).
 const notificationTypeLabels = <String, String>{
   'DEBT_REMINDER': 'Nhắc nợ',
   'SETTLEMENT_AWAITING_CONFIRMATION': 'Có người báo đã chuyển tiền cho bạn',
@@ -138,6 +138,7 @@ const notificationTypeLabels = <String, String>{
   'EXPENSE_PAID_BY_YOU': 'Có người ghi bạn đã trả tiền',
   'EXPENSE_UPDATED': 'Khoản chi được sửa',
   'RECURRING_EXPENSE_DUE': 'Chi tiêu định kỳ đến hạn',
+  'RECURRING_RULE_PAUSED': 'Lịch định kỳ tạm dừng',
   'SYSTEM_ANNOUNCEMENT': 'Thông báo hệ thống',
 };
 

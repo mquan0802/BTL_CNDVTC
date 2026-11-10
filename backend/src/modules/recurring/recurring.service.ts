@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -8,29 +9,33 @@ import {
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { parseMoney } from 'src/common/money';
-import { CreateExpenseDto, SplitTypeDto } from 'src/modules/expenses/dto/expense.dto';
+import { CreateExpenseDto, CreateExpenseSplitDto, SplitTypeDto } from 'src/modules/expenses/dto/expense.dto';
 import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberRole } from 'src/modules/groups/constants/group-member-role.constant';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { NotificationsService } from 'src/modules/notifications/notifications.service';
+import { DebtRemindersService } from './debt-reminders.service';
 import {
   ConfirmRecurringRunDto,
   CreateRecurringRuleDto,
   PendingRecurringRunResponseDto,
   RecurringRuleResponseDto,
-  RecurringRunResponseDto
+  RecurringRunResponseDto,
+  UpdateRecurringRuleDto
 } from './dto/recurring.dto';
 import { RecurringRuleEntity, RecurringFrequency } from './entities/recurring-rule.entity';
 import { RecurringRunEntity } from './entities/recurring-run.entity';
+import { vietnamDateKey, vietnamDateParts, vietnamTimeParts } from './vietnam-time';
 
-const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const MAX_DUE_RULES_PER_SCAN = 100;
+const RUN_HISTORY_LIMIT = 50;
 const OFFSET_SUFFIX = /(?:Z|[+-]\d{2}:\d{2})$/i;
+const EXPENSE_ONLY_FIELDS = ['category', 'amount', 'paidByMemberId', 'defaultSplit', 'requiresConfirmation'] as const;
 
 interface DueRuleId {
   id: string;
@@ -53,7 +58,8 @@ export class RecurringService implements OnModuleInit {
     @InjectRepository(ExpenseCategoryEntity) private readonly categoryRepo: Repository<ExpenseCategoryEntity>,
     private readonly groupsService: GroupsService,
     private readonly expensesService: ExpensesService,
-    private readonly notificationsService: NotificationsService
+    private readonly notificationsService: NotificationsService,
+    private readonly debtReminders: DebtRemindersService
   ) {}
 
   onModuleInit(): void {
@@ -77,55 +83,111 @@ export class RecurringService implements OnModuleInit {
     dto: CreateRecurringRuleDto
   ): Promise<RecurringRuleResponseDto> {
     await this.groupsService.assertGroupWritable(groupId);
-    const requiresConfirmation = dto.requiresConfirmation ?? true;
-    if (!requiresConfirmation && dto.amount === undefined) {
-      throw new BadRequestException('Quy tắc tự động cần có amount cố định');
-    }
-    if (dto.amount !== undefined && parseMoney(dto.amount) <= 0n) {
-      throw new BadRequestException('Số tiền của quy tắc phải lớn hơn 0');
-    }
-    if (!OFFSET_SUFFIX.test(dto.nextRunAt) || !Number.isFinite(new Date(dto.nextRunAt).getTime())) {
+    const kind = dto.kind ?? 'EXPENSE';
+    const nextRunAt = this.parseNextRunAt(dto.nextRunAt);
+    const rule = this.ruleRepo.create({
+      groupId,
+      kind,
+      title: dto.title.trim(),
+      frequency: dto.cadence,
+      nextRunAt,
+      ...this.schedulePartsOf(nextRunAt),
+      endsOn: dto.endsOn ?? null,
+      categoryId: null,
+      amount: null,
+      defaultSplit: null,
+      defaultSplitType: null,
+      payerMemberId: null,
+      requiresConfirmation: true,
+      isActive: true,
+      pausedAt: null,
+      pauseReason: null,
+      lastRunAt: null,
+      createdBy: actorUserId
+    });
+    if (kind === 'EXPENSE') this.applyExpenseFields(rule, dto);
+    else this.assertNoExpenseFields(dto);
+    await this.validateRule(rule);
+    return this.toRuleResponse(await this.ruleRepo.save(rule));
+  }
+
+  private parseNextRunAt(value: string): Date {
+    const date = new Date(value);
+    if (!OFFSET_SUFFIX.test(value) || !Number.isFinite(date.getTime())) {
       throw new BadRequestException('nextRunAt phải là thời điểm ISO 8601 có múi giờ');
     }
+    return date;
+  }
 
-    const activeMembers = await this.groupsService.getActiveMembers(groupId);
-    const membersById = new Map(activeMembers.map((member) => [member.id, member]));
-    if (!membersById.has(dto.paidByMemberId)) {
-      throw new BadRequestException('Người trả tiền phải là thành viên đang hoạt động của nhóm');
+  private schedulePartsOf(at: Date): { scheduleDay: number; scheduleMonth: number } {
+    const [, scheduleMonth, scheduleDay] = vietnamDateParts(at);
+    return { scheduleDay, scheduleMonth };
+  }
+
+  /** Chép các trường khoản chi có mặt trong dto vào quy tắc. `undefined` = không đổi; `null` ở category = xoá danh mục. */
+  private applyExpenseFields(rule: RecurringRuleEntity, dto: UpdateRecurringRuleDto): void {
+    if (dto.category !== undefined) rule.categoryId = dto.category ?? null;
+    if (dto.amount !== undefined) rule.amount = dto.amount ?? null;
+    if (dto.paidByMemberId !== undefined) rule.payerMemberId = dto.paidByMemberId;
+    if (dto.defaultSplit !== undefined) {
+      rule.defaultSplit = dto.defaultSplit;
+      rule.defaultSplitType = dto.defaultSplit?.kind ?? null;
     }
-    for (const memberId of this.splitMemberIds(dto.defaultSplit)) {
-      if (!membersById.has(memberId)) {
-        throw new BadRequestException(`Thành viên chia tiền ${memberId} không hoạt động trong nhóm`);
+    if (dto.requiresConfirmation !== undefined) rule.requiresConfirmation = dto.requiresConfirmation;
+  }
+
+  private assertNoExpenseFields(dto: UpdateRecurringRuleDto): void {
+    const sent = EXPENSE_ONLY_FIELDS.filter((field) => dto[field] !== undefined && dto[field] !== null);
+    if (sent.length > 0) {
+      throw new BadRequestException(`Lịch nhắc nợ không nhận các trường: ${sent.join(', ')}`);
+    }
+  }
+
+  /** Kiểm toàn bộ cấu hình sau khi tạo/sửa — một chỗ cho cả createRule, updateRule, resumeRule. */
+  private async validateRule(rule: RecurringRuleEntity): Promise<void> {
+    if (rule.endsOn && rule.endsOn < vietnamDateKey(rule.nextRunAt)) {
+      throw new BadRequestException('Ngày kết thúc phải từ lần chạy kế tiếp trở đi');
+    }
+    if (rule.kind === 'DEBT_REMINDER') {
+      if (rule.frequency === 'DAILY') throw new BadRequestException('Lịch nhắc nợ không được chạy hằng ngày');
+      return;
+    }
+
+    if (!rule.payerMemberId || !rule.defaultSplit) {
+      throw new BadRequestException('Quy tắc chi định kỳ cần người phụ trách và cách chia');
+    }
+    if (!rule.requiresConfirmation && !rule.amount) {
+      throw new BadRequestException('Quy tắc tự động cần có amount cố định');
+    }
+    if (rule.amount && parseMoney(rule.amount) <= 0n) {
+      throw new BadRequestException('Số tiền của quy tắc phải lớn hơn 0');
+    }
+    if (rule.defaultSplit.kind === SplitTypeDto.EXACT) {
+      if (rule.requiresConfirmation) {
+        throw new BadRequestException('Khoản cần xác nhận số tiền không chia theo số tiền cố định được');
+      }
+      const sum = Object.values(rule.defaultSplit.amounts ?? {}).reduce(
+        (total: bigint, value: string) => total + parseMoney(value),
+        0n
+      );
+      if (sum !== parseMoney(rule.amount)) {
+        throw new BadRequestException('Tổng các phần chia phải bằng số tiền của quy tắc');
       }
     }
 
-    if (dto.category) {
-      const category = await this.categoryRepo.findOneBy({ id: dto.category, groupId });
+    const activeIds = new Set((await this.groupsService.getActiveMembers(rule.groupId)).map((m) => m.id));
+    if (!activeIds.has(rule.payerMemberId)) {
+      throw new BadRequestException('Người trả tiền phải là thành viên đang hoạt động của nhóm');
+    }
+    for (const memberId of this.splitMemberIds(rule.defaultSplit)) {
+      if (!activeIds.has(memberId)) {
+        throw new BadRequestException(`Thành viên chia tiền ${memberId} không hoạt động trong nhóm`);
+      }
+    }
+    if (rule.categoryId) {
+      const category = await this.categoryRepo.findOneBy({ id: rule.categoryId, groupId: rule.groupId });
       if (!category) throw new BadRequestException('Danh mục không thuộc nhóm này');
     }
-
-    const nextRunAt = new Date(dto.nextRunAt);
-    const [, scheduleMonth, scheduleDay] = this.vietnamDateParts(nextRunAt);
-    const rule = await this.ruleRepo.save(
-      this.ruleRepo.create({
-        groupId,
-        title: dto.title.trim(),
-        categoryId: dto.category ?? null,
-        frequency: dto.cadence,
-        amount: dto.amount ?? null,
-        defaultSplitType: dto.defaultSplit.kind,
-        defaultSplit: dto.defaultSplit,
-        payerMemberId: dto.paidByMemberId,
-        requiresConfirmation,
-        isActive: true,
-        nextRunAt,
-        scheduleDay,
-        scheduleMonth,
-        lastRunAt: null,
-        createdBy: actorUserId
-      })
-    );
-    return this.toRuleResponse(rule);
   }
 
   async listRules(groupId: string): Promise<RecurringRuleResponseDto[]> {
@@ -133,45 +195,118 @@ export class RecurringService implements OnModuleInit {
     return rules.map((rule) => this.toRuleResponse(rule));
   }
 
-  async deleteRule(ruleId: string, actorUserId: string): Promise<void> {
-    const rule = await this.ruleRepo.findOneBy({ id: ruleId });
+  /** Khoá dòng quy tắc trước mọi thao tác ghi của chủ nhóm — cron có thể đang dời next_run_at cùng lúc. */
+  private async lockRuleForOwner(ruleId: string, userId: string): Promise<RecurringRuleEntity> {
+    const rule = await this.ruleRepo.findOne({
+      where: { id: ruleId, isActive: true },
+      lock: { mode: 'pessimistic_write' }
+    });
     if (!rule) throw new NotFoundException('Không tìm thấy quy tắc chi tiêu định kỳ');
-    await this.assertOwner(rule.groupId, actorUserId);
-    if (rule.isActive) {
-      rule.isActive = false;
-      await this.ruleRepo.save(rule);
-    }
+    await this.assertOwner(rule.groupId, userId);
+    return rule;
   }
 
+  @Transactional()
+  async updateRule(
+    ruleId: string,
+    actorUserId: string,
+    dto: UpdateRecurringRuleDto
+  ): Promise<RecurringRuleResponseDto> {
+    const rule = await this.lockRuleForOwner(ruleId, actorUserId);
+    await this.groupsService.assertGroupWritable(rule.groupId);
+    if (dto.title !== undefined) rule.title = dto.title.trim();
+    if (dto.cadence !== undefined) rule.frequency = dto.cadence;
+    if (dto.nextRunAt !== undefined) {
+      rule.nextRunAt = this.parseNextRunAt(dto.nextRunAt);
+      Object.assign(rule, this.schedulePartsOf(rule.nextRunAt));
+    }
+    if (dto.endsOn !== undefined) rule.endsOn = dto.endsOn ?? null;
+    if (rule.kind === 'EXPENSE') this.applyExpenseFields(rule, dto);
+    else this.assertNoExpenseFields(dto);
+    await this.validateRule(rule);
+    return this.toRuleResponse(await this.ruleRepo.save(rule));
+  }
+
+  @Transactional()
+  async pauseRule(ruleId: string, actorUserId: string): Promise<RecurringRuleResponseDto> {
+    const rule = await this.lockRuleForOwner(ruleId, actorUserId);
+    if (!rule.pausedAt) {
+      rule.pausedAt = new Date();
+      rule.pauseReason = null;
+      await this.ruleRepo.save(rule);
+    }
+    return this.toRuleResponse(rule);
+  }
+
+  /** Không bù kỳ lỡ: next_run_at đã qua thì nhảy tới kỳ đầu tiên sau `now`, giữ ngày/giờ gốc. */
+  @Transactional()
+  async resumeRule(ruleId: string, actorUserId: string, now: Date = new Date()): Promise<RecurringRuleResponseDto> {
+    const rule = await this.lockRuleForOwner(ruleId, actorUserId);
+    if (!rule.pausedAt) return this.toRuleResponse(rule);
+    await this.groupsService.assertGroupWritable(rule.groupId);
+
+    if (rule.nextRunAt.getTime() <= now.getTime()) {
+      rule.nextRunAt = this.latestDueOccurrence(rule, now).nextAt;
+    }
+    // Kiểm trước validateRule — nếu không, validateRule báo nhầm "Ngày kết thúc phải từ lần chạy kế tiếp trở đi".
+    if (this.isPastEnd(rule, rule.nextRunAt)) {
+      throw new BadRequestException('Lịch đã quá ngày kết thúc, hãy sửa ngày kết thúc trước khi chạy lại');
+    }
+    await this.validateRule(rule);
+    rule.pausedAt = null;
+    rule.pauseReason = null;
+    return this.toRuleResponse(await this.ruleRepo.save(rule));
+  }
+
+  /**
+   * Ngừng hẳn và skip các kỳ chờ (Đ-5). Thứ tự khoá: quy tắc → kỳ. /confirm và /skip chỉ khoá kỳ, không khoá quy tắc,
+   * nên không có vòng khoá ngược. Ở READ COMMITTED, UPDATE dưới đây chờ /confirm đang chạy commit rồi đánh giá lại
+   * WHERE — kỳ vừa COMPLETED không bị skip nhầm.
+   */
+  @Transactional()
+  async deleteRule(ruleId: string, actorUserId: string): Promise<void> {
+    const rule = await this.ruleRepo.findOne({ where: { id: ruleId }, lock: { mode: 'pessimistic_write' } });
+    if (!rule) throw new NotFoundException('Không tìm thấy quy tắc chi tiêu định kỳ');
+    await this.assertOwner(rule.groupId, actorUserId);
+    if (!rule.isActive) return;
+    rule.isActive = false;
+    await this.ruleRepo.save(rule);
+    await this.runRepo.update({ ruleId: rule.id, status: 'PENDING' }, { status: 'SKIPPED', confirmedBy: actorUserId });
+  }
+
+  async listRuns(ruleId: string, userId: string): Promise<RecurringRunResponseDto[]> {
+    const rule = await this.ruleRepo.findOneBy({ id: ruleId });
+    if (!rule || !(await this.groupsService.getMembership(rule.groupId, userId))) {
+      throw new NotFoundException('Không tìm thấy quy tắc chi tiêu định kỳ');
+    }
+    const runs = await this.runRepo.find({
+      where: { ruleId },
+      order: { scheduledFor: 'DESC' },
+      take: RUN_HISTORY_LIMIT
+    });
+    return runs.map((run) => this.toRunResponse(run));
+  }
+
+  /** Lọc ngay trong SQL theo người phụ trách đang hoạt động (Đ-6) — không đọc kỳ chờ của cả hệ thống. */
   async listPendingRuns(userId: string): Promise<PendingRecurringRunResponseDto[]> {
-    const runs = await this.runRepo.find({ where: { status: 'PENDING' }, order: { scheduledFor: 'ASC' } });
-    if (!runs.length) return [];
-
-    const rules = await this.ruleRepo.findBy({ id: In([...new Set(runs.map((run) => run.ruleId))]) });
-    const rulesById = new Map(rules.map((rule) => [rule.id, rule]));
-    const payerIds = [...new Set(rules.map((rule) => rule.payerMemberId))];
-    const payers = payerIds.length ? await this.memberRepo.findBy({ id: In(payerIds) }) : [];
-    const payerById = new Map(payers.map((member) => [member.id, member]));
-
-    return runs
-      .filter((run) => {
-        const rule = rulesById.get(run.ruleId);
-        const payer = rule ? payerById.get(rule.payerMemberId) : undefined;
-        return rule && payer?.userId === userId && payer.leftAt === null;
-      })
-      .map((run) => {
-        const rule = rulesById.get(run.ruleId);
-        if (!rule) throw new Error(`Thiếu quy tắc ${run.ruleId} của kỳ định kỳ ${run.id}`);
-        return {
-          id: run.id,
-          ruleId: rule.id,
-          groupId: rule.groupId,
-          title: rule.title,
-          periodKey: run.periodKey,
-          scheduledFor: run.scheduledFor,
-          status: 'PENDING' as const
-        };
-      });
+    const rows = await this.runRepo
+      .createQueryBuilder('run')
+      .innerJoin(RecurringRuleEntity, 'rule', 'rule.id = run.ruleId')
+      .innerJoin(GroupMemberEntity, 'payer', 'payer.id = rule.payerMemberId')
+      .select('run.id', 'id')
+      .addSelect('rule.id', 'ruleId')
+      .addSelect('rule.groupId', 'groupId')
+      .addSelect('rule.title', 'title')
+      .addSelect('rule.amount', 'amount')
+      .addSelect('run.periodKey', 'periodKey')
+      .addSelect('run.scheduledFor', 'scheduledFor')
+      .where('run.status = :status', { status: 'PENDING' })
+      .andWhere('rule.isActive = true')
+      .andWhere('payer.userId = :userId', { userId })
+      .andWhere('payer.leftAt IS NULL')
+      .orderBy('run.scheduledFor', 'ASC')
+      .getRawMany<Omit<PendingRecurringRunResponseDto, 'status'>>();
+    return rows.map((row) => ({ ...row, status: 'PENDING' as const }));
   }
 
   @Transactional()
@@ -213,17 +348,14 @@ export class RecurringService implements OnModuleInit {
         .createQueryBuilder('rule')
         .select('rule.id', 'id')
         .where('rule.isActive = :active', { active: true })
+        .andWhere('rule.pausedAt IS NULL')
         .andWhere('rule.nextRunAt <= :now', { now })
         .orderBy('rule.nextRunAt', 'ASC')
         .take(MAX_DUE_RULES_PER_SCAN)
         .getRawMany<DueRuleId>();
 
       for (const { id } of dueRules) {
-        try {
-          await this.processDueRule(id, now);
-        } catch (error) {
-          this.logger.error(`Xử lý quy tắc định kỳ ${id} thất bại`, this.errorDetails(error));
-        }
+        await this.runRule(id, now);
       }
 
       await this.dispatchPendingReminders();
@@ -283,42 +415,128 @@ export class RecurringService implements OnModuleInit {
     );
   }
 
+  /**
+   * Chạy một quy tắc đến hạn. Lỗi nghiệp vụ (HttpException 4xx: thành viên rời nhóm, nhóm lưu trữ, sai cách chia…)
+   * thì tự tạm dừng và báo chủ nhóm — quy tắc rời khỏi tập quét, hết cảnh lỗi lại mỗi phút (Đ-1). Lỗi kỹ thuật
+   * thì chỉ ghi log, phút sau thử lại. Không bao giờ ném ra ngoài.
+   */
+  async runRule(ruleId: string, now: Date): Promise<void> {
+    try {
+      await this.processDueRule(ruleId, now);
+    } catch (error) {
+      if (!this.isBusinessError(error)) {
+        this.logger.error(`Xử lý quy tắc định kỳ ${ruleId} thất bại`, this.errorDetails(error));
+        return;
+      }
+      try {
+        await this.pauseAfterFailure(ruleId, error.message);
+      } catch (pauseError) {
+        this.logger.error(`Tạm dừng quy tắc định kỳ ${ruleId} thất bại`, this.errorDetails(pauseError));
+      }
+    }
+  }
+
+  private isBusinessError(error: unknown): error is HttpException {
+    return error instanceof HttpException && error.getStatus() < 500;
+  }
+
+  private isPastEnd(rule: RecurringRuleEntity, at: Date): boolean {
+    return !!rule.endsOn && vietnamDateKey(at) > rule.endsOn;
+  }
+
+  /**
+   * Giao dịch MỚI sau khi giao dịch của processDueRule đã rollback. Khoá lại quy tắc và kiểm lại trạng thái:
+   * chủ nhóm có thể vừa ngừng/tạm dừng trong khoảng hở giữa hai giao dịch (spec B4, "Khoá và giao dịch" ý 3).
+   */
+  @Transactional()
+  private async pauseAfterFailure(ruleId: string, reason: string): Promise<void> {
+    const rule = await this.ruleRepo.findOne({ where: { id: ruleId }, lock: { mode: 'pessimistic_write' } });
+    if (!rule || !rule.isActive || rule.pausedAt) return;
+
+    rule.pausedAt = new Date();
+    rule.pauseReason = reason.slice(0, 200);
+    await this.ruleRepo.save(rule);
+    this.logger.warn(`Tự tạm dừng quy tắc định kỳ ${rule.id}: ${rule.pauseReason}`);
+
+    this.notificationsService.notifyAfterCommit(async () => {
+      const owners = (await this.groupsService.getActiveMembers(rule.groupId)).filter(
+        (member) => member.role === GroupMemberRole.OWNER
+      );
+      if (owners.length === 0) return [];
+      return [
+        {
+          type: 'RECURRING_RULE_PAUSED' as const,
+          recipientIds: owners.map((member) => member.userId),
+          title: 'Lịch định kỳ đã tạm dừng',
+          body: `${rule.title}: ${rule.pauseReason}. Vào sửa lịch rồi chạy lại.`,
+          data: { type: 'RECURRING_RULE_PAUSED', groupId: rule.groupId, recurringRuleId: rule.id }
+        }
+      ];
+    });
+  }
+
   @Transactional()
   private async processDueRule(ruleId: string, now: Date): Promise<void> {
     const rule = await this.ruleRepo.findOne({
-      where: { id: ruleId, isActive: true },
+      where: { id: ruleId, isActive: true, pausedAt: IsNull() },
       lock: { mode: 'pessimistic_write' }
     });
     if (!rule || rule.nextRunAt.getTime() > now.getTime()) return;
-    if (!rule.defaultSplit) throw new Error(`Quy tắc ${rule.id} chưa có defaultSplit`);
 
     const occurrence = this.latestDueOccurrence(rule, now);
-    const periodKey = occurrence.dueAt.toISOString();
-    const run = await this.runRepo.save(
-      this.runRepo.create({
-        ruleId: rule.id,
-        periodKey,
-        scheduledFor: occurrence.dueAt,
-        status: 'PENDING',
-        expenseId: null,
-        confirmedBy: null
-      })
-    );
+    // Máy chủ tắt qua ngày kết thúc: kỳ gần nhất (chính sách bù kỳ) đã vượt ends_on → ngừng, không sinh kỳ.
+    if (this.isPastEnd(rule, occurrence.dueAt)) {
+      rule.isActive = false;
+      await this.ruleRepo.save(rule);
+      return;
+    }
+    await this.groupsService.assertGroupWritable(rule.groupId);
 
-    if (rule.requiresConfirmation) {
-      this.logger.log(`Kỳ ${run.id} của quy tắc ${rule.id} đang chờ người phụ trách xác nhận`);
+    const periodKey = occurrence.dueAt.toISOString();
+    if (rule.kind === 'DEBT_REMINDER') {
+      // Kỳ COMPLETED không có expense_id — chỉ để màn lịch sử hiện "đã chạy ngày …".
+      await this.runRepo.save(
+        this.runRepo.create({
+          ruleId: rule.id,
+          periodKey,
+          scheduledFor: occurrence.dueAt,
+          status: 'COMPLETED',
+          expenseId: null,
+          confirmedBy: null
+        })
+      );
+      await this.debtReminders.sendDebtReminders(rule.groupId, now);
     } else {
-      if (!rule.amount || parseMoney(rule.amount) <= 0n) {
-        throw new Error(`Quy tắc tự động ${rule.id} thiếu số tiền hợp lệ`);
+      if (!rule.defaultSplit) throw new Error(`Quy tắc ${rule.id} chưa có defaultSplit`);
+      const run = await this.runRepo.save(
+        this.runRepo.create({
+          ruleId: rule.id,
+          periodKey,
+          scheduledFor: occurrence.dueAt,
+          status: 'PENDING',
+          expenseId: null,
+          confirmedBy: null
+        })
+      );
+      if (rule.requiresConfirmation) {
+        this.logger.log(`Kỳ ${run.id} của quy tắc ${rule.id} đang chờ người phụ trách xác nhận`);
+      } else {
+        if (!rule.amount || parseMoney(rule.amount) <= 0n) {
+          throw new Error(`Quy tắc tự động ${rule.id} thiếu số tiền hợp lệ`);
+        }
+        // Actor = người phụ trách (spec B5, Đ-3): người đó sửa/xoá được khoản chi, chủ nhóm nhận EXPENSE_CREATED.
+        const payer = await this.memberRepo.findOneBy({ id: rule.payerMemberId });
+        if (!payer) throw new Error(`Không tìm thấy người phụ trách ${rule.payerMemberId} của quy tắc ${rule.id}`);
+        const expense = await this.createExpenseForRun(rule, run, rule.amount, payer.userId);
+        run.status = 'COMPLETED';
+        run.expenseId = expense.id;
+        await this.runRepo.save(run);
       }
-      const expense = await this.createExpenseForRun(rule, run, rule.amount, rule.createdBy);
-      run.status = 'COMPLETED';
-      run.expenseId = expense.id;
-      await this.runRepo.save(run);
     }
 
     rule.lastRunAt = occurrence.dueAt;
     rule.nextRunAt = occurrence.nextAt;
+    if (this.isPastEnd(rule, occurrence.nextAt)) rule.isActive = false;
     await this.ruleRepo.save(rule);
   }
 
@@ -344,12 +562,12 @@ export class RecurringService implements OnModuleInit {
     if (frequency === 'DAILY') return new Date(from.getTime() + 86_400_000);
     if (frequency === 'WEEKLY') return new Date(from.getTime() + 604_800_000);
 
-    const [localYear, localMonth] = this.vietnamDateParts(from);
+    const [localYear, localMonth] = vietnamDateParts(from);
     const targetYear = frequency === 'YEARLY' ? localYear + 1 : localYear + Number(localMonth === 12);
     const targetMonth = frequency === 'YEARLY' ? scheduleMonth : localMonth === 12 ? 1 : localMonth + 1;
     const daysInTargetMonth = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
     const day = Math.min(scheduleDay, daysInTargetMonth);
-    const [localHour, localMinute, localSecond] = this.vietnamTimeParts(from);
+    const [localHour, localMinute, localSecond] = vietnamTimeParts(from);
 
     return new Date(
       Date.UTC(targetYear, targetMonth - 1, day, localHour - 7, localMinute, localSecond, from.getUTCMilliseconds())
@@ -402,7 +620,7 @@ export class RecurringService implements OnModuleInit {
     await this.assertOwner(rule.groupId, userId);
   }
 
-  private splitMemberIds(split: CreateRecurringRuleDto['defaultSplit']): string[] {
+  private splitMemberIds(split: CreateExpenseSplitDto): string[] {
     const kind = split.kind;
     switch (kind) {
       case SplitTypeDto.EQUAL:
@@ -414,37 +632,6 @@ export class RecurringService implements OnModuleInit {
       case SplitTypeDto.SHARE:
         return Object.keys(split.shares ?? {});
     }
-  }
-
-  private vietnamDateParts(date: Date): [number, number, number] {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: VIETNAM_TIME_ZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).formatToParts(date);
-    const fields = new Map(parts.map((part) => [part.type, part.value]));
-    const year = fields.get('year');
-    const month = fields.get('month');
-    const day = fields.get('day');
-    if (!year || !month || !day) throw new Error('Không thể xác định ngày theo múi giờ Việt Nam');
-    return [Number(year), Number(month), Number(day)];
-  }
-
-  private vietnamTimeParts(date: Date): [number, number, number] {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: VIETNAM_TIME_ZONE,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23'
-    }).formatToParts(date);
-    const fields = new Map(parts.map((part) => [part.type, part.value]));
-    const hour = fields.get('hour');
-    const minute = fields.get('minute');
-    const second = fields.get('second');
-    if (!hour || !minute || !second) throw new Error('Không thể xác định giờ theo múi giờ Việt Nam');
-    return [Number(hour), Number(minute), Number(second)];
   }
 
   private toRuleResponse(rule: RecurringRuleEntity): RecurringRuleResponseDto {
@@ -459,7 +646,11 @@ export class RecurringService implements OnModuleInit {
       paidByMemberId: rule.payerMemberId,
       requiresConfirmation: rule.requiresConfirmation,
       isActive: rule.isActive,
-      nextRunAt: rule.nextRunAt
+      nextRunAt: rule.nextRunAt,
+      kind: rule.kind,
+      endsOn: rule.endsOn,
+      pausedAt: rule.pausedAt,
+      pauseReason: rule.pauseReason
     };
   }
 

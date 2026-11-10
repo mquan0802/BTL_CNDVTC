@@ -36,6 +36,9 @@ import { ListenerDeviceUserEntity } from 'src/modules/payments/entities/listener
 import { ListenerDeviceEntity } from 'src/modules/payments/entities/listener-device.entity';
 import { PaymentIntentEntity } from 'src/modules/payments/entities/payment-intent.entity';
 import { WebhookEventEntity } from 'src/modules/payments/entities/webhook-event.entity';
+import { DebtReminderSendEntity } from 'src/modules/recurring/entities/debt-reminder-send.entity';
+import { RecurringRuleEntity } from 'src/modules/recurring/entities/recurring-rule.entity';
+import { RecurringRunEntity } from 'src/modules/recurring/entities/recurring-run.entity';
 import { SettlementEntity } from 'src/modules/settlements/entities/settlement.entity';
 import { SettlementsService } from 'src/modules/settlements/settlements.service';
 import { UsersService } from 'src/modules/users/users.service';
@@ -82,7 +85,10 @@ const ENTITIES = [
   NotificationEntity,
   NotificationDeliveryEntity,
   AppSettingsEntity,
-  FeedbackEntity
+  FeedbackEntity,
+  RecurringRuleEntity,
+  RecurringRunEntity,
+  DebtReminderSendEntity
 ];
 
 /**

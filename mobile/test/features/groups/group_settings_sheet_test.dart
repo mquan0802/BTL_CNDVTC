@@ -146,9 +146,10 @@ void main() {
     expect(changedCount, 0);
   });
 
-  testWidgets('OWNER thấy đủ mục: duyệt yêu cầu, thêm thành viên, link nhóm, chuyển quyền, rời nhóm', (tester) async {
+  testWidgets('OWNER thấy đủ mục: duyệt yêu cầu, thêm thành viên, link nhóm, lịch định kỳ, chuyển quyền, rời nhóm', (tester) async {
     await pumpSheet(tester, detail: _makeDetail(members: [_makeMember('m1', role: 'OWNER'), _makeMember('m2')]));
 
+    expect(find.text('Lịch định kỳ'), findsOneWidget);
     expect(find.byType(SwitchListTile), findsOneWidget);
     expect(find.text('Thêm thành viên'), findsOneWidget);
     expect(find.text('Link nhóm'), findsOneWidget);
@@ -156,9 +157,10 @@ void main() {
     expect(find.text('Rời nhóm'), findsOneWidget);
   });
 
-  testWidgets('MEMBER chỉ thấy Link nhóm và Rời nhóm', (tester) async {
+  testWidgets('MEMBER chỉ thấy Link nhóm, Lịch định kỳ (chỉ xem) và Rời nhóm', (tester) async {
     await pumpSheet(tester, detail: _makeDetail(myRole: 'MEMBER', members: [_makeMember('m0', role: 'OWNER')]));
 
+    expect(find.text('Lịch định kỳ'), findsOneWidget);
     expect(find.byType(SwitchListTile), findsNothing);
     expect(find.text('Thêm thành viên'), findsNothing);
     expect(find.text('Chuyển quyền trưởng nhóm'), findsNothing);

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { CurrentUser } from 'src/modules/auth/decorators/current-user.decorator';
@@ -14,8 +14,10 @@ import {
   CreateRecurringRuleDto,
   PendingRecurringRunResponseDto,
   RecurringRuleResponseDto,
-  RecurringRunResponseDto
+  RecurringRunResponseDto,
+  UpdateRecurringRuleDto
 } from './dto/recurring.dto';
+import { DebtRemindersService } from './debt-reminders.service';
 import { RecurringService } from './recurring.service';
 
 const GROUP_ID_PARAM = {
@@ -44,7 +46,10 @@ const RUN_ID_PARAM = {
 @UseGuards(JwtAuthGuard)
 @Controller()
 export class RecurringController {
-  constructor(private readonly recurringService: RecurringService) {}
+  constructor(
+    private readonly recurringService: RecurringService,
+    private readonly debtRemindersService: DebtRemindersService
+  ) {}
 
   @Post('groups/:id/recurring-rules')
   @UseGuards(GroupMembershipGuard)
@@ -79,12 +84,54 @@ export class RecurringController {
   @Delete('recurring-rules/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @SwaggerDoc({
-    summary: 'Ngừng quy tắc chi tiêu định kỳ (chủ nhóm)',
+    summary: 'Ngừng hẳn quy tắc định kỳ (chủ nhóm) — bỏ qua các kỳ đang chờ',
     status: 204,
     params: [RULE_ID_PARAM]
   })
   deleteRule(@Param('id') ruleId: string, @CurrentUser() user: UserEntity) {
     return this.recurringService.deleteRule(ruleId, user.id);
+  }
+
+  @Patch('recurring-rules/:id')
+  @SwaggerDoc({
+    summary: 'Sửa quy tắc định kỳ (chủ nhóm) — áp dụng từ kỳ sau, kỳ đang chờ theo cấu hình mới',
+    bodyType: UpdateRecurringRuleDto,
+    responseType: RecurringRuleResponseDto,
+    params: [RULE_ID_PARAM]
+  })
+  updateRule(@Param('id') ruleId: string, @CurrentUser() user: UserEntity, @Body() dto: UpdateRecurringRuleDto) {
+    return this.recurringService.updateRule(ruleId, user.id, dto);
+  }
+
+  @Post('recurring-rules/:id/pause')
+  @SwaggerDoc({
+    summary: 'Tạm dừng quy tắc định kỳ (chủ nhóm) — giữ các kỳ đang chờ',
+    responseType: RecurringRuleResponseDto,
+    params: [RULE_ID_PARAM]
+  })
+  pauseRule(@Param('id') ruleId: string, @CurrentUser() user: UserEntity) {
+    return this.recurringService.pauseRule(ruleId, user.id);
+  }
+
+  @Post('recurring-rules/:id/resume')
+  @SwaggerDoc({
+    summary: 'Chạy lại quy tắc đang tạm dừng (chủ nhóm) — không bù kỳ lỡ',
+    responseType: RecurringRuleResponseDto,
+    params: [RULE_ID_PARAM]
+  })
+  resumeRule(@Param('id') ruleId: string, @CurrentUser() user: UserEntity) {
+    return this.recurringService.resumeRule(ruleId, user.id);
+  }
+
+  @Get('recurring-rules/:id/runs')
+  @SwaggerDoc({
+    summary: 'Lịch sử 50 kỳ gần nhất của một quy tắc (thành viên nhóm)',
+    responseType: RecurringRunResponseDto,
+    isArray: true,
+    params: [RULE_ID_PARAM]
+  })
+  listRuns(@Param('id') ruleId: string, @CurrentUser() user: UserEntity) {
+    return this.recurringService.listRuns(ruleId, user.id);
   }
 
   @Get('recurring-rules/pending')
@@ -116,5 +163,19 @@ export class RecurringController {
   })
   skipRun(@Param('id') runId: string, @CurrentUser() user: UserEntity) {
     return this.recurringService.skipRun(runId, user.id);
+  }
+
+  @Post('groups/:id/debt-reminders')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(GroupMembershipGuard)
+  @RequireRole(GroupMemberRole.OWNER)
+  @SwaggerDoc({
+    summary: 'Nhắc nợ ngay mọi người đang nợ trong nhóm (chủ nhóm)',
+    description: 'Ai đã bị nhắc nợ hôm nay trong nhóm này thì được bỏ qua — tối đa 1 tin mỗi người mỗi ngày.',
+    status: 204,
+    params: [GROUP_ID_PARAM]
+  })
+  remindDebtors(@CurrentMembership() membership: GroupMemberEntity): Promise<void> {
+    return this.debtRemindersService.remindNow(membership.groupId);
   }
 }

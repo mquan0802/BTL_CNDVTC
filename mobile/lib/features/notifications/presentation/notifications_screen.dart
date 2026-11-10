@@ -127,6 +127,7 @@ class _NotificationTile extends StatelessWidget {
         'GROUP_MEMBER_ADDED' => Icons.group_add_rounded,
         'SYSTEM_ANNOUNCEMENT' => Icons.campaign_rounded,
         _ when type.startsWith('SETTLEMENT_') => Icons.payments_rounded,
+        _ when type.startsWith('RECURRING_') => Icons.event_repeat_rounded,
         _ => Icons.receipt_long_rounded,
       };
 }

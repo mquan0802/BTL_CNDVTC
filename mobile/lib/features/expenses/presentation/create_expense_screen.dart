@@ -24,18 +24,25 @@ import '../data/expenses_service.dart';
 import '../domain/split_method.dart';
 
 /// Đọc từ kho cục bộ; bỏ qua trạng thái "chưa từng tải" (null) để form chờ tới khi có dữ liệu.
-final _myGroupsForExpenseProvider = StreamProvider.autoDispose<List<GroupSummary>>(
-  (ref) => ref.watch(groupsRepositoryProvider).watchMyGroups().where((g) => g != null).map((g) => g!),
+final _myGroupsForExpenseProvider =
+    StreamProvider.autoDispose<List<GroupSummary>>(
+  (ref) => ref
+      .watch(groupsRepositoryProvider)
+      .watchMyGroups()
+      .where((g) => g != null)
+      .map((g) => g!),
 );
 
 /// Phát `null` khi kho chưa từng tải nhóm này — khác với G3-6, nơi màn luôn chờ có dữ liệu;
 /// ở đây ngoại tuyến phải báo rõ "cần mạng" thay vì quay mãi (spec G3-7, Mục 6.1).
-final _groupDetailForExpenseProvider = StreamProvider.autoDispose.family<GroupDetail?, String>((ref, groupId) {
+final _groupDetailForExpenseProvider =
+    StreamProvider.autoDispose.family<GroupDetail?, String>((ref, groupId) {
   ref.read(groupSyncEngineProvider).refresh(groupId);
   return ref.watch(groupsRepositoryProvider).watchGroupDetail(groupId);
 });
 
-final _expenseDetailProvider = FutureProvider.autoDispose.family<ExpenseDetail, String>(
+final _expenseDetailProvider =
+    FutureProvider.autoDispose.family<ExpenseDetail, String>(
   (ref, expenseId) {
     ref.refetchOnReconnect();
     return ref.watch(expensesServiceProvider).getExpense(expenseId);
@@ -47,7 +54,12 @@ final _queuedOpProvider = FutureProvider.autoDispose.family<OutboxOp?, String>(
 );
 
 class CreateExpenseScreen extends ConsumerStatefulWidget {
-  const CreateExpenseScreen({this.groupId, this.expenseId, this.pendingLocalId, this.deadLocalId, super.key});
+  const CreateExpenseScreen(
+      {this.groupId,
+      this.expenseId,
+      this.pendingLocalId,
+      this.deadLocalId,
+      super.key});
 
   /// Có sẵn khi mở từ trong một nhóm cụ thể; null khi mở từ Trang chủ (người
   /// dùng tự chọn nhóm trong form).
@@ -63,7 +75,8 @@ class CreateExpenseScreen extends ConsumerStatefulWidget {
   final String? deadLocalId;
 
   @override
-  ConsumerState<CreateExpenseScreen> createState() => _CreateExpenseScreenState();
+  ConsumerState<CreateExpenseScreen> createState() =>
+      _CreateExpenseScreenState();
 }
 
 class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
@@ -118,31 +131,39 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing || _queuedLocalId != null ? 'Sửa khoản chi' : 'Thêm khoản chi'),
+        title: Text(_isEditing || _queuedLocalId != null
+            ? 'Sửa khoản chi'
+            : 'Thêm khoản chi'),
       ),
       body: lockedToGroup
           ? AsyncValueView(
               value: ref.watch(_groupDetailForExpenseProvider(widget.groupId!)),
-              onRetry: () => ref.invalidate(_groupDetailForExpenseProvider(widget.groupId!)),
+              onRetry: () => ref
+                  .invalidate(_groupDetailForExpenseProvider(widget.groupId!)),
               loading: (context) => _formSkeleton(),
               data: (group) {
                 if (group == null) return _groupMissing();
                 if (_isEditing) {
                   return AsyncValueView(
                     value: ref.watch(_expenseDetailProvider(widget.expenseId!)),
-                    onRetry: () => ref.invalidate(_expenseDetailProvider(widget.expenseId!)),
+                    onRetry: () => ref
+                        .invalidate(_expenseDetailProvider(widget.expenseId!)),
                     loading: (context) => _formSkeleton(),
-                    data: (detail) => _buildForm(context, group: group, detail: detail),
+                    data: (detail) =>
+                        _buildForm(context, group: group, detail: detail),
                   );
                 }
                 final queuedId = _queuedLocalId;
-                if (queuedId == null) return _buildForm(context, group: group, detail: null);
+                if (queuedId == null)
+                  return _buildForm(context, group: group, detail: null);
                 return AsyncValueView(
                   value: ref.watch(_queuedOpProvider(queuedId)),
                   loading: (context) => _formSkeleton(),
                   data: (op) {
                     if (op == null) {
-                      return const EmptyStateView(message: 'Khoản chi này đã được gửi lên máy chủ hoặc đã bị xóa');
+                      return const EmptyStateView(
+                          message:
+                              'Khoản chi này đã được gửi lên máy chủ hoặc đã bị xóa');
                     }
                     if (!_prefilled) {
                       _prefillFromBody(op.body);
@@ -165,7 +186,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   /// Kho chưa có nhóm: có mạng thì chờ lượt đồng bộ đầu; ngoại tuyến thì nói rõ cần mạng.
   Widget _groupMissing() => ref.watch(deviceOnlineProvider)
       ? _formSkeleton()
-      : const EmptyStateView(message: 'Cần kết nối mạng một lần để tải nhóm này', icon: Icons.cloud_off_rounded);
+      : const EmptyStateView(
+          message: 'Cần kết nối mạng một lần để tải nhóm này',
+          icon: Icons.cloud_off_rounded);
 
   /// Điền form từ request body đã xếp hàng — giữ được cả % và số suất gốc (khác `_prefillFromDetail`).
   void _prefillFromBody(Map<String, dynamic> body) {
@@ -179,21 +202,23 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     switch (split['kind']) {
       case 'EXACT':
         _splitMethod = SplitMethod.exact;
-        (split['amounts'] as Map<String, dynamic>)
-            .forEach((id, v) => _controllerFor(_exactControllers, id).text = v as String);
+        (split['amounts'] as Map<String, dynamic>).forEach((id, v) =>
+            _controllerFor(_exactControllers, id).text = v as String);
       case 'PERCENTAGE':
         _splitMethod = SplitMethod.percentage;
         (split['percents'] as Map<String, dynamic>).forEach((id, v) {
           final p = v as num;
-          _controllerFor(_percentControllers, id).text = p == p.roundToDouble() ? '${p.toInt()}' : '$p';
+          _controllerFor(_percentControllers, id).text =
+              p == p.roundToDouble() ? '${p.toInt()}' : '$p';
         });
       case 'SHARE':
         _splitMethod = SplitMethod.share;
-        (split['shares'] as Map<String, dynamic>)
-            .forEach((id, v) => _controllerFor(_shareControllers, id).text = v as String);
+        (split['shares'] as Map<String, dynamic>).forEach((id, v) =>
+            _controllerFor(_shareControllers, id).text = v as String);
       default:
         _splitMethod = SplitMethod.equal;
-        _equalParticipants.addAll((split['participants'] as List<dynamic>).cast<String>());
+        _equalParticipants
+            .addAll((split['participants'] as List<dynamic>).cast<String>());
     }
   }
 
@@ -216,7 +241,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
 
   /// Khi chưa có `groupId`: hiện dropdown chọn nhóm trước; sau khi chọn mới
   /// tải chi tiết nhóm (thành viên) để hiện phần còn lại của form.
-  Widget _buildGroupPickerThenForm(BuildContext context, List<GroupSummary> groups) {
+  Widget _buildGroupPickerThenForm(
+      BuildContext context, List<GroupSummary> groups) {
     final selectable = groups.where((g) => g.status != 'ARCHIVED').toList();
 
     return Padding(
@@ -224,14 +250,16 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Thuộc nhóm', style: TextStyle(fontWeight: FontWeight.w600)),
+          const Text('Thuộc nhóm',
+              style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           SafeDropdownFormField<String>(
             initialValue: _selectedGroupId,
             decoration: const InputDecoration(border: OutlineInputBorder()),
             hint: const Text('Chọn nhóm'),
             items: [
-              for (final g in selectable) DropdownMenuItem(value: g.id, child: Text(g.name)),
+              for (final g in selectable)
+                DropdownMenuItem(value: g.id, child: Text(g.name)),
             ],
             onChanged: (value) => setState(() => _selectedGroupId = value),
           ),
@@ -239,10 +267,14 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           if (_selectedGroupId != null)
             Expanded(
               child: AsyncValueView(
-                value: ref.watch(_groupDetailForExpenseProvider(_selectedGroupId!)),
-                onRetry: () => ref.invalidate(_groupDetailForExpenseProvider(_selectedGroupId!)),
+                value: ref
+                    .watch(_groupDetailForExpenseProvider(_selectedGroupId!)),
+                onRetry: () => ref.invalidate(
+                    _groupDetailForExpenseProvider(_selectedGroupId!)),
                 loading: (context) => _formSkeleton(),
-                data: (group) => group == null ? _groupMissing() : _buildForm(context, group: group, detail: null),
+                data: (group) => group == null
+                    ? _groupMissing()
+                    : _buildForm(context, group: group, detail: null),
               ),
             ),
         ],
@@ -276,7 +308,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         _equalParticipants.addAll(detail.shares.map((s) => s.groupMemberId));
       case SplitMethod.exact:
         for (final share in detail.shares) {
-          _controllerFor(_exactControllers, share.groupMemberId).text = share.amount;
+          _controllerFor(_exactControllers, share.groupMemberId).text =
+              share.amount;
         }
       case SplitMethod.percentage:
       case SplitMethod.share:
@@ -288,7 +321,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     }
   }
 
-  Widget _buildForm(BuildContext context, {required GroupDetail group, required ExpenseDetail? detail}) {
+  Widget _buildForm(BuildContext context,
+      {required GroupDetail group, required ExpenseDetail? detail}) {
     if (detail != null && !_prefilled) {
       _prefillFromDetail(detail);
       _prefilled = true;
@@ -305,7 +339,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     // báo lỗi, và các ô nhập PERCENTAGE/SHARE để trống do không điền lại được
     // (xem `_prefillFromDetail`) không được phép khóa nút Lưu ở chế độ này.
     final splitPreview = isLocked ? null : _currentPreview();
-    final hasSplitError = splitPreview != null && (splitPreview.error != null || splitPreview.shares == null);
+    final hasSplitError = splitPreview != null &&
+        (splitPreview.error != null || splitPreview.shares == null);
     final connectivity = ref.watch(connectivityStateProvider);
     final offline = connectivity != ConnectivityState.online;
 
@@ -314,7 +349,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Tên khoản chi', style: TextStyle(fontWeight: FontWeight.w600)),
+          const Text('Tên khoản chi',
+              style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           TextField(
             controller: _titleController,
@@ -324,7 +360,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          const Text('Mô tả (không bắt buộc)', style: TextStyle(fontWeight: FontWeight.w600)),
+          const Text('Mô tả (không bắt buộc)',
+              style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           TextField(
             controller: _descriptionController,
@@ -357,7 +394,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             ),
           ] else ...[
             const SizedBox(height: 16),
-            const Text('Số tiền (VNĐ)', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text('Số tiền (VNĐ)',
+                style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             TextField(
               controller: _amountController,
@@ -367,25 +405,30 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
-            const Text('Người trả tiền', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text('Người trả tiền',
+                style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             SafeDropdownFormField<String>(
               initialValue: _selectedPayerMemberId,
               decoration: const InputDecoration(border: OutlineInputBorder()),
               items: [
-                for (final m in group.members) DropdownMenuItem(value: m.id, child: Text(m.displayName)),
+                for (final m in group.members)
+                  DropdownMenuItem(value: m.id, child: Text(m.displayName)),
               ],
-              onChanged: (value) => setState(() => _selectedPayerMemberId = value),
+              onChanged: (value) =>
+                  setState(() => _selectedPayerMemberId = value),
             ),
             const SizedBox(height: 16),
-            const Text('Thời điểm chi', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text('Thời điểm chi',
+                style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: () => _pickSpentAt(context),
               child: Text(_formatSpentAt(_spentAt)),
             ),
             const SizedBox(height: 20),
-            const Text('Phương thức chia', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text('Phương thức chia',
+                style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -404,12 +447,14 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             _buildSplitSummary(group, splitPreview!),
           ],
           const SizedBox(height: 20),
-          const Text('Ảnh hóa đơn (không bắt buộc)', style: TextStyle(fontWeight: FontWeight.w600)),
+          const Text('Ảnh hóa đơn (không bắt buộc)',
+              style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           if (_pickedReceipt != null)
             Stack(
               children: [
-                Image.file(File(_pickedReceipt!.path), height: 120, fit: BoxFit.cover),
+                Image.file(File(_pickedReceipt!.path),
+                    height: 120, fit: BoxFit.cover),
                 Positioned(
                   right: 0,
                   child: IconButton(
@@ -422,7 +467,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           else if (_existingReceiptUrl != null)
             Stack(
               children: [
-                Image.network(_existingReceiptUrl!, height: 120, fit: BoxFit.cover),
+                Image.network(_existingReceiptUrl!,
+                    height: 120, fit: BoxFit.cover),
                 Positioned(
                   right: 0,
                   child: IconButton(
@@ -446,7 +492,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                   connectivity == ConnectivityState.deviceOffline
                       ? 'Cần mạng để đính kèm ảnh — có thể thêm sau khi đồng bộ'
                       : 'Không kết nối được máy chủ — có thể thêm ảnh sau',
-                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
           ],
@@ -454,9 +502,14 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: (_isSubmitting || hasSplitError) ? null : () => _submit(group),
+              onPressed: (_isSubmitting || hasSplitError)
+                  ? null
+                  : () => _submit(group),
               child: _isSubmitting
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
                   : Text(_isEditing ? 'Lưu thay đổi' : 'Lưu khoản chi'),
             ),
           ),
@@ -481,7 +534,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         _amountController.text.isEmpty ||
         _titleController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Điền đủ tên khoản chi, số tiền và người trả tiền')),
+        const SnackBar(
+            content: Text('Điền đủ tên khoản chi, số tiền và người trả tiền')),
       );
       return;
     }
@@ -499,9 +553,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       }
 
       // Sửa khoản chi ĐÃ đồng bộ: vẫn gọi thẳng API, bắt buộc có mạng (spec G3-7, quyết định 2).
-      final result = await ref.read(expensesServiceProvider).updateExpense(widget.expenseId!, {
+      final result = await ref
+          .read(expensesServiceProvider)
+          .updateExpense(widget.expenseId!, {
         'title': _titleController.text.trim(),
-        if (_descriptionController.text.trim().isNotEmpty) 'description': _descriptionController.text.trim(),
+        if (_descriptionController.text.trim().isNotEmpty)
+          'description': _descriptionController.text.trim(),
         if (receiptUrl != null) 'receiptUrl': receiptUrl,
         'version': _version,
         // LOCKED (QT-16): không được gửi các key này dù giá trị không đổi —
@@ -513,24 +570,34 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           'split': buildSplitPayload(
             method: _splitMethod,
             participants: _equalParticipants.toList(),
-            amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-            percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-            shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+            amounts: _exactControllers
+                .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+            percents: _percentControllers
+                .map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
+            shares: _shareControllers
+                .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
           ),
         },
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu thay đổi')));
-        Navigator.of(context).pop(ExpenseChangeResult(summary: result, wasEdit: true));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Đã lưu thay đổi')));
+        Navigator.of(context)
+            .pop(ExpenseChangeResult(summary: result, wasEdit: true));
       }
     } on OutboxEditRejected catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
     } on Object catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppFailure.fromDio(e).message ?? (_isEditing ? 'Không lưu được thay đổi' : 'Không tạo được khoản chi'),
+              AppFailure.fromDio(e).message ??
+                  (_isEditing
+                      ? 'Không lưu được thay đổi'
+                      : 'Không tạo được khoản chi'),
             ),
           ),
         );
@@ -544,7 +611,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   Future<void> _saveToOutbox(GroupDetail group, String? receiptUrl) async {
     final myUserId = ref.read(userProfileNotifierProvider).value?.id;
     if (myUserId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Chưa tải được hồ sơ, thử lại sau')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chưa tải được hồ sơ, thử lại sau')));
       return;
     }
     final shares = _currentPreview().shares!;
@@ -561,9 +629,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       'split': buildSplitPayload(
         method: _splitMethod,
         participants: _equalParticipants.toList(),
-        amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-        percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-        shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+        amounts: _exactControllers
+            .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+        percents: _percentControllers
+            .map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
+        shares: _shareControllers
+            .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
       ),
     };
     final preview = <String, dynamic>{
@@ -573,27 +644,36 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       'paidByMemberId': _selectedPayerMemberId,
       'spentAt': spentAt,
       'shares': [
-        for (final e in shares.entries) {'groupMemberId': e.key, 'amount': e.value},
+        for (final e in shares.entries)
+          {'groupMemberId': e.key, 'amount': e.value},
       ],
     };
 
     final outbox = ref.read(outboxStoreProvider);
     if (widget.pendingLocalId != null) {
-      await outbox.updatePending(widget.pendingLocalId!, body: body, preview: preview);
+      await outbox.updatePending(widget.pendingLocalId!,
+          body: body, preview: preview);
     } else if (widget.deadLocalId != null) {
       await outbox.revive(widget.deadLocalId!, body: body, preview: preview);
     } else {
-      await outbox.enqueueCreate(groupId: group.id, ownerUserId: myUserId, body: body, preview: preview);
+      await outbox.enqueueCreate(
+          groupId: group.id,
+          ownerUserId: myUserId,
+          body: body,
+          preview: preview);
     }
     unawaited(ref.read(outboxSenderProvider).flush());
 
     if (!mounted) return;
     final message = switch (_connectivity) {
       ConnectivityState.deviceOffline => 'Đã lưu, sẽ đồng bộ khi có mạng',
-      ConnectivityState.serverDown => 'Đã lưu, sẽ đồng bộ khi máy chủ phản hồi lại',
-      ConnectivityState.online => _queuedLocalId != null ? 'Đã lưu thay đổi' : 'Đã thêm khoản chi',
+      ConnectivityState.serverDown =>
+        'Đã lưu, sẽ đồng bộ khi máy chủ phản hồi lại',
+      ConnectivityState.online =>
+        _queuedLocalId != null ? 'Đã lưu thay đổi' : 'Đã thêm khoản chi',
     };
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
     Navigator.of(context).pop();
   }
 
@@ -602,15 +682,18 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   Future<String> _uploadReceipt(XFile file) async {
     final dio = ref.read(dioProvider);
     final bytes = await file.readAsBytes();
-    if (bytes.length > 1024 * 1024) {
-      throw Exception('Ảnh vượt quá giới hạn 1MB');
+    if (bytes.length > 5 * 1024 * 1024) {
+      throw Exception('Ảnh vượt quá giới hạn 5MB');
     }
     final formData = FormData.fromMap({
       'file': MultipartFile.fromBytes(bytes, filename: file.name),
     });
-    final response = await dio.post<Map<String, dynamic>>('/upload/image', data: formData);
+    final response =
+        await dio.post<Map<String, dynamic>>('/upload/image', data: formData);
     final payload = response.data ?? {};
-    final data = payload['data'] is Map<String, dynamic> ? payload['data'] as Map<String, dynamic> : payload;
+    final data = payload['data'] is Map<String, dynamic>
+        ? payload['data'] as Map<String, dynamic>
+        : payload;
     final url = data['secure_url'] as String? ?? data['url'] as String?;
     if (url == null || url.isEmpty) {
       throw Exception('Không lấy được đường dẫn ảnh sau khi tải lên');
@@ -623,7 +706,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   /// chọn ảnh rồi không lưu khoản chi.
   Future<void> _pickReceiptImage() async {
     final picker = ImagePicker();
-    final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    final file =
+        await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
     if (file == null) return;
     setState(() => _pickedReceipt = file);
   }
@@ -661,27 +745,31 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         return Column(
           children: [
             for (final m in group.members)
-              _amountRow(m.displayName, _controllerFor(_exactControllers, m.id)),
+              _amountRow(
+                  m.displayName, _controllerFor(_exactControllers, m.id)),
           ],
         );
       case SplitMethod.percentage:
         return Column(
           children: [
             for (final m in group.members)
-              _percentRow(m.displayName, _controllerFor(_percentControllers, m.id)),
+              _percentRow(
+                  m.displayName, _controllerFor(_percentControllers, m.id)),
           ],
         );
       case SplitMethod.share:
         return Column(
           children: [
             for (final m in group.members)
-              _amountRow(m.displayName, _controllerFor(_shareControllers, m.id)),
+              _amountRow(
+                  m.displayName, _controllerFor(_shareControllers, m.id)),
           ],
         );
     }
   }
 
-  TextEditingController _controllerFor(Map<String, TextEditingController> pool, String memberId) {
+  TextEditingController _controllerFor(
+      Map<String, TextEditingController> pool, String memberId) {
     return pool.putIfAbsent(memberId, () => TextEditingController());
   }
 
@@ -697,7 +785,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               controller: controller,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                  isDense: true, border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -716,9 +805,13 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             width: 90,
             child: TextField(
               controller: controller,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-              decoration: const InputDecoration(isDense: true, suffixText: '%', border: OutlineInputBorder()),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))
+              ],
+              decoration: const InputDecoration(
+                  isDense: true, suffixText: '%', border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -738,9 +831,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       final input = toSplitInput(
         method: _splitMethod,
         participants: _equalParticipants.toList(),
-        amounts: _exactControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-        percents: _percentControllers.map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-        shares: _shareControllers.map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+        amounts: _exactControllers
+            .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+        percents: _percentControllers
+            .map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
+        shares: _shareControllers
+            .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
       );
       final shares = computeShares(amount, _selectedPayerMemberId!, input);
       return (shares: shares, error: null);
@@ -751,7 +847,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     }
   }
 
-  Widget _buildSplitSummary(GroupDetail group, ({Map<String, String>? shares, String? error}) preview) {
+  Widget _buildSplitSummary(GroupDetail group,
+      ({Map<String, String>? shares, String? error}) preview) {
     if (preview.error != null) {
       return Text(preview.error!, style: const TextStyle(color: Colors.red));
     }
@@ -799,11 +896,13 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     );
     if (date == null || !context.mounted) return;
 
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_spentAt));
+    final time = await showTimePicker(
+        context: context, initialTime: TimeOfDay.fromDateTime(_spentAt));
     if (time == null) return;
 
     setState(() {
-      _spentAt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      _spentAt =
+          DateTime(date.year, date.month, date.day, time.hour, time.minute);
     });
   }
 
