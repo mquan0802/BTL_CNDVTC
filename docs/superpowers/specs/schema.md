@@ -202,6 +202,12 @@ Yêu cầu vào nhóm gửi qua deep link, chờ trưởng nhóm duyệt (Mục 
 ### 4.21 `group_settings` (bổ sung sau G0-1, gói quản lý cài đặt nhóm)
 Cấu hình nhóm, quan hệ 1–1 với `groups`, tách bảng riêng để mở rộng thêm setting sau này không đụng vào entity nhóm chính · `group_id` → `groups` (`CASCADE`), **là khóa chính, không có cột `id` riêng** · `join_approval varchar(20) NOT NULL DEFAULT 'REQUIRED'` — `CHECK IN ('REQUIRED','AUTO')`; `REQUIRED` = trưởng nhóm duyệt yêu cầu vào nhóm, `AUTO` = tự động thêm; áp dụng chung cho cả lời mời qua deep link lẫn mã QR · `updated_at`. Migration khởi tạo backfill một dòng `group_settings` cho mỗi `groups` đã có sẵn.
 
+### 4.22 `app_settings` (bổ sung sau G0-1, migration `1757700052000`, spec `2026-11-08-admin-app-settings-design.md`)
+Cài đặt chung do admin sửa (tên, logo, màu chủ đạo) · **bảng một dòng**: `id smallint` khóa chính, `CHECK (id = 1)` · `app_name varchar(50) NOT NULL DEFAULT 'Quản lý chi tiêu nhóm'` · `logo_url text NULL` · `primary_color varchar(7) NOT NULL DEFAULT '#4CAF50'` — giá trị hợp lệ do DTO kiểm theo `contracts/app-colors.json`, không có CHECK trong DB để thêm màu không cần migration · `updated_at timestamptz`. Migration chèn sẵn dòng `id = 1`. Không có khóa ngoại.
+
+### 4.23 `feedbacks` (bổ sung sau G0-1, migration `1757700053000`, spec `2026-11-08-feedback-design.md`)
+Phản hồi và đánh giá người dùng gửi cho admin · `user_id` → `users` (`RESTRICT`) · `rating smallint` `CHECK (rating BETWEEN 1 AND 5)` · `tags text[] NOT NULL DEFAULT '{}'` — mã nhãn, giá trị hợp lệ do DTO kiểm theo `contracts/feedback-tags.json`, không CHECK trong DB · `message varchar(1000) NULL` · `created_at timestamptz(3)` (cursor đi qua `Date` của JS). Index `(created_at DESC, id DESC)`, `(rating, created_at DESC, id DESC)`, `GIN (tags)`.
+
 ---
 
 ## 5. Trạng thái hiện tại

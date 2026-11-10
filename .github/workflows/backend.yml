@@ -64,7 +64,7 @@ jobs:
     name: Deploy to Render
     needs: ci
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: vars.ENABLE_DEPLOY == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     steps:
       - name: Trigger Render Deploy Hook

@@ -1,0 +1,10 @@
+[
+  { "hex": "#4CAF50", "label": "Xanh lá" },
+  { "hex": "#26A69A", "label": "Xanh ngọc" },
+  { "hex": "#42A5F5", "label": "Xanh dương" },
+  { "hex": "#5C6BC0", "label": "Chàm" },
+  { "hex": "#AB47BC", "label": "Tím" },
+  { "hex": "#EC407A", "label": "Hồng" },
+  { "hex": "#FFA726", "label": "Cam" },
+  { "hex": "#8D6E63", "label": "Nâu" }
+]

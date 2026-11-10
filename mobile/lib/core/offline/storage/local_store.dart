@@ -29,9 +29,13 @@ abstract final class Boxes {
   static const outbox = 'outbox';
   static const outboxDead = 'outbox_dead';
 
+  /// Cài đặt chung (tên, logo, màu) — không thuộc tài khoản nào nên không nằm trong [cache]:
+  /// đăng xuất lúc offline thì màn đăng nhập vẫn đúng logo và màu.
+  static const appSettings = 'app_settings';
+
   /// Bản sao dữ liệu máy chủ — phần `clearAll` xóa.
   static const cache = [groups, expenses, settlements, syncMeta, apiCache];
-  static const all = [...cache, outbox, outboxDead];
+  static const all = [...cache, outbox, outboxDead, appSettings];
 
   static String itemKey(String groupId, String id) => '$groupId|$id';
   static String groupPrefix(String groupId) => '$groupId|';

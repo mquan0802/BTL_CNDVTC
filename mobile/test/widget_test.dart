@@ -6,6 +6,8 @@ import 'package:group_expense/core/auth/auth_service.dart';
 import 'package:group_expense/core/auth/token_storage.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
+import 'package:group_expense/features/app_settings/data/app_settings_service.dart';
+import 'package:group_expense/features/app_settings/domain/app_settings.dart';
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
@@ -66,6 +68,39 @@ void main() {
 
     expect(profile.calls, 0);
   });
+
+  testWidgets('màn đăng nhập hiện tên app và dùng màu chủ đạo do admin cấu hình', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(InMemoryLocalStore()),
+          connectivityChangesProvider.overrideWithValue(const Stream<bool>.empty()),
+          tokenStorageProvider.overrideWithValue(FakeTokenStorage()),
+          appSettingsServiceProvider.overrideWithValue(
+            _FakeAppSettingsService(const AppSettings(appName: 'Chia Tiền', logoUrl: null, primaryColor: '#EC407A')),
+          ),
+        ],
+        child: const GroupExpenseApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chia Tiền'), findsOneWidget);
+    final theme = tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!;
+    expect(theme.colorScheme, ColorScheme.fromSeed(seedColor: const Color(0xFFEC407A)));
+  });
+}
+
+class _FakeAppSettingsService implements AppSettingsService {
+  _FakeAppSettingsService(this.settings);
+
+  final AppSettings settings;
+
+  @override
+  Future<AppSettings> get() async => settings;
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 

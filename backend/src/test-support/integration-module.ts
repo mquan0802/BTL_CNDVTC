@@ -5,12 +5,14 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { configureTransactionalContext, createTransactionalDataSource } from 'src/database/transactional.config';
+import { AppSettingsEntity } from 'src/modules/admin/entities/app-settings.entity';
 import { BalancesService } from 'src/modules/balances/balances.service';
 import { SettlementBalanceViewEntity } from 'src/modules/balances/entities/settlement-view.entity';
 import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
 import { ExpenseShareEntity } from 'src/modules/expenses/entities/expense-share.entity';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
 import { IdempotencyKeyEntity } from 'src/modules/expenses/entities/idempotency-key.entity';
+import { FeedbackEntity } from 'src/modules/feedback/entities/feedback.entity';
 import { UserEntity } from 'src/modules/auth/entities/user.entity';
 import { CreateExpenseDto, ExpenseResponseDto } from 'src/modules/expenses/dto/expense.dto';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
@@ -78,7 +80,9 @@ const ENTITIES = [
   DeviceTokenEntity,
   NotificationPreferenceEntity,
   NotificationEntity,
-  NotificationDeliveryEntity
+  NotificationDeliveryEntity,
+  AppSettingsEntity,
+  FeedbackEntity
 ];
 
 /**
