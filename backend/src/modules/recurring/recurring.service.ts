@@ -17,7 +17,7 @@ import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberRole } from 'src/modules/groups/constants/group-member-role.constant';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
-import { PushNotificationsService } from 'src/modules/notifications/push-notifications.service';
+import { NotificationsService } from 'src/modules/notifications/notifications.service';
 import {
   ConfirmRecurringRunDto,
   CreateRecurringRuleDto,
@@ -53,7 +53,7 @@ export class RecurringService implements OnModuleInit {
     @InjectRepository(ExpenseCategoryEntity) private readonly categoryRepo: Repository<ExpenseCategoryEntity>,
     private readonly groupsService: GroupsService,
     private readonly expensesService: ExpensesService,
-    private readonly pushNotifications: PushNotificationsService
+    private readonly notificationsService: NotificationsService
   ) {}
 
   onModuleInit(): void {
@@ -233,11 +233,9 @@ export class RecurringService implements OnModuleInit {
   }
 
   private async dispatchPendingReminders(): Promise<void> {
+    // Kỳ COMPLETED không cần nhắc: createExpenseOnce đã phát EXPENSE_CREATED / EXPENSE_PAID_BY_YOU.
     const pendingRuns = await this.runRepo.find({
-      where: [
-        { status: 'PENDING', notificationSentAt: IsNull() },
-        { status: 'COMPLETED', notificationSentAt: IsNull() }
-      ],
+      where: { status: 'PENDING', notificationSentAt: IsNull() },
       order: { scheduledFor: 'ASC' },
       take: MAX_DUE_RULES_PER_SCAN
     });
@@ -251,51 +249,38 @@ export class RecurringService implements OnModuleInit {
     }
   }
 
+  /**
+   * Đánh dấu đã nhắc rồi giao cho cổng thông báo (QĐ-14): tin vào hộp thư dù người trả chưa có thiết bị,
+   * push đi sau commit nên không giữ khoá dòng trong lúc chờ FCM. Người trả đã rời nhóm thì đánh dấu
+   * luôn mà không gửi — để lượt quét sau không nhặt lại mãi.
+   */
   @Transactional()
   private async dispatchRunNotification(runId: string): Promise<void> {
     const run = await this.runRepo.findOne({
       where: { id: runId },
       lock: { mode: 'pessimistic_write' }
     });
-    if (!run || !['PENDING', 'COMPLETED'].includes(run.status) || run.notificationSentAt) return;
+    if (!run || run.status !== 'PENDING' || run.notificationSentAt) return;
 
     const rule = await this.ruleRepo.findOneBy({ id: run.ruleId });
     if (!rule) throw new Error(`Thiếu quy tắc ${run.ruleId} của kỳ định kỳ ${run.id}`);
-    if (run.status === 'PENDING') {
-      const payer = await this.memberRepo.findOneBy({ id: rule.payerMemberId });
-      if (!payer || payer.leftAt !== null) return;
-      const deliveredCount = await this.pushNotifications.sendToUser(payer.userId, {
-        title: 'Chi tiêu định kỳ đến hạn',
-        body: `${rule.title} đang chờ bạn xác nhận số tiền thực tế.`,
-        data: {
-          type: 'RECURRING_CONFIRMATION',
-          recurringRunId: run.id,
-          ruleId: rule.id,
-          groupId: rule.groupId
-        }
-      });
-      if (deliveredCount === 0) return;
-    } else {
-      const activeMembers = await this.groupsService.getActiveMembers(rule.groupId);
-      const userIds = [...new Set(activeMembers.map((member) => member.userId))];
-      await Promise.all(
-        userIds.map((userId) =>
-          this.pushNotifications.sendToUser(userId, {
-            title: 'Khoản chi định kỳ đã được ghi nhận',
-            body: `${rule.title} đã được thêm vào nhóm.`,
-            data: {
-              type: 'RECURRING_EXPENSE_CREATED',
-              recurringRunId: run.id,
-              ruleId: rule.id,
-              groupId: rule.groupId
-            }
-          })
-        )
-      );
-    }
+    const payer = await this.memberRepo.findOneBy({ id: rule.payerMemberId });
 
     run.notificationSentAt = new Date();
     await this.runRepo.save(run);
+
+    if (!payer || payer.leftAt !== null) return;
+    this.notificationsService.notifyAfterCommit(() =>
+      Promise.resolve([
+        {
+          type: 'RECURRING_EXPENSE_DUE' as const,
+          recipientIds: [payer.userId],
+          title: 'Chi tiêu định kỳ đến hạn',
+          body: `${rule.title} đang chờ bạn xác nhận số tiền thực tế.`,
+          data: { type: 'RECURRING_EXPENSE_DUE', groupId: rule.groupId, recurringRunId: run.id }
+        }
+      ])
+    );
   }
 
   @Transactional()

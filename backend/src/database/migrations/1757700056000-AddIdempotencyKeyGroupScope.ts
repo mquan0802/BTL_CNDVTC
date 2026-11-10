@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddIdempotencyKeyGroupScope1757700029000 implements MigrationInterface {
-  name = 'AddIdempotencyKeyGroupScope1757700029000';
+export class AddIdempotencyKeyGroupScope1757700056000 implements MigrationInterface {
+  name = 'AddIdempotencyKeyGroupScope1757700056000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`ALTER TABLE "idempotency_keys" ADD "group_id" uuid`);

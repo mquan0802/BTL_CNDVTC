@@ -58,12 +58,6 @@ export const env = {
     mainFolder: process.env.MAIN_FOLDER_UPLOAD_CLOUDINARY ?? 'group-expense'
   },
 
-  firebase: {
-    projectId: process.env.FIREBASE_PROJECT_ID || undefined,
-    /** JSON service account trên một dòng. Thiếu → kênh PUSH tự tắt, API vẫn khởi động (QĐ-11). */
-    serviceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? ''
-  },
-
   admin: {
     emails: (process.env.ADMIN_EMAILS ?? '')
       .split(',')
@@ -83,6 +77,11 @@ export const env = {
      * nhờ bảng ref_code_prefixes, và máy học danh sách qua GET /bank-rules/ref-code-prefixes.
      */
     refCodePrefix: process.env.REF_CODE_PREFIX ?? 'BTL'
+  },
+
+  firebase: {
+    /** JSON service account trên một dòng. Thiếu → kênh PUSH tự tắt, API vẫn khởi động (QĐ-11). */
+    serviceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? ''
   },
 
   log: {

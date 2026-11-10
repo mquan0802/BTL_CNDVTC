@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class EnforceLedgerAppendOnly1757700030000 implements MigrationInterface {
-  name = 'EnforceLedgerAppendOnly1757700030000';
+export class EnforceLedgerAppendOnly1757700057000 implements MigrationInterface {
+  name = 'EnforceLedgerAppendOnly1757700057000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

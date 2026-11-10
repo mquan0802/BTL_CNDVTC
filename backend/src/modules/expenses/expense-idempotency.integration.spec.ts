@@ -6,7 +6,7 @@ import { GroupsService } from 'src/modules/groups/groups.service';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
 import { createIntegrationModule, eventually, seedGroup } from 'src/test-support/integration-module';
-import { CreateExpenseDto } from './dto/expense.dto';
+import { CreateExpenseDto, SplitTypeDto } from './dto/expense.dto';
 import { ExpenseEntity } from './entities/expense.entity';
 import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
 import { ExpensesService } from './expenses.service';
@@ -37,7 +37,7 @@ describe('Idempotency-Key khi tạo khoản chi (QT-23) — tích hợp Postgres
       amount: '90000',
       paidByMemberId: g.memberIds[0],
       spentAt: new Date().toISOString(),
-      split: { kind: 'EQUAL', participants: g.memberIds }
+      split: { kind: SplitTypeDto.EQUAL, participants: g.memberIds }
     } as CreateExpenseDto;
     return { ...g, dto, key: randomUUID() };
   }
@@ -116,7 +116,7 @@ describe('Idempotency-Key khi tạo khoản chi (QT-23) — tích hợp Postgres
     const dto = {
       ...ctx.dto,
       paidByMemberId: payer.id,
-      split: { kind: 'EQUAL', participants: [payer.id, participant.id] }
+      split: { kind: SplitTypeDto.EQUAL, participants: [payer.id, participant.id] }
     };
 
     await expect(expenses.createExpenseOnce(group.id, ctx.userIds[0], dto, ctx.key)).rejects.toMatchObject({

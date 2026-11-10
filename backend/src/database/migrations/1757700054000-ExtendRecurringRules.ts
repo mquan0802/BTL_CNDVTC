@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class ExtendRecurringRules1757700027000 implements MigrationInterface {
-  name = 'ExtendRecurringRules1757700027000';
+export class ExtendRecurringRules1757700054000 implements MigrationInterface {
+  name = 'ExtendRecurringRules1757700054000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

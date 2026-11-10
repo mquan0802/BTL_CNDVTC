@@ -4,7 +4,7 @@ import { SplitTypeDto } from 'src/modules/expenses/dto/expense.dto';
 import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
-import { PushNotification, PushNotificationsService } from 'src/modules/notifications/push-notifications.service';
+import { EnqueueInput, NotificationsService } from 'src/modules/notifications/notifications.service';
 import { CreateRecurringRuleDto } from './dto/recurring.dto';
 import { RecurringRuleEntity } from './entities/recurring-rule.entity';
 import { RecurringRunEntity } from './entities/recurring-run.entity';
@@ -105,9 +105,7 @@ function makeHarness(rule: RecurringRuleEntity, run?: RecurringRunEntity) {
     getMembership: jest.fn().mockResolvedValue({ role: 'OWNER' })
   };
   const expensesService = { createExpenseOnce: jest.fn().mockResolvedValue({ id: 'expense-1' }) };
-  const pushNotifications = {
-    sendToUser: jest.fn<Promise<number>, [string, PushNotification]>().mockResolvedValue(1)
-  };
+  const notificationsService = { notifyAfterCommit: jest.fn<void, [() => Promise<EnqueueInput[]>]>() };
   const service = new RecurringService(
     ruleRepo as unknown as Repository<RecurringRuleEntity>,
     runRepo as unknown as Repository<RecurringRunEntity>,
@@ -115,10 +113,10 @@ function makeHarness(rule: RecurringRuleEntity, run?: RecurringRunEntity) {
     categoryRepo as unknown as Repository<ExpenseCategoryEntity>,
     groupsService as unknown as GroupsService,
     expensesService as unknown as ExpensesService,
-    pushNotifications as unknown as PushNotificationsService
+    notificationsService as unknown as NotificationsService
   );
 
-  return { service, ruleRepo, runRepo, memberRepo, groupsService, expensesService, pushNotifications };
+  return { service, ruleRepo, runRepo, memberRepo, groupsService, expensesService, notificationsService };
 }
 
 describe('RecurringService', () => {
@@ -140,19 +138,22 @@ describe('RecurringService', () => {
     );
   });
 
-  it('sends an FCM reminder to the active payer and records successful delivery', async () => {
+  it('queues a RECURRING_EXPENSE_DUE reminder for the active payer and marks the run as notified', async () => {
     const rule = makeRule({ requiresConfirmation: true, amount: null });
     const pending = makeRun({ id: 'generated-run', notificationSentAt: null });
-    const { service, runRepo, pushNotifications } = makeHarness(rule, pending);
+    const { service, runRepo, notificationsService } = makeHarness(rule, pending);
     runRepo.find.mockResolvedValue([pending]);
 
     await service.runDueRules(new Date('2026-04-10T12:00:00.000Z'));
 
-    const [notifiedUserId, notification] = pushNotifications.sendToUser.mock.calls[0];
-    expect(notifiedUserId).toBe(PAYER_ID);
-    expect(notification.data).toEqual(
-      expect.objectContaining({ type: 'RECURRING_CONFIRMATION', recurringRunId: pending.id })
-    );
+    const [build] = notificationsService.notifyAfterCommit.mock.calls[0];
+    await expect(build()).resolves.toEqual([
+      expect.objectContaining({
+        type: 'RECURRING_EXPENSE_DUE',
+        recipientIds: [PAYER_ID],
+        data: { type: 'RECURRING_EXPENSE_DUE', groupId: GROUP_ID, recurringRunId: pending.id }
+      })
+    ]);
     expect(pending.notificationSentAt).toBeInstanceOf(Date);
     expect(runRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({ notificationSentAt: pending.notificationSentAt })
@@ -160,7 +161,20 @@ describe('RecurringService', () => {
 
     await service.runDueRules(new Date('2026-04-10T12:00:00.000Z'));
 
-    expect(pushNotifications.sendToUser).toHaveBeenCalledTimes(1);
+    expect(notificationsService.notifyAfterCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the run as notified without queueing when the payer has left the group', async () => {
+    const rule = makeRule({ requiresConfirmation: true, amount: null });
+    const pending = makeRun({ id: 'generated-run', notificationSentAt: null });
+    const { service, runRepo, memberRepo, notificationsService } = makeHarness(rule, pending);
+    runRepo.find.mockResolvedValue([pending]);
+    memberRepo.findOneBy.mockResolvedValue({ id: PAYER_MEMBER_ID, userId: PAYER_ID, leftAt: new Date() });
+
+    await service.runDueRules(new Date('2026-04-10T12:00:00.000Z'));
+
+    expect(notificationsService.notifyAfterCommit).not.toHaveBeenCalled();
+    expect(pending.notificationSentAt).toBeInstanceOf(Date);
   });
 
   it('makes a due confirmation available to its active responsible member', async () => {
@@ -236,36 +250,6 @@ describe('RecurringService', () => {
     expect(runRepo.save).toHaveBeenCalledTimes(2);
     expect(runRepo.save.mock.calls[0][0]).toMatchObject({ status: 'COMPLETED', expenseId: 'expense-1' });
     expect(rule.nextRunAt).toEqual(new Date('2026-04-11T12:00:00.000Z'));
-  });
-
-  it('notifies active group members when an automatic recurring expense is created', async () => {
-    const rule = makeRule();
-    const createdRun = makeRun({
-      id: 'generated-run',
-      status: 'COMPLETED',
-      expenseId: 'expense-1',
-      notificationSentAt: null
-    });
-    const { service, runRepo, groupsService, pushNotifications } = makeHarness(rule, createdRun);
-    runRepo.find.mockResolvedValue([createdRun]);
-    groupsService.getActiveMembers.mockResolvedValue([
-      { id: OWNER_MEMBER_ID, userId: OWNER_ID },
-      { id: PAYER_MEMBER_ID, userId: PAYER_ID },
-      { id: 'another-member', userId: OWNER_ID }
-    ]);
-
-    await service.runDueRules(new Date('2026-04-10T12:00:00.000Z'));
-
-    expect(pushNotifications.sendToUser).toHaveBeenCalledTimes(2);
-    const [notifiedUserId, notification] = pushNotifications.sendToUser.mock.calls[0];
-    expect(notifiedUserId).toBe(OWNER_ID);
-    expect(notification.data).toEqual({
-      type: 'RECURRING_EXPENSE_CREATED',
-      recurringRunId: createdRun.id,
-      ruleId: rule.id,
-      groupId: rule.groupId
-    });
-    expect(createdRun.notificationSentAt).toBeInstanceOf(Date);
   });
 
   it('does not process overlapping scheduler scans in the same backend instance', async () => {
