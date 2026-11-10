@@ -1,5 +1,5 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
-import { CreateExpenseSplitDto } from 'src/modules/expenses/dto/expense.dto';
+import type { CreateExpenseSplitDto } from '../../expenses/dto/expense.dto';
 
 export type RecurringFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 
