@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_failure.dart';
+import '../../recurring/presentation/recurring_rules_screen.dart';
 import '../data/groups_service.dart';
 import 'add_member_sheet.dart';
 import 'invite_management_sheet.dart';
@@ -137,6 +138,16 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
             onTap: () {
               Navigator.of(context).pop();
               showInviteManagementSheet(context, groupId: widget.group.id, isOwner: isOwner);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.event_repeat_rounded),
+            title: const Text('Lịch định kỳ'),
+            subtitle: Text(isOwner ? 'Tự tạo khoản chi, tự nhắc nợ theo lịch' : 'Xem các lịch của nhóm'),
+            onTap: () {
+              final navigator = Navigator.of(context);
+              navigator.pop();
+              navigator.push(MaterialPageRoute<void>(builder: (_) => RecurringRulesScreen(group: widget.group)));
             },
           ),
           if (isOwner)

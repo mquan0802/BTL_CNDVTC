@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   MinLength,
   Validate,
@@ -18,11 +19,17 @@ import {
   IsMoneyStringConstraint,
   IsValidSplitConstraint
 } from 'src/modules/expenses/dto/expense.dto';
-import { RecurringFrequency } from '../entities/recurring-rule.entity';
+import { RecurringFrequency, RecurringRuleKind } from '../entities/recurring-rule.entity';
 
 export const RECURRING_FREQUENCIES: RecurringFrequency[] = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
+export const RECURRING_KINDS: RecurringRuleKind[] = ['EXPENSE', 'DEBT_REMINDER'];
 
 export class CreateRecurringRuleDto {
+  @ApiPropertyOptional({ enum: RECURRING_KINDS, default: 'EXPENSE' })
+  @IsOptional()
+  @IsEnum(RECURRING_KINDS)
+  kind?: RecurringRuleKind;
+
   @ApiProperty({ example: 'Tiền điện' })
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
@@ -45,26 +52,42 @@ export class CreateRecurringRuleDto {
   @Validate(IsMoneyStringConstraint)
   amount?: string;
 
-  @ApiProperty({ description: 'UUID thành viên được ghi nhận là người trả' })
+  @ApiPropertyOptional({ description: 'UUID thành viên phụ trách — bắt buộc khi kind = EXPENSE' })
+  @IsOptional()
   @IsUUID('4')
-  paidByMemberId: string;
+  paidByMemberId?: string;
 
-  @ApiProperty({ type: CreateExpenseSplitDto })
+  @ApiPropertyOptional({ type: CreateExpenseSplitDto, description: 'Bắt buộc khi kind = EXPENSE' })
+  @IsOptional()
   @IsObject()
   @ValidateNested()
   @Type(() => CreateExpenseSplitDto)
   @Validate(IsValidSplitConstraint)
-  defaultSplit: CreateExpenseSplitDto;
+  defaultSplit?: CreateExpenseSplitDto;
 
-  @ApiPropertyOptional({ default: true })
+  // KHÔNG gán `= true` ở đây: PartialType chép cả giá trị khởi tạo sang UpdateRecurringRuleDto, làm PATCH nào
+  // cũng âm thầm bật lại chế độ cần xác nhận. Mặc định true đặt trong service.
+  @ApiPropertyOptional({ description: 'Mặc định true; chỉ dùng khi kind = EXPENSE' })
   @IsOptional()
   @IsBoolean()
-  requiresConfirmation?: boolean = true;
+  requiresConfirmation?: boolean;
 
   @ApiProperty({ format: 'date-time', description: 'Lần chạy đầu tiên; phải có múi giờ ISO 8601' })
   @IsDateString()
   nextRunAt: string;
+
+  @ApiPropertyOptional({
+    example: '2027-06-30',
+    nullable: true,
+    description: 'Ngày kết thúc theo giờ VN, có tính. Bỏ trống/null = chạy mãi'
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'endsOn phải có dạng YYYY-MM-DD' })
+  @IsDateString({ strict: true })
+  endsOn?: string | null;
 }
+
+export class UpdateRecurringRuleDto extends PartialType(OmitType(CreateRecurringRuleDto, ['kind'] as const)) {}
 
 export class ConfirmRecurringRunDto {
   @ApiProperty({ description: 'Số tiền thực tế (MoneyString)', example: '523400' })
@@ -79,6 +102,9 @@ export class RecurringRuleResponseDto {
 
   @ApiProperty()
   groupId: string;
+
+  @ApiProperty({ enum: RECURRING_KINDS })
+  kind: RecurringRuleKind;
 
   @ApiProperty()
   title: string;
@@ -95,8 +121,8 @@ export class RecurringRuleResponseDto {
   @ApiProperty({ type: CreateExpenseSplitDto, nullable: true })
   defaultSplit: CreateExpenseSplitDto | null;
 
-  @ApiProperty()
-  paidByMemberId: string;
+  @ApiProperty({ nullable: true })
+  paidByMemberId: string | null;
 
   @ApiProperty()
   requiresConfirmation: boolean;
@@ -106,6 +132,15 @@ export class RecurringRuleResponseDto {
 
   @ApiProperty()
   nextRunAt: Date;
+
+  @ApiProperty({ nullable: true, example: '2027-06-30' })
+  endsOn: string | null;
+
+  @ApiProperty({ nullable: true })
+  pausedAt: Date | null;
+
+  @ApiProperty({ nullable: true, description: 'Lý do hệ thống tự tạm dừng; null nếu chủ nhóm tự dừng' })
+  pauseReason: string | null;
 }
 
 export class PendingRecurringRunResponseDto {
@@ -126,6 +161,9 @@ export class PendingRecurringRunResponseDto {
 
   @ApiProperty()
   scheduledFor: Date;
+
+  @ApiProperty({ nullable: true, description: 'Số tiền của quy tắc (MoneyString) — số gợi ý khi nhập số thực tế' })
+  amount: string | null;
 
   @ApiProperty({ enum: ['PENDING'] })
   status: 'PENDING';

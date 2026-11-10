@@ -114,7 +114,8 @@ class ProfileScreen extends ConsumerWidget {
                       onTap: () {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('Tính năng đổi mật khẩu đang phát triển'),
+                            content:
+                                Text('Tính năng đổi mật khẩu đang phát triển'),
                           ),
                         );
                       },
@@ -179,7 +180,8 @@ class ProfileScreen extends ConsumerWidget {
                       iconBgColor: tileIconBg,
                       iconColor: tileIconColor,
                       title: 'Tự động ghi nhận thanh toán',
-                      subtitle: listenerTileSubtitle(ref.watch(listenerStatusProvider).value),
+                      subtitle: listenerTileSubtitle(
+                          ref.watch(listenerStatusProvider).value),
                       titleColor: titleColor,
                       subtitleColor: subtitleColor,
                       onTap: () => context.push(AppRoute.bankListener),
@@ -308,7 +310,8 @@ class ProfileScreen extends ConsumerWidget {
                         titleColor: titleColor,
                         subtitleColor: subtitleColor,
                         onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(builder: (_) => const FeedbackFormScreen()),
+                          MaterialPageRoute(
+                              builder: (_) => const FeedbackFormScreen()),
                         ),
                       ),
                       Divider(height: 1, indent: 64, color: dividerColor),
@@ -406,19 +409,23 @@ class ProfileScreen extends ConsumerWidget {
                   child: CircleAvatar(
                     radius: 40,
                     backgroundColor: primaryGreen.withValues(alpha: 0.1),
-                    backgroundImage: profile.avatarUrl != null && profile.avatarUrl!.isNotEmpty
+                    backgroundImage: profile.avatarUrl != null &&
+                            profile.avatarUrl!.isNotEmpty
                         ? NetworkImage(profile.avatarUrl!)
                         : null,
-                    child: profile.avatarUrl == null || profile.avatarUrl!.isEmpty
-                        ? Text(
-                            profile.name.isNotEmpty ? profile.name[0].toUpperCase() : 'U',
-                            style: TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.bold,
-                              color: primaryGreen,
-                            ),
-                          )
-                        : null,
+                    child:
+                        profile.avatarUrl == null || profile.avatarUrl!.isEmpty
+                            ? Text(
+                                profile.name.isNotEmpty
+                                    ? profile.name[0].toUpperCase()
+                                    : 'U',
+                                style: TextStyle(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.bold,
+                                  color: primaryGreen,
+                                ),
+                              )
+                            : null,
                   ),
                 ),
                 Positioned(
@@ -431,7 +438,8 @@ class ProfileScreen extends ConsumerWidget {
                       shape: BoxShape.circle,
                       border: Border.all(color: cardBg, width: 2),
                     ),
-                    child: const Icon(Icons.edit, size: 14, color: Colors.white),
+                    child:
+                        const Icon(Icons.edit, size: 14, color: Colors.white),
                   ),
                 ),
               ],
@@ -486,7 +494,8 @@ class ProfileScreen extends ConsumerWidget {
                   await Clipboard.setData(ClipboardData(text: deepLink));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Đã sao chép liên kết kết bạn')),
+                      const SnackBar(
+                          content: Text('Đã sao chép liên kết kết bạn')),
                     );
                   }
                 },
@@ -598,9 +607,11 @@ class ProfileScreen extends ConsumerWidget {
                   children: [
                     Tooltip(
                       message: 'Chưa đồng bộ',
-                      child: Icon(Icons.cloud_off_rounded, size: 18, color: subtitleColor),
+                      child: Icon(Icons.cloud_off_rounded,
+                          size: 18, color: subtitleColor),
                     ),
-                    Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    Icon(Icons.chevron_right,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ],
                 )
               : null,
@@ -611,8 +622,9 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   /// 4 số cuối để hiện gợi nhớ mà không phô hết số tài khoản trên danh sách.
-  String _lastDigits(String accountNumber) =>
-      accountNumber.length <= 4 ? accountNumber : accountNumber.substring(accountNumber.length - 4);
+  String _lastDigits(String accountNumber) => accountNumber.length <= 4
+      ? accountNumber
+      : accountNumber.substring(accountNumber.length - 4);
 
   void _showEditPayoutAccountDialog(
     BuildContext context,
@@ -621,7 +633,8 @@ class ProfileScreen extends ConsumerWidget {
   ) {
     showDialog(
       context: context,
-      builder: (dialogContext) => _EditPayoutAccountDialog(currentAccount: currentAccount),
+      builder: (dialogContext) =>
+          _EditPayoutAccountDialog(currentAccount: currentAccount),
     );
   }
 
@@ -672,7 +685,8 @@ class ProfileScreen extends ConsumerWidget {
       builder: (context) {
         final colorScheme = Theme.of(context).colorScheme;
         return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           leading: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -744,7 +758,8 @@ class ProfileScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: Text('Hủy', style: TextStyle(color: colorScheme.onSurfaceVariant)),
+            child: Text('Hủy',
+                style: TextStyle(color: colorScheme.onSurfaceVariant)),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -865,8 +880,8 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   Future<String> _uploadImage(XFile file) async {
     final dio = widget.ref.read(dioProvider);
     final bytes = await file.readAsBytes();
-    if (bytes.length > 1024 * 1024) {
-      throw Exception('Ảnh vượt quá giới hạn 1MB');
+    if (bytes.length > 5 * 1024 * 1024) {
+      throw Exception('Ảnh vượt quá giới hạn 5MB');
     }
     final formData = FormData.fromMap({
       'file': MultipartFile.fromBytes(bytes, filename: file.name),
@@ -948,7 +963,8 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                         decoration: BoxDecoration(
                           color: primaryGreen,
                           shape: BoxShape.circle,
-                          border: Border.all(color: colorScheme.surface, width: 2),
+                          border:
+                              Border.all(color: colorScheme.surface, width: 2),
                         ),
                         child: const Icon(
                           Icons.camera_alt_rounded,
@@ -969,8 +985,11 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                       : 'Chạm vào ảnh để thay đổi'),
               style: TextStyle(
                 fontSize: 12,
-                color: _isUploadingImage ? primaryGreen : colorScheme.onSurfaceVariant,
-                fontWeight: _isUploadingImage ? FontWeight.w600 : FontWeight.normal,
+                color: _isUploadingImage
+                    ? primaryGreen
+                    : colorScheme.onSurfaceVariant,
+                fontWeight:
+                    _isUploadingImage ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
             const SizedBox(height: 20),
@@ -992,8 +1011,11 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _isUploadingImage || _isSaving ? null : () => Navigator.pop(context),
-          child: Text('Hủy', style: TextStyle(color: colorScheme.onSurfaceVariant)),
+          onPressed: _isUploadingImage || _isSaving
+              ? null
+              : () => Navigator.pop(context),
+          child: Text('Hủy',
+              style: TextStyle(color: colorScheme.onSurfaceVariant)),
         ),
         ElevatedButton(
           onPressed: _isUploadingImage || _isSaving ? null : _handleSave,
@@ -1054,10 +1076,12 @@ class _EditPayoutAccountDialog extends ConsumerStatefulWidget {
   final PayoutAccount? currentAccount;
 
   @override
-  ConsumerState<_EditPayoutAccountDialog> createState() => _EditPayoutAccountDialogState();
+  ConsumerState<_EditPayoutAccountDialog> createState() =>
+      _EditPayoutAccountDialogState();
 }
 
-class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDialog> {
+class _EditPayoutAccountDialogState
+    extends ConsumerState<_EditPayoutAccountDialog> {
   late final TextEditingController _accountNumberController;
   late final TextEditingController _accountNameController;
   String? _selectedBankCode;
@@ -1067,8 +1091,10 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
   void initState() {
     super.initState();
     _selectedBankCode = widget.currentAccount?.bankCode;
-    _accountNumberController = TextEditingController(text: widget.currentAccount?.accountNumber ?? '');
-    _accountNameController = TextEditingController(text: widget.currentAccount?.accountName ?? '');
+    _accountNumberController =
+        TextEditingController(text: widget.currentAccount?.accountNumber ?? '');
+    _accountNameController =
+        TextEditingController(text: widget.currentAccount?.accountName ?? '');
   }
 
   @override
@@ -1098,7 +1124,8 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lỗi cập nhật tài khoản nhận tiền: ${userMessage(e)}'),
+            content:
+                Text('Lỗi cập nhật tài khoản nhận tiền: ${userMessage(e)}'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -1127,12 +1154,15 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
             const SizedBox(height: 16),
             banksAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, stack) => Text('Không tải được danh sách ngân hàng: ${userMessage(err)}'),
+              error: (err, stack) => Text(
+                  'Không tải được danh sách ngân hàng: ${userMessage(err)}'),
               data: (banks) => DropdownButtonFormField<String>(
                 initialValue: _selectedBankCode,
-                decoration: const InputDecoration(labelText: 'Ngân hàng', border: OutlineInputBorder()),
+                decoration: const InputDecoration(
+                    labelText: 'Ngân hàng', border: OutlineInputBorder()),
                 items: [
-                  for (final bank in banks) DropdownMenuItem(value: bank.code, child: Text(bank.name)),
+                  for (final bank in banks)
+                    DropdownMenuItem(value: bank.code, child: Text(bank.name)),
                 ],
                 onChanged: (value) => setState(() => _selectedBankCode = value),
               ),
@@ -1142,7 +1172,8 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
               controller: _accountNumberController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Số tài khoản', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                  labelText: 'Số tài khoản', border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
@@ -1170,7 +1201,8 @@ class _EditPayoutAccountDialogState extends ConsumerState<_EditPayoutAccountDial
               ? const SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
                 )
               : const Text('Lưu'),
         ),

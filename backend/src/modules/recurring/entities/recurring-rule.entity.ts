@@ -2,6 +2,7 @@ import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeor
 import type { CreateExpenseSplitDto } from '../../expenses/dto/expense.dto';
 
 export type RecurringFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+export type RecurringRuleKind = 'EXPENSE' | 'DEBT_REMINDER';
 
 @Entity('recurring_rules')
 export class RecurringRuleEntity {
@@ -10,6 +11,9 @@ export class RecurringRuleEntity {
 
   @Column({ name: 'group_id', type: 'uuid' })
   groupId: string;
+
+  @Column({ type: 'varchar', length: 20, default: 'EXPENSE' })
+  kind: RecurringRuleKind;
 
   @Column({ type: 'varchar', length: 200 })
   title: string;
@@ -23,14 +27,14 @@ export class RecurringRuleEntity {
   @Column({ type: 'decimal', precision: 20, scale: 0, nullable: true })
   amount: string | null;
 
-  @Column({ name: 'default_split_type', type: 'varchar', length: 20 })
-  defaultSplitType: string;
+  @Column({ name: 'default_split_type', type: 'varchar', length: 20, nullable: true })
+  defaultSplitType: string | null;
 
   @Column({ name: 'default_split', type: 'jsonb', nullable: true })
   defaultSplit: CreateExpenseSplitDto | null;
 
-  @Column({ name: 'payer_member_id', type: 'uuid' })
-  payerMemberId: string;
+  @Column({ name: 'payer_member_id', type: 'uuid', nullable: true })
+  payerMemberId: string | null;
 
   @Column({ name: 'requires_confirmation', type: 'boolean', default: true })
   requiresConfirmation: boolean;
@@ -52,6 +56,16 @@ export class RecurringRuleEntity {
 
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy: string;
+
+  /** Ngày kết thúc theo giờ VN (`YYYY-MM-DD`, có tính). Postgres trả cột `date` dạng chuỗi — so sánh chuỗi được. */
+  @Column({ name: 'ends_on', type: 'date', nullable: true })
+  endsOn: string | null;
+
+  @Column({ name: 'paused_at', type: 'timestamptz', nullable: true })
+  pausedAt: Date | null;
+
+  @Column({ name: 'pause_reason', type: 'varchar', length: 200, nullable: true })
+  pauseReason: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

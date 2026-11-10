@@ -34,7 +34,7 @@ describe('NotificationSettingsService — tích hợp Postgres thật', () => {
       const result = await settings.getSettings(userId);
 
       expect(result.channels).toEqual([{ key: 'PUSH', label: 'Thông báo đẩy' }]);
-      expect(result.items).toHaveLength(NOTIFICATION_TYPE_KEYS.length); // 1 kênh × 11 loại
+      expect(result.items).toHaveLength(NOTIFICATION_TYPE_KEYS.length); // 1 kênh × 12 loại
       expect(result.items.every((i) => i.enabled)).toBe(true);
     });
 

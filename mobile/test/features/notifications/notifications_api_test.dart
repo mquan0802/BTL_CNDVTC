@@ -178,7 +178,7 @@ void main() {
       expect(routeForNotification({'senderId': 'u1'}), isNull);
     });
 
-    test('nhãn loại: đủ 11 loại của backend; loại lạ thì hiện nguyên mã', () {
+    test('nhãn loại: đủ 12 loại của backend; loại lạ thì hiện nguyên mã', () {
       const backendTypes = [
         'DEBT_REMINDER',
         'SETTLEMENT_AWAITING_CONFIRMATION',
@@ -190,6 +190,7 @@ void main() {
         'EXPENSE_PAID_BY_YOU',
         'EXPENSE_UPDATED',
         'RECURRING_EXPENSE_DUE',
+        'RECURRING_RULE_PAUSED',
         'SYSTEM_ANNOUNCEMENT',
       ];
       for (final type in backendTypes) {
