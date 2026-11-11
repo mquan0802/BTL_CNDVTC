@@ -5,7 +5,7 @@ export class InviteLinkResponseDto {
   @ApiProperty()
   token: string;
 
-  @ApiProperty({ example: 'group_expense://group-invite/abc123' })
+  @ApiProperty({ example: 'https://btl-mobile-app.onrender.com/api/v1/l/invite/abc123' })
   deepLink: string;
 
   @ApiProperty({ nullable: true, description: 'null = vĩnh viễn' })
@@ -22,7 +22,7 @@ export class QrInviteResponseDto {
   @ApiProperty()
   expiresAt: Date;
 
-  @ApiProperty({ example: 'group_expense://group-invite/abc123' })
+  @ApiProperty({ example: 'https://btl-mobile-app.onrender.com/api/v1/l/invite/abc123' })
   qrPayload: string;
 
   @ApiProperty({ enum: ['ACTIVE', 'EXPIRED', 'REVOKED'] })

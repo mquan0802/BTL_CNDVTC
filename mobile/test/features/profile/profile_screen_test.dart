@@ -71,6 +71,9 @@ class FakeProfileService implements ProfileService {
 class FakeFriendsService implements FriendsService {
   @override
   Future<List<Friend>> getFriends() async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Fake để tránh gọi mạng thật khi ProfileScreen tải tài khoản nhận tiền và
@@ -138,7 +141,7 @@ void main() {
       // Verify Header User Info
       expect(find.text('Hồ sơ cá nhân'), findsOneWidget);
       expect(find.text('Nguyễn Văn A'), findsOneWidget);
-      expect(find.textContaining('group_expense.app/u/'), findsOneWidget);
+      expect(find.textContaining('/…/test_id'), findsOneWidget);
       expect(find.text('0 người bạn'), findsOneWidget);
       expect(find.text('Sao chép liên kết'), findsOneWidget);
       expect(find.text('Chia sẻ liên kết'), findsOneWidget);

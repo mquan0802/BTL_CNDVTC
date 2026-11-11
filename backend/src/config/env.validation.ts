@@ -12,6 +12,7 @@ export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string().valid(APP_ENV.DEVELOPMENT, APP_ENV.TEST, APP_ENV.PRODUCTION).default(APP_ENV.DEVELOPMENT),
   PORT: Joi.number().port().default(3000),
   API_PREFIX: Joi.string().default('api/v1'),
+  PUBLIC_URL: Joi.string().uri().allow(''),
 
   // DATABASE_URL (connection string, ví dụ Neon) thay thế được cho cả 4 biến
   // DB_HOST/USERNAME/PASSWORD/NAME — chỉ bắt buộc 4 biến đó khi không có nó.

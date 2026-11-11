@@ -9,20 +9,19 @@ import '../../../core/offline/cache/sync_models.dart';
 import '../../../core/offline/queue/outbox_store.dart';
 import '../../../core/offline/sync/dead_letter_advice.dart';
 import '../../../core/router/app_router.dart';
-import '../data/groups_service.dart';
 
 /// Sheet của một khoản chi chưa lên máy chủ: đang chờ (Sửa / Xóa) hoặc bị từ chối (đề xuất xử lý).
-Future<void> showQueuedExpenseSheet(BuildContext context, {required GroupDetail group, required CachedExpense expense}) =>
+Future<void> showQueuedExpenseSheet(BuildContext context, {required String groupId, required CachedExpense expense}) =>
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (_) => _QueuedExpenseSheet(group: group, expense: expense),
+      builder: (_) => _QueuedExpenseSheet(groupId: groupId, expense: expense),
     );
 
 class _QueuedExpenseSheet extends ConsumerWidget {
-  const _QueuedExpenseSheet({required this.group, required this.expense});
+  const _QueuedExpenseSheet({required this.groupId, required this.expense});
 
-  final GroupDetail group;
+  final String groupId;
   final CachedExpense expense;
 
   String get _localId => expense.summary.id;
@@ -59,7 +58,7 @@ class _QueuedExpenseSheet extends ConsumerWidget {
 
   void _openEditor(BuildContext context, String param) {
     Navigator.of(context).pop();
-    context.push('${AppRoute.createExpense}?groupId=${group.id}&$param=$_localId');
+    context.push('${AppRoute.createExpense}?groupId=$groupId&$param=$_localId');
   }
 
   @override

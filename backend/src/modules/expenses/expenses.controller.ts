@@ -28,6 +28,7 @@ import {
   ExpenseTotalSpentDto,
   UpdateExpenseDto
 } from './dto/expense.dto';
+import { OfflineDiscardDto } from './dto/offline-discard.dto';
 import { ExpensesService } from './expenses.service';
 
 const GROUP_ID_PARAM = {
@@ -115,6 +116,12 @@ export class ExpensesController {
   }
 
   @Patch('expenses/:id')
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Khóa chống trùng (G3-8), 1–128 ký tự, do thiết bị sinh lúc xếp hàng. Gửi lại cùng khóa thì trả trạng thái hiện tại của khoản chi, không ghi thêm. Khóa đã dùng cho thao tác khác → 409 IDEMPOTENCY_KEY_REUSED.'
+  })
   @SwaggerDoc({
     summary: 'Sửa khoản chi (chỉ người tạo, kèm version cho khóa lạc quan)',
     description:
@@ -123,12 +130,22 @@ export class ExpensesController {
     responseType: ExpenseResponseDto,
     params: [EXPENSE_ID_PARAM]
   })
-  updateExpense(@Param('id') expenseId: string, @CurrentUser() user: UserEntity, @Body() dto: UpdateExpenseDto) {
-    return this.expensesService.updateExpense(expenseId, user.id, dto);
+  updateExpense(
+    @Param('id') expenseId: string,
+    @CurrentUser() user: UserEntity,
+    @Body() dto: UpdateExpenseDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined
+  ) {
+    return this.expensesService.updateExpenseOnce(expenseId, user.id, dto, idempotencyKey);
   }
 
   @Delete('expenses/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Khóa chống trùng (G3-8). Gửi lại cùng khóa → 204, không ghi thêm.'
+  })
   @SwaggerDoc({
     summary: 'Xóa mềm khoản chi (chỉ ACTIVE, chỉ người tạo)',
     description:
@@ -136,7 +153,35 @@ export class ExpensesController {
     status: 204,
     params: [EXPENSE_ID_PARAM]
   })
-  deleteExpense(@Param('id') expenseId: string, @CurrentUser() user: UserEntity) {
-    return this.expensesService.deleteExpense(expenseId, user.id);
+  deleteExpense(
+    @Param('id') expenseId: string,
+    @CurrentUser() user: UserEntity,
+    @Headers('idempotency-key') idempotencyKey: string | undefined
+  ) {
+    return this.expensesService.deleteExpenseOnce(expenseId, user.id, idempotencyKey);
+  }
+
+  @Post('expenses/:id/offline-discards')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'Bắt buộc — = localId của thao tác trên máy. Gửi lại cùng khóa → 204, không ghi thêm.'
+  })
+  @SwaggerDoc({
+    summary: 'Ghi nhật ký một thay đổi ngoại tuyến không được áp dụng (chỉ người tạo khoản chi)',
+    description:
+      'Thiết bị gọi khi một thao tác sửa/xóa trong hàng đợi bị loại theo quy tắc xung đột (bên sửa sau thắng, xóa luôn thắng) hoặc người dùng chọn giữ bản máy chủ. Không đổi dữ liệu tài chính; chỉ ghi một dòng EXPENSE_OFFLINE_CHANGE_DISCARDED.',
+    bodyType: OfflineDiscardDto,
+    status: 204,
+    params: [EXPENSE_ID_PARAM]
+  })
+  recordOfflineDiscard(
+    @Param('id') expenseId: string,
+    @CurrentUser() user: UserEntity,
+    @Body() dto: OfflineDiscardDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined
+  ) {
+    return this.expensesService.recordOfflineDiscardOnce(expenseId, user.id, dto, idempotencyKey);
   }
 }

@@ -1,0 +1,70 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/features/expenses/domain/expense_diff.dart';
+
+final _base = <String, dynamic>{
+  'id': 'e1',
+  'title': 'Ăn trưa',
+  'description': null,
+  'amount': '100000',
+  'paidByMemberId': 'm1',
+  'spentAt': '2026-11-01T05:00:00.000Z',
+  'splitType': 'EQUAL',
+  'receiptUrl': null,
+  'status': 'ACTIVE',
+  'version': 3,
+  'shares': [
+    {'groupMemberId': 'm1', 'amount': '50000'},
+    {'groupMemberId': 'm2', 'amount': '50000'},
+  ],
+};
+
+ExpenseFormValues _form({
+  String title = 'Ăn trưa',
+  String description = '',
+  String amount = '100000',
+  String spentAt = '2026-11-01T05:00:00.000Z',
+  Map<String, String>? shares,
+}) =>
+    (
+      title: title,
+      description: description,
+      amount: amount,
+      paidByMemberId: 'm1',
+      spentAt: spentAt,
+      receiptUrl: null,
+      splitType: 'EQUAL',
+      split: {
+        'kind': 'EQUAL',
+        'participants': ['m1', 'm2'],
+      },
+      shares: shares ?? {'m1': '50000', 'm2': '50000'},
+    );
+
+void main() {
+  test('không đổi gì → body rỗng (kể cả ngày ghi khác múi giờ nhưng cùng thời điểm)', () {
+    expect(diffExpenseUpdate(_base, _form(spentAt: '2026-11-01T12:00:00.000+07:00')), isEmpty);
+  });
+
+  test('chỉ đổi tiêu đề và mô tả → body chỉ có hai trường đó', () {
+    expect(diffExpenseUpdate(_base, _form(title: 'Ăn tối', description: 'quán X')),
+        {'title': 'Ăn tối', 'description': 'quán X'});
+  });
+
+  test('đổi số tiền → gửi trọn nhóm tiền (amount, người trả, split)', () {
+    final body = diffExpenseUpdate(_base, _form(amount: '120000', shares: {'m1': '60000', 'm2': '60000'}));
+    expect(body.keys, unorderedEquals(['amount', 'paidByMemberId', 'split']));
+  });
+
+  test('previewForUpdate giữ id/version/status của gốc, lấy giá trị form và phần chia', () {
+    final p = previewForUpdate(_base, _form(title: 'Mới', amount: '120000', shares: {'m1': '60000', 'm2': '60000'}));
+    expect(p['id'], 'e1');
+    expect(p['version'], 3);
+    expect(p['status'], 'ACTIVE');
+    expect(p['title'], 'Mới');
+    expect(p['description'], isNull);
+    expect(p['shares'], [
+      {'groupMemberId': 'm1', 'amount': '60000'},
+      {'groupMemberId': 'm2', 'amount': '60000'},
+    ]);
+  });
+}

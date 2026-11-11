@@ -163,7 +163,8 @@ void main() {
     final sub = outbox.watch().listen(events.add);
     await outbox.beginSend('u1');
     await outbox.abortSend(id);
-    await outbox.remove(id);
+    // Không `remove` được nữa: thao tác đã gửi đi mà chưa rõ kết quả thì bị khóa (spec G3-8, quyết định 5).
+    await outbox.markDead(id, status: 400, code: 'X', message: 'x');
     await pumpEventQueue();
     await sub.cancel();
     expect(events.length, greaterThanOrEqualTo(3));

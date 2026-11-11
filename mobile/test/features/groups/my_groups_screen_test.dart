@@ -17,8 +17,11 @@ class _OfflineStatus extends NetworkStatusNotifier {
 }
 
 class _FakeFriends implements FriendsService {
+  _FakeFriends([this.friends = const []]);
+  final List<Friend> friends;
+
   @override
-  Future<List<Friend>> getFriends() async => const [];
+  Future<List<Friend>> getFriends() async => friends;
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -51,5 +54,47 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nhóm đã lưu'), findsOneWidget);
+  });
+
+  Future<void> openFriendsTab(WidgetTester tester, List<Friend> friends) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {
+      Boxes.listKey: {'items': const []},
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          groupsServiceProvider.overrideWithValue(FakeGroupsService()..listError = connectionError()),
+          syncApiProvider.overrideWithValue(FakeSyncApi()..error = connectionError()),
+          friendsServiceProvider.overrideWithValue(_FakeFriends(friends)),
+          networkStatusProvider.overrideWith(_OfflineStatus.new),
+        ],
+        child: const MaterialApp(home: MyGroupsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bạn bè'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('tab Bạn bè xếp A→Z theo tên bỏ dấu và hiện ngày kết bạn', (tester) async {
+    await openFriendsTab(tester, [
+      const Friend(id: 'u1', displayName: 'Zoe', avatarUrl: null),
+      Friend(id: 'u2', displayName: 'Đức', avatarUrl: null, friendDate: DateTime(2026, 10, 12)),
+      const Friend(id: 'u3', displayName: 'An', avatarUrl: null),
+    ]);
+
+    double y(String name) => tester.getTopLeft(find.text(name)).dy;
+    expect(y('An'), lessThan(y('Đức')));
+    expect(y('Đức'), lessThan(y('Zoe')));
+    expect(find.text('Bạn bè từ 12/10/2026'), findsOneWidget);
+  });
+
+  testWidgets('tab Bạn bè trống mời gửi link kết bạn', (tester) async {
+    await openFriendsTab(tester, const []);
+
+    expect(find.text('Chưa có bạn bè nào'), findsOneWidget);
+    expect(find.text('Mời bạn bè'), findsOneWidget);
   });
 }

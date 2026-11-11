@@ -12,6 +12,10 @@ interface ExpenseRow {
   spent_at: Date;
   status: ExpenseChangeDto['status'];
   revision: string;
+  version: number;
+  split_type: ExpenseChangeDto['splitType'];
+  receipt_url: string | null;
+  updated_at: Date;
   shares: { groupMemberId: string; amount: string }[];
 }
 
@@ -27,7 +31,7 @@ interface SettlementRow {
 
 const EXPENSES_SQL = `
   SELECT e.id, e.title, e.description, e.amount::text AS amount, e.paid_by_member_id, e.created_by,
-         e.spent_at, e.status, e.revision,
+         e.spent_at, e.status, e.revision, e.version, e.split_type, e.receipt_url, e.updated_at,
          COALESCE(
            json_agg(json_build_object('groupMemberId', s.group_member_id, 'amount', s.amount::text)
                     ORDER BY s.group_member_id) FILTER (WHERE s.id IS NOT NULL),
@@ -89,6 +93,10 @@ export class SyncService {
           spentAt: new Date(r.spent_at).toISOString(),
           status: r.status,
           shares: r.shares,
+          version: r.version,
+          splitType: r.split_type,
+          receiptUrl: r.receipt_url,
+          updatedAt: new Date(r.updated_at).toISOString(),
           revision: Number(r.revision)
         })),
         settlements: settlementRows.map((r) => ({

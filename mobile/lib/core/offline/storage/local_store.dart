@@ -48,6 +48,9 @@ abstract final class Boxes {
 
   /// Key trong `sync_meta` cho mốc đồng bộ của danh sách nhóm.
   static const groupsMetaKey = '__groups__';
+
+  /// Độ lệch giờ máy chủ − giờ máy (G3-8), trong `sync_meta`.
+  static const clockKey = '__clock__';
 }
 
 Stream<void> mergeChanges(List<Stream<Object?>> streams) {

@@ -183,6 +183,32 @@ void main() {
     expect(find.text('Hoài đã chuyển quyền trưởng nhóm cho Túc'), findsOneWidget);
   });
 
+  testWidgets('thay đổi ngoại tuyến bị loại: nêu rõ lý do (spec G3-8)', (tester) async {
+    final page = LedgerPage(
+      items: [
+        LedgerEntry(
+          id: 'e9',
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'EXPENSE_OFFLINE_CHANGE_DISCARDED',
+          targetType: 'EXPENSE',
+          targetId: 'x1',
+          beforeData: null,
+          afterData: const {'op': 'UPDATE', 'reason': 'SUPERSEDED'},
+          createdAt: DateTime.now(),
+        ),
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    );
+
+    await _pumpTab(tester, group: _detailWith([_member('u1', 'Hoài')]), page: page);
+
+    expect(find.text('Thay đổi ngoại tuyến không được áp dụng'), findsOneWidget);
+    expect(find.text('Hoài — đã có bản mới hơn'), findsOneWidget);
+  });
+
   testWidgets('tự rời nhóm, không còn trong danh sách thành viên thì hiện tên chung chung', (tester) async {
     final page = LedgerPage(
       items: [

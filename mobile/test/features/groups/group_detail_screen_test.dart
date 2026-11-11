@@ -436,7 +436,7 @@ void main() {
     expect(await outbox.dead('u1'), isEmpty);
   });
 
-  testWidgets('ngoại tuyến: khoản chi đã đồng bộ không sửa được, có giải thích', (tester) async {
+  testWidgets('ngoại tuyến: khoản chi đã đồng bộ vẫn sửa được (vào hàng đợi — spec G3-8)', (tester) async {
     final store = InMemoryLocalStore();
     await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
     await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): expenseJson('e1', 'Ăn trưa', paidBy: 'm1')});
@@ -451,28 +451,38 @@ void main() {
     );
 
     final edit = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.edit_outlined));
-    expect(edit.onPressed, isNull);
-    expect(find.byTooltip('Cần có mạng để sửa khoản chi'), findsOneWidget);
+    expect(edit.onPressed, isNotNull);
+    expect(find.byTooltip('Sửa khoản chi'), findsOneWidget);
   });
 
-  testWidgets('máy có mạng nhưng máy chủ chết: nút sửa vô hiệu, tooltip nói rõ máy chủ chứ không nói "cần mạng"', (tester) async {
-    final store = InMemoryLocalStore();
-    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
-    await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): expenseJson('e1', 'Ăn trưa', paidBy: 'm1')});
-    await _pumpScreen(
-      tester,
-      detail: groupDetail(members: _members),
-      store: store,
-      offline: true,
-      deviceOffline: false,
-      syncApi: FakeSyncApi()..error = connectionError(),
-      groups: FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError(),
-    );
+  Map<String, dynamic> syncedJson() => {...expenseJson('e1', 'Ăn trưa', paidBy: 'm1'), 'version': 1};
 
-    final edit = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.edit_outlined));
-    expect(edit.onPressed, isNull);
-    expect(find.byTooltip('Không kết nối được máy chủ'), findsOneWidget);
-    expect(find.byTooltip('Cần có mạng để sửa khoản chi'), findsNothing);
+  testWidgets('khoản chi đang xung đột → chip "Xung đột"', (tester) async {
+    final store = InMemoryLocalStore();
+    final outbox = OutboxStore(store);
+    await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): syncedJson()});
+    final id = await outbox.enqueueUpdate(
+        groupId: 'g1',
+        ownerUserId: 'u1',
+        base: syncedJson(),
+        body: {'amount': '1'},
+        preview: syncedJson(),
+        clientTimestamp: DateTime.utc(2026));
+    await outbox.markConflict(id, reason: 'EXPENSE_LOCKED', status: 400, message: 'x', server: syncedJson());
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, outbox: outbox);
+
+    expect(find.text('Xung đột'), findsOneWidget);
+  });
+
+  testWidgets('khoản chi chờ xóa → chip "Chờ xóa", không cộng vào tổng', (tester) async {
+    final store = InMemoryLocalStore();
+    final outbox = OutboxStore(store);
+    await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): syncedJson()});
+    await outbox.enqueueDelete(groupId: 'g1', ownerUserId: 'u1', base: syncedJson(), clientTimestamp: DateTime.utc(2026));
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, outbox: outbox);
+
+    expect(find.text('Chờ xóa'), findsOneWidget);
+    expect(find.text('Tổng cộng (0)'), findsOneWidget);
   });
 
   testWidgets('chủ nhóm bấm Nhắc nợ, xác nhận thì gọi API và báo đã gửi', (tester) async {

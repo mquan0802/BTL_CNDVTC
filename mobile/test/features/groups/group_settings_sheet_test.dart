@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/features/groups/data/group_invites_service.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
 import 'package:group_expense/features/groups/presentation/group_settings_sheet.dart';
@@ -78,7 +79,11 @@ void main() {
     leftCount = 0;
   });
 
-  Future<void> pumpSheet(WidgetTester tester, {required GroupDetail detail}) async {
+  Future<void> pumpSheet(
+    WidgetTester tester, {
+    required GroupDetail detail,
+    ConnectivityState connectivity = ConnectivityState.online,
+  }) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -88,6 +93,7 @@ void main() {
         overrides: [
           groupsServiceProvider.overrideWithValue(fake),
           groupInvitesServiceProvider.overrideWithValue(FakeGroupInvitesService()),
+          connectivityStateProvider.overrideWithValue(connectivity),
         ],
         child: MaterialApp(
           home: Scaffold(
@@ -185,6 +191,74 @@ void main() {
     expect(fake.leftGroupIds, isEmpty);
     expect(leftCount, 0);
     expect(find.textContaining('chuyển quyền'), findsOneWidget);
+  });
+
+  // QT-25: mời thành viên, rời nhóm, chuyển quyền… phụ thuộc trạng thái toàn nhóm tại thời
+  // điểm thực, nên khóa sẵn khi không kết nối được — không để bấm rồi mới báo lỗi.
+  group('QT-25: khóa thao tác quản lý nhóm khi không kết nối được', () {
+    const managed = ['Thêm thành viên', 'Link nhóm', 'Chuyển quyền trưởng nhóm', 'Rời nhóm'];
+
+    bool tileEnabled(WidgetTester tester, String title) =>
+        tester.widget<ListTile>(find.ancestor(of: find.text(title), matching: find.byType(ListTile))).enabled;
+
+    testWidgets('máy mất mạng: mọi mục quản lý và công tắc bị khóa, kèm lý do', (tester) async {
+      await pumpSheet(
+        tester,
+        detail: _makeDetail(members: [_makeMember('m1', role: 'OWNER'), _makeMember('m2')]),
+        connectivity: ConnectivityState.deviceOffline,
+      );
+
+      for (final title in managed) {
+        expect(tileEnabled(tester, title), isFalse, reason: title);
+      }
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged, isNull);
+      expect(find.text('Cần có mạng để quản lý nhóm'), findsOneWidget);
+    });
+
+    testWidgets('máy chủ không phản hồi: cũng khóa, nhưng báo đúng lý do', (tester) async {
+      await pumpSheet(
+        tester,
+        detail: _makeDetail(members: [_makeMember('m1', role: 'OWNER'), _makeMember('m2')]),
+        connectivity: ConnectivityState.serverDown,
+      );
+
+      for (final title in managed) {
+        expect(tileEnabled(tester, title), isFalse, reason: title);
+      }
+      expect(find.text('Không kết nối được máy chủ. Vui lòng thử lại sau.'), findsOneWidget);
+      expect(find.text('Cần có mạng để quản lý nhóm'), findsNothing);
+    });
+
+    testWidgets('mất mạng: bấm Rời nhóm không gọi API', (tester) async {
+      await pumpSheet(
+        tester,
+        detail: _makeDetail(myRole: 'MEMBER', members: [_makeMember('m0', role: 'OWNER')]),
+        connectivity: ConnectivityState.deviceOffline,
+      );
+
+      await tester.tap(find.text('Rời nhóm'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rời nhóm?'), findsNothing);
+      expect(fake.leftGroupIds, isEmpty);
+    });
+
+    testWidgets('mất mạng: Lịch định kỳ vẫn mở được (không thuộc QT-25)', (tester) async {
+      await pumpSheet(
+        tester,
+        detail: _makeDetail(members: [_makeMember('m1', role: 'OWNER')]),
+        connectivity: ConnectivityState.deviceOffline,
+      );
+
+      expect(tileEnabled(tester, 'Lịch định kỳ'), isTrue);
+    });
+
+    testWidgets('có mạng: không hiện dòng lý do', (tester) async {
+      await pumpSheet(tester, detail: _makeDetail(members: [_makeMember('m1', role: 'OWNER')]));
+
+      expect(find.text('Cần có mạng để quản lý nhóm'), findsNothing);
+      expect(tileEnabled(tester, 'Rời nhóm'), isTrue);
+    });
   });
 
   testWidgets('OWNER một mình trong nhóm rời nhóm thì gọi leaveGroup', (tester) async {

@@ -11,6 +11,9 @@ class FakeFriendsService implements FriendsService {
 
   @override
   Future<List<Friend>> getFriends() async => friends;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class FakeGroupsService implements GroupsService {
