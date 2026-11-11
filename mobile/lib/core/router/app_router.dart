@@ -12,6 +12,8 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/notifications/presentation/notification_settings_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/share_channels/presentation/link_landing_screens.dart';
+import '../../features/sync/presentation/sync_status_screen.dart';
 import '../auth/auth_service.dart';
 import '../widgets/main_shell.dart';
 import '../widgets/tab_placeholder.dart';
@@ -31,7 +33,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isOnLogin = state.matchedLocation == AppRoute.login;
 
       if (authStatus == AuthStatus.unauthenticated && !isOnLogin) {
-        return AppRoute.login;
+        // Giữ lại trang định mở (VD link mời từ ngoài app) để đăng nhập xong quay về đúng chỗ.
+        // Chỉ lấy path + query: URI từ deep link còn mang scheme/host splitmate://app.
+        final uri = state.uri;
+        final from = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+        if (from == AppRoute.home) return AppRoute.login;
+        return Uri(path: AppRoute.login, queryParameters: {'from': from}).toString();
       }
       if (authStatus == AuthStatus.authenticated && isOnLogin) {
         return AppRoute.home;
@@ -143,6 +150,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           expenseId: state.uri.queryParameters['expenseId'],
           pendingLocalId: state.uri.queryParameters['pendingLocalId'],
           deadLocalId: state.uri.queryParameters['deadLocalId'],
+          conflictLocalId: state.uri.queryParameters['conflictLocalId'],
+          compensateLocalId: state.uri.queryParameters['compensateLocalId'],
         ),
       ),
 
@@ -153,11 +162,30 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const NotificationsScreen(),
       ),
 
+      // ── Trạng thái đồng bộ: thao tác chờ, đang gửi, xung đột (G3-8) ──
+      GoRoute(
+        path: AppRoute.syncStatus,
+        name: 'sync-status',
+        builder: (context, state) => const SyncStatusScreen(),
+      ),
+
       // ── Cài đặt thông báo (ngoài shell, có nút quay lại) ──
       GoRoute(
         path: AppRoute.notificationSettings,
         name: 'notification-settings',
         builder: (context, state) => const NotificationSettingsScreen(),
+      ),
+
+      // ── Mở từ link chia sẻ splitmate://app/... (ngoài shell) ──
+      GoRoute(
+        path: '/invite/:token',
+        name: 'invite-link',
+        builder: (context, state) => InviteLinkScreen(token: state.pathParameters['token']!),
+      ),
+      GoRoute(
+        path: '/friend/:userId',
+        name: 'friend-link',
+        builder: (context, state) => FriendLinkScreen(userId: state.pathParameters['userId']!),
       ),
 
       // >>> Các route của từng tính năng được thêm vào đây <<<
@@ -184,5 +212,6 @@ class AppRoute {
   static const String bankListener = '/bank-listener';
   static const String createExpense = '/expenses/new';
   static const String notifications = '/notifications';
+  static const String syncStatus = '/sync-status';
   static const String notificationSettings = '/notification-settings';
 }

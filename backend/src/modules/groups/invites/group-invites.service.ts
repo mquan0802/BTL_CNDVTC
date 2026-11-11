@@ -4,6 +4,7 @@ import { randomBytes } from 'crypto';
 import { IsNull, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from '../../../common/exceptions/business.exception';
+import { appLinkUrl } from '../../app-links/app-links.controller';
 import { GroupMemberEntity } from '../entities/group-member.entity';
 import { GroupEntity } from '../entities/group.entity';
 import { GroupsService } from '../groups.service';
@@ -18,8 +19,8 @@ import type {
 } from './interfaces/invite.interface';
 import { JoinRequestsService } from './join-requests.service';
 
-/** Định dạng thống nhất với G2-8 — xem contracts/README.md. */
-export const INVITE_DEEP_LINK_PREFIX = 'group_expense://group-invite/';
+/** Link https qua trang trung gian `/l/invite/:token` — xem contracts/README.md. */
+export const INVITE_DEEP_LINK_PREFIX = appLinkUrl('invite', '');
 export const QR_MAX_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
 @Injectable()

@@ -27,10 +27,14 @@ import {
   SplitTypeDto,
   UpdateExpenseDto
 } from './dto/expense.dto';
+import { OfflineDiscardDto } from './dto/offline-discard.dto';
 import { ExpenseCategoryEntity } from './entities/expense-category.entity';
 import { ExpenseEntity, SplitType } from './entities/expense.entity';
 import { ExpenseShareEntity } from './entities/expense-share.entity';
 import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
+
+/** `idempotency_keys.target_type` của các thao tác trên một khoản chi đã có (G3-8). */
+type ExpenseChangeKeyType = 'EXPENSE_UPDATE' | 'EXPENSE_DELETE' | 'EXPENSE_OFFLINE_DISCARD';
 
 @Injectable()
 export class ExpensesService {
@@ -56,12 +60,7 @@ export class ExpensesService {
     idempotencyKey?: string
   ): Promise<ExpenseResponseDto> {
     if (idempotencyKey === undefined) return this.createExpense(groupId, actorUserId, dto);
-    if (idempotencyKey.length === 0 || idempotencyKey.length > 128) {
-      throw new BusinessException(
-        ExpenseErrorCode.INVALID_IDEMPOTENCY_KEY,
-        'Idempotency-Key phải dài từ 1 đến 128 ký tự'
-      );
-    }
+    this.assertIdempotencyKeyFormat(idempotencyKey);
     try {
       return await this.createExpense(groupId, actorUserId, dto, idempotencyKey);
     } catch (error) {
@@ -204,9 +203,97 @@ export class ExpensesService {
     return this.toResponse(expense, expense.shares ?? []);
   }
 
+  /**
+   * Sửa khoản chi có `Idempotency-Key` (G3-8): gửi lại cùng khóa trả trạng thái hiện tại, không ghi thêm —
+   * kể cả khi `version` gửi lên đã cũ vì chính lần trước đã tăng nó (ca mất phản hồi).
+   */
+  async updateExpenseOnce(
+    expenseId: string,
+    actorUserId: string,
+    dto: UpdateExpenseDto,
+    idempotencyKey?: string
+  ): Promise<ExpenseResponseDto> {
+    if (idempotencyKey === undefined) return this.updateExpense(expenseId, actorUserId, dto);
+    this.assertIdempotencyKeyFormat(idempotencyKey);
+    try {
+      return await this.updateExpense(expenseId, actorUserId, dto, idempotencyKey);
+    } catch (error) {
+      if (!this.isIdempotencyKeyConflict(error)) throw error;
+      if (!(await this.findIdempotentChange(idempotencyKey, actorUserId, expenseId, 'EXPENSE_UPDATE'))) throw error;
+      return this.getExpenseDetail(expenseId, actorUserId);
+    }
+  }
+
+  async deleteExpenseOnce(expenseId: string, actorUserId: string, idempotencyKey?: string): Promise<void> {
+    if (idempotencyKey === undefined) return this.deleteExpense(expenseId, actorUserId);
+    this.assertIdempotencyKeyFormat(idempotencyKey);
+    try {
+      await this.deleteExpense(expenseId, actorUserId, idempotencyKey);
+    } catch (error) {
+      if (!this.isIdempotencyKeyConflict(error)) throw error;
+      if (!(await this.findIdempotentChange(idempotencyKey, actorUserId, expenseId, 'EXPENSE_DELETE'))) throw error;
+    }
+  }
+
+  /** Ghi nhật ký một thay đổi ngoại tuyến bị loại; gửi lại cùng khóa không ghi lần hai (G3-8, Mục 3.3). */
+  async recordOfflineDiscardOnce(
+    expenseId: string,
+    actorUserId: string,
+    dto: OfflineDiscardDto,
+    idempotencyKey?: string
+  ): Promise<void> {
+    if (idempotencyKey === undefined) {
+      throw new BusinessException(ExpenseErrorCode.INVALID_IDEMPOTENCY_KEY, 'Thiếu Idempotency-Key');
+    }
+    this.assertIdempotencyKeyFormat(idempotencyKey);
+    try {
+      await this.recordOfflineDiscard(expenseId, actorUserId, dto, idempotencyKey);
+    } catch (error) {
+      if (!this.isIdempotencyKeyConflict(error)) throw error;
+      if (!(await this.findIdempotentChange(idempotencyKey, actorUserId, expenseId, 'EXPENSE_OFFLINE_DISCARD'))) {
+        throw error;
+      }
+    }
+  }
+
+  /** Nhật ký chính là thao tác ở đây nên ghi cùng transaction với dòng khóa, không ghi sau commit. */
   @Transactional()
-  async updateExpense(expenseId: string, actorUserId: string, dto: UpdateExpenseDto): Promise<ExpenseResponseDto> {
+  async recordOfflineDiscard(
+    expenseId: string,
+    actorUserId: string,
+    dto: OfflineDiscardDto,
+    idempotencyKey: string
+  ): Promise<void> {
+    if (await this.findIdempotentChange(idempotencyKey, actorUserId, expenseId, 'EXPENSE_OFFLINE_DISCARD')) return;
+    const expense = await this.expenseRepo.findOne({ where: { id: expenseId } });
+    if (!expense || !(await this.groupsService.getMembership(expense.groupId, actorUserId))) {
+      throw this.notFound();
+    }
+    this.assertCreator(expense, actorUserId, 'Chỉ người tạo khoản chi mới ghi được thay đổi ngoại tuyến của nó');
+    await this.saveIdempotencyKey(idempotencyKey, actorUserId, expense, 'EXPENSE_OFFLINE_DISCARD');
+    await this.ledgerService.append({
+      groupId: expense.groupId,
+      actorUserId,
+      action: LedgerEntryType.EXPENSE_OFFLINE_CHANGE_DISCARDED,
+      targetType: LedgerTargetType.EXPENSE,
+      targetId: expense.id,
+      beforeData: null,
+      afterData: { op: dto.op, reason: dto.reason, clientTimestamp: dto.clientTimestamp, changes: dto.changes ?? {} }
+    });
+  }
+
+  @Transactional()
+  async updateExpense(
+    expenseId: string,
+    actorUserId: string,
+    dto: UpdateExpenseDto,
+    idempotencyKey?: string
+  ): Promise<ExpenseResponseDto> {
     const expense = await this.lockExpenseForWrite(expenseId, actorUserId);
+    // Kiểm SAU khi khóa dòng: request cùng khóa chạy đua chờ ở khóa dòng, tới lượt thì đã thấy khóa của request trước.
+    if (idempotencyKey && (await this.findIdempotentChange(idempotencyKey, actorUserId, expenseId, 'EXPENSE_UPDATE'))) {
+      return this.getExpenseDetail(expenseId, actorUserId);
+    }
 
     if (expense.status === 'DELETED') {
       throw new BusinessException(ExpenseErrorCode.EXPENSE_DELETED, 'Khoản chi đã bị xóa — không thể sửa');
@@ -272,6 +359,7 @@ export class ExpensesService {
 
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
+    if (idempotencyKey) await this.saveIdempotencyKey(idempotencyKey, actorUserId, saved, 'EXPENSE_UPDATE');
 
     this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
@@ -289,8 +377,11 @@ export class ExpensesService {
   }
 
   @Transactional()
-  async deleteExpense(expenseId: string, actorUserId: string): Promise<void> {
+  async deleteExpense(expenseId: string, actorUserId: string, idempotencyKey?: string): Promise<void> {
     const expense = await this.lockExpenseForWrite(expenseId, actorUserId);
+    if (idempotencyKey && (await this.findIdempotentChange(idempotencyKey, actorUserId, expenseId, 'EXPENSE_DELETE'))) {
+      return;
+    }
 
     if (expense.status === 'DELETED') {
       return;
@@ -310,6 +401,7 @@ export class ExpensesService {
     expense.status = 'DELETED';
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
+    if (idempotencyKey) await this.saveIdempotencyKey(idempotencyKey, actorUserId, saved, 'EXPENSE_DELETE');
 
     this.ledgerService.appendAfterCommit({
       groupId: saved.groupId,
@@ -560,6 +652,47 @@ export class ExpensesService {
       throw this.notFound();
     }
     return this.toResponse(expense, expense.shares ?? []);
+  }
+
+  private assertIdempotencyKeyFormat(key: string): void {
+    if (key.length === 0 || key.length > 128) {
+      throw new BusinessException(
+        ExpenseErrorCode.INVALID_IDEMPOTENCY_KEY,
+        'Idempotency-Key phải dài từ 1 đến 128 ký tự'
+      );
+    }
+  }
+
+  /**
+   * Khóa của một thao tác sửa/xóa/ghi nhật ký đã ghi trước đó? Khóa thuộc người khác, thao tác khác
+   * hoặc khoản chi khác → 409 (G3-8, Mục 3.2).
+   */
+  private async findIdempotentChange(
+    key: string,
+    userId: string,
+    expenseId: string,
+    targetType: ExpenseChangeKeyType
+  ): Promise<boolean> {
+    const row = await this.idempotencyRepo.findOne({ where: { key } });
+    if (!row) return false;
+    if (row.userId !== userId || row.targetType !== targetType || row.targetId !== expenseId) {
+      throw new BusinessException(
+        ExpenseErrorCode.IDEMPOTENCY_KEY_REUSED,
+        'Khóa chống trùng đã được dùng cho một thao tác khác',
+        HttpStatus.CONFLICT
+      );
+    }
+    return true;
+  }
+
+  /** Ghi cùng transaction với thao tác: request bị từ chối rollback luôn khóa, gửi lại cùng khóa vẫn được xử lý. */
+  private async saveIdempotencyKey(
+    key: string,
+    userId: string,
+    expense: ExpenseEntity,
+    targetType: ExpenseChangeKeyType
+  ): Promise<void> {
+    await this.idempotencyRepo.insert({ key, userId, groupId: expense.groupId, targetType, targetId: expense.id });
   }
 
   private isIdempotencyKeyConflict(error: unknown): boolean {

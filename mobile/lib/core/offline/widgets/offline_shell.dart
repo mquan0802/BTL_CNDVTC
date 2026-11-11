@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../features/bank_listener/data/bank_listener_bridge.dart';
 import '../../../features/bank_listener/domain/bank_listener_setup.dart';
 import '../../../features/profile/presentation/user_profile_notifier.dart';
+import '../../../features/sync/presentation/sync_status_banner.dart';
 import '../../auth/auth_service.dart';
 import '../../format/formatters.dart';
+import '../../router/app_router.dart';
 import '../cache/network_status.dart';
 import '../cache/offline_providers.dart';
 
@@ -84,6 +86,8 @@ class _OfflineShellState extends ConsumerState<OfflineShell> with WidgetsBinding
     final offline = !ref.watch(deviceOnlineProvider);
     final lastSyncedAt = ref.watch(groupSyncMetaProvider(groupsMetaKey)).value?.lastSyncedAt;
     final colorScheme = Theme.of(context).colorScheme;
+    // Dải trạng thái đồng bộ (spec G3-8, Mục 7.1): chỉ hiện khi hàng đợi còn thay đổi.
+    final snapshot = ref.watch(outboxSnapshotProvider).value;
 
     return Column(
       children: [
@@ -110,6 +114,12 @@ class _OfflineShellState extends ConsumerState<OfflineShell> with WidgetsBinding
                 ),
               ),
             ),
+          ),
+        if (snapshot != null && snapshot.total > 0)
+          SyncStatusBanner(
+            snapshot: snapshot,
+            safeTop: !offline,
+            onTap: () => ref.read(routerProvider).push(AppRoute.syncStatus),
           ),
         Expanded(child: widget.child),
       ],

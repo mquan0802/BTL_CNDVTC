@@ -7,6 +7,7 @@ import '../../logging/app_logger.dart';
 import '../../network/api_exception.dart';
 import '../queue/outbox_store.dart';
 import '../storage/local_store.dart';
+import 'conflict_rules.dart';
 import 'outbox_api.dart';
 
 /// Chuỗi thời gian chờ khi máy chủ lỗi mà máy vẫn có mạng (spec Mục 5.2); giữ ở mức cuối.
@@ -44,8 +45,16 @@ Map<String, dynamic> expenseChangeFromResponse(Map<String, dynamic> d) => {
       'spentAt': d['spentAt'],
       'status': d['status'],
       'shares': d['shares'],
+      'version': d['version'],
+      'splitType': d['splitType'],
+      'receiptUrl': d['receiptUrl'],
+      'updatedAt': d['updatedAt'],
       'revision': 0,
     };
+
+/// Số lần một thao tác được rebase rồi gửi lại trong một lượt (spec G3-8, Mục 5.1) — chặn vòng lặp vô hạn
+/// khi có thay đổi chen vào giữa lúc lấy bản máy chủ và lúc gửi lại.
+const maxResendsPerFlush = 3;
 
 /// Gửi hàng đợi lên máy chủ (spec G3-7, Mục 5). Không bao giờ ném lỗi ra ngoài.
 class OutboxSender {
@@ -113,35 +122,126 @@ class OutboxSender {
       for (;;) {
         final op = await _outbox.beginSend(owner);
         if (op == null) return;
-        try {
-          final data = await _api.createExpense(op.groupId, op.body, idempotencyKey: op.localId);
-          await _store.putAll(Boxes.expenses, {
-            Boxes.itemKey(op.groupId, data['id'] as String): expenseChangeFromResponse(data),
-          });
-          await _outbox.completeSend(op.localId);
-          sentGroups.add(op.groupId);
-          _retryStep = 0;
-          cancelRetry();
-        } on Object catch (e) {
-          final failure = classifySendError(e);
-          switch (failure.kind) {
-            case SendFailure.rejected:
-              AppLogger.warning('Máy chủ từ chối thao tác ${op.localId}: ${failure.code}', context: 'Outbox');
-              await _outbox.markDead(op.localId, status: failure.status, code: failure.code, message: failure.message);
-            case SendFailure.offline:
-              await _outbox.abortSend(op.localId);
-              return;
-            case SendFailure.retryLater:
-              AppLogger.warning('Gửi thao tác ${op.localId} lỗi tạm thời: ${failure.code}', context: 'Outbox');
-              await _outbox.abortSend(op.localId);
-              _scheduleRetry();
-              return;
-          }
-        }
+        final stop = op.op == OutboxOp.createExpense
+            ? await _sendCreate(op, sentGroups)
+            : await _sendChange(op, sentGroups);
+        if (stop) return;
       }
     } finally {
       sentGroups.forEach(_onGroupSent);
     }
+  }
+
+  /// Trả true = dừng cả lượt (mất mạng / lỗi tạm thời).
+  Future<bool> _sendCreate(OutboxOp op, Set<String> sentGroups) async {
+    try {
+      final data = await _api.createExpense(op.groupId, op.body, idempotencyKey: op.localId);
+      await _store.putAll(Boxes.expenses, {
+        Boxes.itemKey(op.groupId, data['id'] as String): expenseChangeFromResponse(data),
+      });
+      await _outbox.completeSend(op.localId);
+      _sent(op, sentGroups);
+      return false;
+    } on Object catch (e) {
+      final failure = classifySendError(e);
+      if (failure.kind != SendFailure.rejected) return _pause(op, failure.kind, failure.code);
+      AppLogger.warning('Máy chủ từ chối thao tác ${op.localId}: ${failure.code}', context: 'Outbox');
+      await _outbox.markDead(op.localId, status: failure.status, code: failure.code, message: failure.message);
+      return false;
+    }
+  }
+
+  /// Sửa/xóa khoản chi đã đồng bộ, kèm vòng phân xử Mục 7.14 (spec G3-8, Mục 5.1).
+  Future<bool> _sendChange(OutboxOp first, Set<String> sentGroups) async {
+    var op = first;
+    for (var round = 0; round <= maxResendsPerFlush; round++) {
+      try {
+        if (op.discard != null) {
+          await _api.discardOfflineChange(
+            op.targetId!,
+            {
+              'op': op.op == OutboxOp.deleteExpense ? 'DELETE' : 'UPDATE',
+              'reason': op.discard,
+              'clientTimestamp': op.clientTimestamp!.toUtc().toIso8601String(),
+              'changes': op.body,
+            },
+            idempotencyKey: op.localId,
+          );
+          await _outbox.completeSend(op.localId);
+          return false;
+        }
+        final key = Boxes.itemKey(op.groupId, op.targetId!);
+        if (op.op == OutboxOp.deleteExpense) {
+          await _api.deleteExpense(op.targetId!, idempotencyKey: op.localId);
+          await _store.deleteAll(Boxes.expenses, [key]);
+        } else {
+          final data = await _api.updateExpense(
+            op.targetId!,
+            {...op.body, 'version': op.base!['version']},
+            idempotencyKey: op.localId,
+          );
+          await _store.putAll(Boxes.expenses, {key: expenseChangeFromResponse(data)});
+        }
+        await _outbox.completeSend(op.localId);
+        _sent(op, sentGroups);
+        return false;
+      } on Object catch (e) {
+        final failure = classifySendError(e);
+        if (failure.kind != SendFailure.rejected) return _pause(op, failure.kind, failure.code);
+        if (op.discard != null) {
+          // Máy chủ từ chối hẳn việc ghi nhật ký (thường là mất quyền): không thể ghi được nữa, bỏ để không kẹt mãi.
+          AppLogger.warning('Không ghi được nhật ký bỏ thao tác ${op.localId}: ${failure.code}', context: 'Outbox');
+          await _outbox.completeSend(op.localId);
+          return false;
+        }
+        if (failure.status == 403 || failure.status == 404) {
+          await _outbox.markConflict(op.localId,
+              reason: failure.code, status: failure.status, message: failure.message, server: null);
+          return false;
+        }
+        final Map<String, dynamic> server;
+        try {
+          server = expenseChangeFromResponse(await _api.getExpense(op.targetId!));
+        } on Object catch (e2) {
+          final f2 = classifySendError(e2);
+          if (f2.kind != SendFailure.rejected) return _pause(op, f2.kind, f2.code);
+          await _outbox.markConflict(op.localId,
+              reason: failure.code, status: failure.status, message: failure.message, server: null);
+          return false;
+        }
+        switch (decideAfterReject(op: op, code: failure.code, server: server)) {
+          case ResendOnServer():
+            final next =
+                await _outbox.rebase(op.localId, server: server, preview: rebasePreview(server, op.preview, op.body));
+            if (next == null) return false;
+            op = next;
+          case DiscardOp(:final reason):
+            final next = await _outbox.markDiscard(op.localId, reason);
+            if (next == null) return false;
+            op = next;
+          case ConflictOp(:final reason):
+            await _outbox.markConflict(op.localId,
+                reason: reason, status: failure.status, message: failure.message, server: server);
+            return false;
+        }
+      }
+    }
+    return _pause(op, SendFailure.retryLater, 'TOO_MANY_RESENDS');
+  }
+
+  void _sent(OutboxOp op, Set<String> sentGroups) {
+    sentGroups.add(op.groupId);
+    _retryStep = 0;
+    cancelRetry();
+  }
+
+  Future<bool> _pause(OutboxOp op, SendFailure kind, String code) async {
+    await _outbox.abortSend(op.localId);
+    if (kind == SendFailure.retryLater) {
+      AppLogger.warning('Gửi thao tác ${op.localId} lỗi tạm thời: $code', context: 'Outbox');
+      _scheduleRetry();
+    }
+    return true;
   }
 
   void _scheduleRetry() {

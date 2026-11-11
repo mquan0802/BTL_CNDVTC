@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
@@ -23,14 +24,10 @@ import '../domain/payout_account.dart';
 import '../domain/user_profile.dart';
 import 'user_profile_notifier.dart';
 
-/// Deep link kết bạn của một tài khoản — tĩnh, dùng lại được, không hết hạn
-/// (xem `FriendshipsService.getFriendLinkPreview` ở backend).
-String _friendDeepLink(String userId) => 'group_expense://friend/$userId';
-
-/// Chuỗi hiển thị rút gọn cho đẹp mắt, khác với deep link thật dùng để copy/share.
+/// Chuỗi hiển thị rút gọn cho đẹp mắt, khác với link thật dùng để copy/share.
 String _friendLinkDisplay(String userId) {
   final shortId = userId.length >= 8 ? userId.substring(0, 8) : userId;
-  return 'group_expense.app/u/$shortId';
+  return '${Uri.parse(AppConfig.apiBaseUrl).host}/…/$shortId';
 }
 
 /// Màn hình Hồ sơ cá nhân (Profile) — Hiển thị và quản lý thông tin người dùng,
@@ -374,7 +371,7 @@ class ProfileScreen extends ConsumerWidget {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final primaryGreen = colorScheme.primary;
-    final deepLink = _friendDeepLink(profile.id);
+    final deepLink = friendShareLink(profile.id);
     final linkDisplay = _friendLinkDisplay(profile.id);
     final friendsCountAsync = ref.watch(friendsCountProvider);
 

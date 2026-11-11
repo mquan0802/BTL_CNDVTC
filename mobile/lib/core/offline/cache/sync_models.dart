@@ -1,23 +1,30 @@
 import '../../../features/expenses/data/expenses_service.dart';
+import '../queue/outbox_store.dart';
 
-/// Nguồn của một dòng khoản chi: kho bản sao, hay hàng đợi (spec G3-7, Mục 4.3).
-enum SyncState { synced, pending, sending, dead }
+/// Nguồn của một dòng khoản chi: kho bản sao, hay hàng đợi (spec G3-7 Mục 4.3, G3-8 Mục 6).
+enum SyncState { synced, pending, sending, dead, pendingDelete, conflict }
 
 /// Một khoản chi trong kho. Tái dùng `ExpenseSummary` cho giao diện; thêm mô tả để tìm kiếm.
 class CachedExpense {
-  const CachedExpense({required this.summary, required this.description, this.syncState = SyncState.synced});
+  const CachedExpense({required this.summary, required this.description, this.syncState = SyncState.synced, this.op});
 
   final ExpenseSummary summary;
   final String? description;
   final SyncState syncState;
 
-  /// Mục bị máy chủ từ chối hiện trong danh sách nhưng không tính vào số liệu (spec quyết định 9).
-  bool get counts => syncState != SyncState.dead;
+  /// Thao tác hàng đợi gắn với dòng này (tạo, sửa, xóa); null với dòng đã đồng bộ không có thay đổi chờ.
+  final OutboxOp? op;
 
-  factory CachedExpense.fromJson(Map<String, dynamic> json, {SyncState syncState = SyncState.synced}) => CachedExpense(
+  /// Khoản tạo bị từ chối và khoản chờ xóa hiện trong danh sách nhưng không tính vào số liệu
+  /// (spec G3-7 quyết định 9, G3-8 Mục 6).
+  bool get counts => syncState != SyncState.dead && syncState != SyncState.pendingDelete;
+
+  factory CachedExpense.fromJson(Map<String, dynamic> json, {SyncState syncState = SyncState.synced, OutboxOp? op}) =>
+      CachedExpense(
         summary: ExpenseSummary.fromJson(json),
         description: json['description'] as String?,
         syncState: syncState,
+        op: op,
       );
 }
 

@@ -108,6 +108,12 @@ class _LoginScreenState extends State<LoginScreen> {
     return userMessage(error);
   }
 
+  /// Quay lại trang người dùng định mở trước khi bị đẩy ra đăng nhập (VD: link mời nhóm).
+  String _afterLoginLocation() {
+    final from = GoRouterState.of(context).uri.queryParameters['from'];
+    return from != null && from.startsWith('/') ? from : AppRoute.home;
+  }
+
   Future<void> _handleGoogleSignIn(WidgetRef ref) async {
     if (_isLoading) return;
     setState(() => _isLoading = true);
@@ -119,7 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       if (result != null) {
         await _resetProfileForNewSession(ref, result);
-        if (mounted) context.go(AppRoute.home);
+        if (mounted) context.go(_afterLoginLocation());
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Đã hủy chọn tài khoản Google')),
@@ -152,7 +158,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
       await _resetProfileForNewSession(ref, result);
-      if (mounted) context.go(AppRoute.home);
+      if (mounted) context.go(_afterLoginLocation());
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

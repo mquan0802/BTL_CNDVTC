@@ -36,6 +36,18 @@ export class ExpenseChangeDto {
   @ApiProperty({ type: [ShareChangeDto] })
   shares: ShareChangeDto[];
 
+  @ApiProperty({ description: 'Version cho khóa lạc quan — gửi kèm khi sửa (G3-8)' })
+  version: number;
+
+  @ApiProperty({ enum: ['EQUAL', 'EXACT', 'PERCENTAGE', 'SHARE'] })
+  splitType: 'EQUAL' | 'EXACT' | 'PERCENTAGE' | 'SHARE';
+
+  @ApiProperty({ nullable: true })
+  receiptUrl: string | null;
+
+  @ApiProperty({ description: 'ISO8601 — dùng cho quy tắc "bên sửa sau thắng" (G3-8)' })
+  updatedAt: string;
+
   @ApiProperty()
   revision: number;
 }

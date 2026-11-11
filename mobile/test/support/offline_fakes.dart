@@ -134,6 +134,56 @@ class FakeOutboxApi implements OutboxApi {
     );
   }
 
+  /// Khoản chi trên máy chủ giả, theo id (dạng ExpenseResponse: có version, updatedAt).
+  final server = <String, Map<String, dynamic>>{};
+  final updates = <Map<String, dynamic>>[];
+  final deletes = <String>[];
+  final gets = <String>[];
+  final discards = <Map<String, dynamic>>[];
+
+  /// Lỗi cho GET (lấy bản máy chủ) — tách khỏi [errors] của các lệnh ghi.
+  final getErrors = <Object>[];
+
+  @override
+  Future<Map<String, dynamic>> updateExpense(String expenseId, Map<String, dynamic> body,
+      {required String idempotencyKey}) async {
+    keys.add(idempotencyKey);
+    updates.add({...body});
+    if (errors.isNotEmpty) throw errors.removeAt(0);
+    final current = server[expenseId]!;
+    final next = {
+      ...current,
+      for (final e in body.entries)
+        if (e.key != 'version' && e.key != 'split') e.key: e.value,
+      'version': (current['version'] as int) + 1,
+    };
+    return server[expenseId] = next;
+  }
+
+  @override
+  Future<void> deleteExpense(String expenseId, {required String idempotencyKey}) async {
+    keys.add(idempotencyKey);
+    deletes.add(expenseId);
+    if (errors.isNotEmpty) throw errors.removeAt(0);
+    final current = server[expenseId];
+    if (current != null) server[expenseId] = {...current, 'status': 'DELETED'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> getExpense(String expenseId) async {
+    gets.add(expenseId);
+    if (getErrors.isNotEmpty) throw getErrors.removeAt(0);
+    return server[expenseId]!;
+  }
+
+  @override
+  Future<void> discardOfflineChange(String expenseId, Map<String, dynamic> payload,
+      {required String idempotencyKey}) async {
+    keys.add(idempotencyKey);
+    if (errors.isNotEmpty) throw errors.removeAt(0);
+    discards.add({'expenseId': expenseId, 'key': idempotencyKey, ...payload});
+  }
+
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

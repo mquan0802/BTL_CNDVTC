@@ -103,6 +103,20 @@ final Map<String, _EventPresentation> _presentations = {
     colorOf: (s) => s.error,
     build: (entry, actor, extra) => (title: 'Xóa khoản chi', description: '$actor đã xóa một khoản chi'),
   ),
+  // Một thay đổi ngoại tuyến bị loại theo quy tắc xung đột hoặc do người sửa chọn giữ bản máy chủ (spec G3-8).
+  'EXPENSE_OFFLINE_CHANGE_DISCARDED': _EventPresentation(
+    icon: Icons.sync_problem_rounded,
+    colorOf: (s) => s.error,
+    build: (entry, actor, extra) => (
+      title: 'Thay đổi ngoại tuyến không được áp dụng',
+      description: '$actor — ${switch (entry.afterData?['reason']) {
+        'SUPERSEDED' => 'đã có bản mới hơn',
+        'DELETED_ON_SERVER' => 'khoản chi đã bị xóa',
+        'USER_KEPT_SERVER' => 'người sửa chọn giữ bản trên máy chủ',
+        _ => 'không rõ lý do',
+      }}',
+    ),
+  ),
   'SETTLEMENT_CREATED': _EventPresentation(
     icon: Icons.payments_rounded,
     colorOf: (s) => s.tertiary,

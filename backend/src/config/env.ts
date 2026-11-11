@@ -19,7 +19,14 @@ export const env = {
     nodeEnv: process.env.NODE_ENV ?? APP_ENV.DEVELOPMENT,
     port: parseInt(process.env.PORT ?? '3000', 10),
     apiPrefix: process.env.API_PREFIX ?? 'api/v1',
-    corsOrigin: process.env.CORS_ORIGIN ?? '*'
+    corsOrigin: process.env.CORS_ORIGIN ?? '*',
+    // Gốc URL công khai để dựng link chia sẻ (lời mời nhóm, kết bạn). Render tự đặt
+    // RENDER_EXTERNAL_URL cho mỗi web service nên khi deploy không cần khai thêm.
+    publicUrl: (
+      process.env.PUBLIC_URL ||
+      process.env.RENDER_EXTERNAL_URL ||
+      `http://localhost:${process.env.PORT || '3000'}`
+    ).replace(/\/+$/, '')
   },
 
   database: {

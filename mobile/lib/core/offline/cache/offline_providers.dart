@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../features/groups/data/groups_service.dart';
 import '../../../features/profile/presentation/user_profile_notifier.dart';
+import '../../auth/auth_service.dart';
 import '../../network/dio_client.dart';
 import '../queue/outbox_store.dart';
 import '../storage/local_store.dart';
@@ -47,7 +48,21 @@ Future<String?> readCurrentUserId(Ref ref) async {
 /// Một thể hiện duy nhất: khóa tuần tự và tập "đang gửi" nằm trong nó.
 final outboxStoreProvider = Provider<OutboxStore>((ref) => OutboxStore(ref.watch(localStoreProvider)));
 
-final groupsRepositoryProvider = Provider<GroupsRepository>((ref) => GroupsRepository(ref.watch(localStoreProvider)));
+/// Toàn cảnh hàng đợi của người đang đăng nhập — dải và màn trạng thái đồng bộ (spec G3-8, Mục 7.1–7.2).
+/// Theo dõi id người dùng (không chỉ đọc một lần): hồ sơ tải xong hoặc đổi tài khoản thì dải và màn cập nhật theo.
+/// Chỉ đụng tới hồ sơ khi đã đăng nhập — `OfflineShell` bọc cả màn đăng nhập, dựng hồ sơ lúc đó sẽ gọi `/users/me` thừa.
+final outboxSnapshotProvider = StreamProvider.autoDispose<OutboxSnapshot>((ref) {
+  final signedIn = ref.watch(authStatusProvider).value == AuthStatus.authenticated;
+  final owner = signedIn ? ref.watch(userProfileNotifierProvider.select((p) => p.value?.id)) : null;
+  return ref.watch(outboxStoreProvider).watchSnapshot(() async => owner);
+});
+
+/// Một thao tác theo localId, tự cập nhật — màn xung đột.
+final outboxOpProvider = StreamProvider.autoDispose.family<OutboxOp?, String>(
+  (ref, localId) => ref.watch(outboxStoreProvider).watchOne(localId),
+);
+
+final groupsRepositoryProvider =Provider<GroupsRepository>((ref) => GroupsRepository(ref.watch(localStoreProvider)));
 
 final groupFinanceRepositoryProvider = Provider<GroupFinanceRepository>(
   (ref) => GroupFinanceRepository(

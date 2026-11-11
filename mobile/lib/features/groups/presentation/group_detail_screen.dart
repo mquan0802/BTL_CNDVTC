@@ -9,6 +9,7 @@ import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/cache/repositories.dart';
 import '../../../core/offline/cache/sync_models.dart';
+import '../../../core/offline/queue/outbox_store.dart';
 import '../../../core/offline/widgets/provisional_label.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
@@ -26,6 +27,8 @@ import '../../recurring/data/recurring_service.dart';
 import '../../recurring/presentation/recurring_pending_banner.dart';
 import '../../search/data/expense_search_service.dart';
 import '../../search/presentation/expense_filter_sheet.dart';
+import '../../sync/presentation/conflict_screen.dart';
+import '../../sync/presentation/pending_change_sheet.dart';
 import '../data/groups_service.dart';
 import 'group_settings_sheet.dart';
 import 'ledger_tab.dart';
@@ -834,7 +837,6 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
     final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
     final myMemberId =
         widget.group.members.where((m) => m.userId == myUserId).map((m) => m.id).firstOrNullSafe();
-    final connectivity = ref.watch(connectivityStateProvider);
 
     return ListView(
       controller: _scrollController,
@@ -846,10 +848,6 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
             expense: item,
             myMemberId: myMemberId,
             myUserId: myUserId,
-            connectivity: connectivity,
-            onEdited: (_) {
-              ref.read(groupSyncEngineProvider).refresh(widget.group.id);
-            },
           ),
       ],
     );
@@ -866,19 +864,12 @@ class _ExpenseRow extends StatelessWidget {
     required this.expense,
     required this.myMemberId,
     required this.myUserId,
-    required this.connectivity,
-    required this.onEdited,
   });
 
   final GroupDetail group;
   final CachedExpense expense;
   final String? myMemberId;
   final String? myUserId;
-  final ConnectivityState connectivity;
-
-  /// Gọi lại khi màn sửa đóng lại và có thay đổi thật, kèm khoản chi sau khi
-  /// sửa — để tab cập nhật thẳng dòng này, không cần gọi lại API danh sách.
-  final ValueChanged<ExpenseSummary> onEdited;
 
   ExpenseSummary get item => expense.summary;
 
@@ -896,18 +887,35 @@ class _ExpenseRow extends StatelessWidget {
     final myNet = myMemberId == null
         ? null
         : myNetForExpense(amIPayer: item.paidByMemberId == myMemberId, amount: item.amount, myShare: myShare);
-    final queued = expense.syncState != SyncState.synced;
-    final dead = expense.syncState == SyncState.dead;
+    final state = expense.syncState;
+    final op = expense.op;
+    final queuedCreate = op?.op == OutboxOp.createExpense;
+    final dead = state == SyncState.dead;
+    final conflict = state == SyncState.conflict;
+    final struck = dead || state == SyncState.pendingDelete;
+    // Khoản tạo chưa lên máy chủ → sheet G3-7; xung đột → màn xung đột; sửa/xóa đang chờ → sheet G3-8.
+    final VoidCallback? onTap = switch (state) {
+      _ when queuedCreate => () => showQueuedExpenseSheet(context, groupId: group.id, expense: expense),
+      SyncState.conflict => () =>
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ConflictScreen(localId: op!.localId))),
+      SyncState.pending || SyncState.sending || SyncState.pendingDelete => () => showPendingChangeSheet(context, op: op!),
+      _ => null,
+    };
+    // QT-06: chỉ người tạo mới sửa được. Sửa được cả khi ngoại tuyến — thay đổi vào hàng đợi (spec G3-8).
+    final canEdit = myUserId != null &&
+        item.createdByUserId == myUserId &&
+        !queuedCreate &&
+        (state == SyncState.synced || state == SyncState.pending);
 
     return GestureDetector(
-      onTap: queued ? () => showQueuedExpenseSheet(context, group: group, expense: expense) : null,
+      onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(16),
-          border: dead ? Border.all(color: colorScheme.error) : null,
+          border: dead || conflict ? Border.all(color: colorScheme.error) : null,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -928,7 +936,7 @@ class _ExpenseRow extends StatelessWidget {
                       Expanded(
                         child: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),
-                      queued ? _SyncChip(state: expense.syncState) : _StatusChip(status: item.status),
+                      state != SyncState.synced ? _SyncChip(state: state) : _StatusChip(status: item.status),
                     ],
                   ),
                   const SizedBox(height: 2),
@@ -954,27 +962,18 @@ class _ExpenseRow extends StatelessWidget {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSurface,
-                        decoration: dead ? TextDecoration.lineThrough : null,
+                        decoration: struck ? TextDecoration.lineThrough : null,
                       ),
                     ),
                     // QT-06: chỉ người tạo mới sửa được — ẩn hẳn ở client thay vì
                     // để người khác bấm rồi mới nhận lỗi 403 từ server.
-                    if (!queued && myUserId != null && item.createdByUserId == myUserId)
+                    if (canEdit)
                       IconButton(
-                        tooltip: switch (connectivity) {
-                          ConnectivityState.deviceOffline => 'Cần có mạng để sửa khoản chi',
-                          ConnectivityState.serverDown => 'Không kết nối được máy chủ',
-                          ConnectivityState.online => 'Sửa khoản chi',
-                        },
+                        tooltip: 'Sửa khoản chi',
                         visualDensity: VisualDensity.compact,
                         icon: const Icon(Icons.edit_outlined, size: 18),
-                        onPressed: connectivity != ConnectivityState.online
-                            ? null
-                            : () => context
-                                .push('${AppRoute.createExpense}?groupId=${group.id}&expenseId=${item.id}')
-                                .then((result) {
-                                  if (result is ExpenseChangeResult) onEdited(result.summary);
-                                }),
+                        onPressed: () =>
+                            context.push('${AppRoute.createExpense}?groupId=${group.id}&expenseId=${item.id}'),
                       ),
                   ],
                 ),
@@ -1007,6 +1006,8 @@ class _SyncChip extends StatelessWidget {
     final (icon, label, color) = switch (state) {
       SyncState.sending => (Icons.sync_rounded, 'Đang gửi…', scheme.onSurfaceVariant),
       SyncState.dead => (Icons.error_outline_rounded, 'Chưa lưu được lên máy chủ', scheme.error),
+      SyncState.pendingDelete => (Icons.delete_outline_rounded, 'Chờ xóa', scheme.onSurfaceVariant),
+      SyncState.conflict => (Icons.warning_amber_rounded, 'Xung đột', scheme.error),
       _ => (Icons.schedule_rounded, 'Chờ đồng bộ', scheme.onSurfaceVariant),
     };
     return Row(

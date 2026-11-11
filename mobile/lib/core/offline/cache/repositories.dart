@@ -88,21 +88,39 @@ class GroupFinanceRepository {
   final OutboxStore? _outbox;
   final Future<String?> Function() _currentUserId;
 
-  /// Bản đã đồng bộ + mục hàng đợi của người đang đăng nhập (spec G3-7, Mục 4.3).
+  /// Bản đã đồng bộ + mục hàng đợi của người đang đăng nhập (spec G3-7 Mục 4.3, G3-8 Mục 6).
   Future<List<CachedExpense>> _readWithQueue(String groupId) async {
     final synced = await readCachedExpenses(_store, groupId);
     final outbox = _outbox;
     final owner = outbox == null ? null : await _currentUserId();
     if (outbox == null || owner == null) return synced;
+    final ops = await outbox.pending(owner, groupId: groupId);
+    final changes = {
+      for (final op in ops)
+        if (op.targetId != null) op.targetId!: op,
+    };
+    SyncState liveState(OutboxOp op) => outbox.isSending(op.localId) ? SyncState.sending : SyncState.pending;
+
+    // Xung đột tính theo bản trong kho (sự thật hiện tại); chờ xóa không tính; chờ sửa tính theo bản đã sửa.
+    CachedExpense withChange(CachedExpense row) {
+      final op = changes[row.summary.id];
+      if (op == null || op.discard != null) return row;
+      if (op.conflict != null) {
+        return CachedExpense(summary: row.summary, description: row.description, syncState: SyncState.conflict, op: op);
+      }
+      if (op.op == OutboxOp.deleteExpense) {
+        return CachedExpense(
+            summary: row.summary, description: row.description, syncState: SyncState.pendingDelete, op: op);
+      }
+      return CachedExpense.fromJson(op.preview, syncState: liveState(op), op: op);
+    }
+
     return [
-      ...synced,
-      for (final op in await outbox.pending(owner, groupId: groupId))
-        CachedExpense.fromJson(
-          op.preview,
-          syncState: outbox.isSending(op.localId) ? SyncState.sending : SyncState.pending,
-        ),
+      for (final row in synced) withChange(row),
+      for (final op in ops)
+        if (op.op == OutboxOp.createExpense) CachedExpense.fromJson(op.preview, syncState: liveState(op), op: op),
       for (final op in await outbox.dead(owner, groupId: groupId))
-        CachedExpense.fromJson(op.preview, syncState: SyncState.dead),
+        CachedExpense.fromJson(op.preview, syncState: SyncState.dead, op: op),
     ];
   }
 

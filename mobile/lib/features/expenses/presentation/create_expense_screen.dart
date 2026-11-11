@@ -18,9 +18,11 @@ import '../../../core/widgets/shimmer.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/queue/outbox_store.dart';
+import '../../../core/offline/storage/local_store.dart';
+import '../../../core/offline/sync/clock_offset.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
-import '../data/expenses_service.dart';
+import '../domain/expense_diff.dart';
 import '../domain/split_method.dart';
 
 /// Đọc từ kho cục bộ; bỏ qua trạng thái "chưa từng tải" (null) để form chờ tới khi có dữ liệu.
@@ -41,13 +43,41 @@ final _groupDetailForExpenseProvider =
   return ref.watch(groupsRepositoryProvider).watchGroupDetail(groupId);
 });
 
-final _expenseDetailProvider =
-    FutureProvider.autoDispose.family<ExpenseDetail, String>(
-  (ref, expenseId) {
-    ref.refetchOnReconnect();
-    return ref.watch(expensesServiceProvider).getExpense(expenseId);
-  },
-);
+/// Nguồn sửa khoản chi đã đồng bộ (spec G3-8, Mục 7.4): đọc kho + thao tác đang chờ, không gọi máy chủ.
+/// `base` = bản để so khi tính phần đổi; `current` = giá trị điền sẵn; `status` = trạng thái mới nhất đã biết.
+typedef _EditSource = ({
+  Map<String, dynamic> base,
+  Map<String, dynamic> current,
+  String status,
+  OutboxOp? op,
+});
+
+final _editSourceProvider = FutureProvider.autoDispose
+    .family<_EditSource?, ({String groupId, String expenseId})>(
+        (ref, key) async {
+  final stored = await ref
+      .watch(localStoreProvider)
+      .get(Boxes.expenses, Boxes.itemKey(key.groupId, key.expenseId));
+  // Phải biết chủ để tìm thao tác đang chờ — hồ sơ chưa tải xong thì chờ, không đọc `.value` null
+  // (đọc nhầm null sẽ điền form từ bản cũ trong kho, bỏ qua thay đổi đang chờ).
+  final profile = ref.watch(userProfileNotifierProvider);
+  final owner = profile.hasValue
+      ? profile.value?.id
+      : await ref
+          .watch(userProfileNotifierProvider.future)
+          .then<String?>((p) => p.id, onError: (Object _) => null);
+  final op = owner == null
+      ? null
+      : await ref.watch(outboxStoreProvider).opForExpense(owner, key.expenseId);
+  final base = op?.base ?? stored;
+  if (base == null) return null;
+  return (
+    base: base,
+    current: op?.preview ?? stored ?? base,
+    status: (stored ?? base)['status'] as String? ?? 'ACTIVE',
+    op: op,
+  );
+});
 
 final _queuedOpProvider = FutureProvider.autoDispose.family<OutboxOp?, String>(
   (ref, localId) => ref.watch(outboxStoreProvider).find(localId),
@@ -59,6 +89,8 @@ class CreateExpenseScreen extends ConsumerStatefulWidget {
       this.expenseId,
       this.pendingLocalId,
       this.deadLocalId,
+      this.conflictLocalId,
+      this.compensateLocalId,
       super.key});
 
   /// Có sẵn khi mở từ trong một nhóm cụ thể; null khi mở từ Trang chủ (người
@@ -73,6 +105,12 @@ class CreateExpenseScreen extends ConsumerStatefulWidget {
 
   /// Sửa và gửi lại một khoản chi trong hàng đợi chết.
   final String? deadLocalId;
+
+  /// Gộp tay một xung đột (spec G3-8, Mục 7.3): điền bản của bạn, so với ảnh chụp bản máy chủ.
+  final String? conflictLocalId;
+
+  /// Tạo khoản chi bù chênh lệch cho một xung đột LOCKED.
+  final String? compensateLocalId;
 
   @override
   ConsumerState<CreateExpenseScreen> createState() =>
@@ -98,10 +136,17 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   String? _existingReceiptUrl;
   bool _isSubmitting = false;
 
-  // Chỉ có giá trị khi sửa (widget.expenseId != null), lấy từ ExpenseDetail.
   bool _prefilled = false;
   String _status = 'ACTIVE';
-  int _version = 1;
+
+  /// Bản gốc để tính phần đổi (sửa khoản đã đồng bộ / gộp tay); null khi tạo mới.
+  Map<String, dynamic>? _changeBase;
+
+  /// Giá trị đang chờ (hoặc bản của bạn khi gộp tay) — nguồn phần tiền khi khoản đã khóa.
+  Map<String, dynamic>? _changeCurrent;
+
+  /// `split` gốc của thao tác đang chờ (giữ được % / số suất mà máy chủ không lưu).
+  Map<String, dynamic>? _pendingSplit;
 
   @override
   void initState() {
@@ -117,7 +162,16 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     super.dispose();
   }
 
-  bool get _isEditing => widget.expenseId != null;
+  /// Sửa một khoản đã có trên máy chủ: khoản đã đồng bộ, hoặc gộp tay một xung đột.
+  bool get _isEditing =>
+      widget.expenseId != null || widget.conflictLocalId != null;
+
+  bool get _canDelete =>
+      widget.expenseId != null &&
+      _changeBase != null &&
+      _status == 'ACTIVE' &&
+      _changeBase!['createdByUserId'] ==
+          ref.read(userProfileNotifierProvider).value?.id;
 
   String? get _queuedLocalId => widget.pendingLocalId ?? widget.deadLocalId;
 
@@ -134,6 +188,14 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         title: Text(_isEditing || _queuedLocalId != null
             ? 'Sửa khoản chi'
             : 'Thêm khoản chi'),
+        actions: [
+          if (_canDelete)
+            IconButton(
+              tooltip: 'Xóa khoản chi',
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: _deleteExpense,
+            ),
+        ],
       ),
       body: lockedToGroup
           ? AsyncValueView(
@@ -143,19 +205,70 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               loading: (context) => _formSkeleton(),
               data: (group) {
                 if (group == null) return _groupMissing();
-                if (_isEditing) {
+                if (widget.expenseId != null) {
                   return AsyncValueView(
-                    value: ref.watch(_expenseDetailProvider(widget.expenseId!)),
-                    onRetry: () => ref
-                        .invalidate(_expenseDetailProvider(widget.expenseId!)),
+                    value: ref.watch(_editSourceProvider((
+                      groupId: widget.groupId!,
+                      expenseId: widget.expenseId!
+                    ))),
                     loading: (context) => _formSkeleton(),
-                    data: (detail) =>
-                        _buildForm(context, group: group, detail: detail),
+                    data: (source) {
+                      if (source == null) {
+                        return const EmptyStateView(
+                            message:
+                                'Không tìm thấy khoản chi trên máy. Cần có mạng để tải lại nhóm.',
+                            icon: Icons.cloud_off_rounded);
+                      }
+                      if (!_prefilled) {
+                        _changeBase = source.base;
+                        _changeCurrent = source.current;
+                        _pendingSplit =
+                            source.op?.body['split'] as Map<String, dynamic>?;
+                        _prefillFromChange(source.current,
+                            split: _pendingSplit);
+                        _status = source.status;
+                        _prefilled = true;
+                        // Nút Xóa trên AppBar phụ thuộc dữ liệu vừa nạp.
+                        WidgetsBinding.instance
+                            .addPostFrameCallback((_) => mounted ? setState(() {}) : null);
+                      }
+                      return _buildForm(context, group: group);
+                    },
+                  );
+                }
+                final conflictId =
+                    widget.conflictLocalId ?? widget.compensateLocalId;
+                if (conflictId != null) {
+                  return AsyncValueView(
+                    value: ref.watch(_queuedOpProvider(conflictId)),
+                    loading: (context) => _formSkeleton(),
+                    data: (op) {
+                      final server = op?.conflict?.server;
+                      if (op == null || server == null) {
+                        return const EmptyStateView(
+                            message: 'Xung đột này đã được xử lý');
+                      }
+                      if (!_prefilled) {
+                        if (widget.compensateLocalId != null) {
+                          _prefillCompensation(op.preview, server);
+                        } else {
+                          _changeBase = server;
+                          _changeCurrent = op.preview;
+                          _pendingSplit =
+                              op.body['split'] as Map<String, dynamic>?;
+                          _prefillFromChange(op.preview, split: _pendingSplit);
+                          _status = server['status'] as String? ?? 'ACTIVE';
+                        }
+                        _prefilled = true;
+                      }
+                      return _buildForm(context, group: group);
+                    },
                   );
                 }
                 final queuedId = _queuedLocalId;
-                if (queuedId == null)
-                  return _buildForm(context, group: group, detail: null);
+                if (queuedId == null) {
+                  return _buildForm(context, group: group);
+                }
                 return AsyncValueView(
                   value: ref.watch(_queuedOpProvider(queuedId)),
                   loading: (context) => _formSkeleton(),
@@ -169,7 +282,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                       _prefillFromBody(op.body);
                       _prefilled = true;
                     }
-                    return _buildForm(context, group: group, detail: null);
+                    return _buildForm(context, group: group);
                   },
                 );
               },
@@ -190,7 +303,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           message: 'Cần kết nối mạng một lần để tải nhóm này',
           icon: Icons.cloud_off_rounded);
 
-  /// Điền form từ request body đã xếp hàng — giữ được cả % và số suất gốc (khác `_prefillFromDetail`).
+  /// Điền form từ request body đã xếp hàng — giữ được cả % và số suất gốc (khác `_prefillFromChange`).
   void _prefillFromBody(Map<String, dynamic> body) {
     _titleController.text = body['title'] as String;
     _descriptionController.text = body['description'] as String? ?? '';
@@ -198,7 +311,10 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     _selectedPayerMemberId = body['paidByMemberId'] as String;
     _spentAt = DateTime.parse(body['spentAt'] as String).toLocal();
     _existingReceiptUrl = body['receiptUrl'] as String?;
-    final split = body['split'] as Map<String, dynamic>;
+    _prefillSplit(body['split'] as Map<String, dynamic>);
+  }
+
+  void _prefillSplit(Map<String, dynamic> split) {
     switch (split['kind']) {
       case 'EXACT':
         _splitMethod = SplitMethod.exact;
@@ -274,7 +390,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                 loading: (context) => _formSkeleton(),
                 data: (group) => group == null
                     ? _groupMissing()
-                    : _buildForm(context, group: group, detail: null),
+                    : _buildForm(context, group: group),
               ),
             ),
         ],
@@ -282,52 +398,79 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     );
   }
 
-  /// Điền sẵn form từ khoản chi có sẵn — chỉ chạy đúng 1 lần (canh bằng
-  /// `_prefilled`) để không ghi đè những gì người dùng đang gõ dở ở lần build
-  /// lại sau đó.
-  void _prefillFromDetail(ExpenseDetail detail) {
-    _titleController.text = detail.title;
-    _descriptionController.text = detail.description ?? '';
-    _amountController.text = detail.amount;
-    _selectedPayerMemberId = detail.paidByMemberId;
-    _spentAt = detail.spentAt.toLocal();
-    _existingReceiptUrl = detail.receiptUrl;
-    _status = detail.status;
-    _version = detail.version;
-
-    _splitMethod = switch (detail.splitType) {
-      'EQUAL' => SplitMethod.equal,
-      'EXACT' => SplitMethod.exact,
-      'PERCENTAGE' => SplitMethod.percentage,
-      'SHARE' => SplitMethod.share,
-      _ => SplitMethod.equal,
-    };
-
-    switch (_splitMethod) {
-      case SplitMethod.equal:
-        _equalParticipants.addAll(detail.shares.map((s) => s.groupMemberId));
-      case SplitMethod.exact:
-        for (final share in detail.shares) {
-          _controllerFor(_exactControllers, share.groupMemberId).text =
-              share.amount;
-        }
-      case SplitMethod.percentage:
-      case SplitMethod.share:
-        // Backend không lưu lại % hay số suất gốc, chỉ lưu số tiền đã tính —
-        // không điền lại chính xác được. Giữ đúng kiểu chia đã chọn, để trống
-        // ô nhập; người dùng phải tự nhập lại nếu muốn đổi số tiền/người trả
-        // (đúng giới hạn `currentSplitInput` đã có sẵn ở backend).
-        break;
+  /// Điền form từ một `ExpenseChange` trong kho — chỉ chạy đúng 1 lần (canh bằng
+  /// `_prefilled`). Dùng `split` gốc nếu thao tác đang chờ có giữ, vì máy chủ
+  /// không lưu % hay số suất gốc (giới hạn `currentSplitInput` ở backend).
+  void _prefillFromChange(Map<String, dynamic> json,
+      {Map<String, dynamic>? split}) {
+    _titleController.text = json['title'] as String;
+    _descriptionController.text = json['description'] as String? ?? '';
+    _amountController.text = json['amount'] as String;
+    _selectedPayerMemberId = json['paidByMemberId'] as String;
+    _spentAt = DateTime.parse(json['spentAt'] as String).toLocal();
+    _existingReceiptUrl = json['receiptUrl'] as String?;
+    if (split != null && split.isNotEmpty) {
+      _prefillSplit(split);
+      return;
+    }
+    final shares = sharesOf(json);
+    switch (json['splitType']) {
+      case 'EXACT':
+        _splitMethod = SplitMethod.exact;
+        shares.forEach(
+            (id, amount) => _controllerFor(_exactControllers, id).text = amount);
+      case 'PERCENTAGE':
+        // Không điền lại được % gốc — giữ kiểu chia, để trống ô nhập.
+        _splitMethod = SplitMethod.percentage;
+      case 'SHARE':
+        _splitMethod = SplitMethod.share;
+      default:
+        _splitMethod = SplitMethod.equal;
+        _equalParticipants.addAll(shares.keys);
     }
   }
 
-  Widget _buildForm(BuildContext context,
-      {required GroupDetail group, required ExpenseDetail? detail}) {
-    if (detail != null && !_prefilled) {
-      _prefillFromDetail(detail);
-      _prefilled = true;
+  /// Khoản bù cho xung đột LOCKED: tiêu đề "Bù chênh lệch", người trả/người chịu theo bản
+  /// của bạn, số tiền = phần chênh nếu dương (spec G3-8, Mục 7.3).
+  void _prefillCompensation(
+      Map<String, dynamic> mine, Map<String, dynamic> server) {
+    _titleController.text = 'Bù chênh lệch: ${mine['title']}';
+    _selectedPayerMemberId = mine['paidByMemberId'] as String;
+    _splitMethod = SplitMethod.equal;
+    _equalParticipants.addAll(sharesOf(mine).keys);
+    final diff = BigInt.parse(mine['amount'] as String) -
+        BigInt.parse(server['amount'] as String);
+    if (diff > BigInt.zero) {
+      _amountController.text = '$diff';
+    } else {
+      _descriptionController.text =
+          'Bạn muốn giảm ${-diff} đ so với khoản đã khóa — hãy đổi người trả cho đúng chiều.';
     }
+  }
 
+  /// Gợi ý giá trị máy chủ dưới một trường khi gộp tay (spec G3-8, Mục 7.3).
+  Widget _serverHint(String? serverText, String currentText, VoidCallback take) {
+    if (widget.conflictLocalId == null ||
+        serverText == null ||
+        serverText == currentText) {
+      return const SizedBox.shrink();
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: Text('Máy chủ: ${serverText.isEmpty ? '—' : serverText}',
+              style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ),
+        TextButton(
+            onPressed: () => setState(take),
+            child: const Text('Lấy giá trị này')),
+      ],
+    );
+  }
+
+  Widget _buildForm(BuildContext context, {required GroupDetail group}) {
     final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
     if (_selectedPayerMemberId == null) {
       final matches = group.members.where((m) => m.userId == myUserId);
@@ -337,7 +480,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     final isLocked = _isEditing && _status == 'LOCKED';
     // LOCKED ẩn hẳn phần số tiền/chia nên không tính preview — không có gì để
     // báo lỗi, và các ô nhập PERCENTAGE/SHARE để trống do không điền lại được
-    // (xem `_prefillFromDetail`) không được phép khóa nút Lưu ở chế độ này.
+    // (xem `_prefillFromChange`) không được phép khóa nút Lưu ở chế độ này.
     final splitPreview = isLocked ? null : _currentPreview();
     final hasSplitError = splitPreview != null &&
         (splitPreview.error != null || splitPreview.shares == null);
@@ -358,7 +501,10 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               hintText: 'Ví dụ: Cà phê Túi Mơ To, Homestay...',
               border: OutlineInputBorder(),
             ),
+            onChanged: (_) => setState(() {}),
           ),
+          _serverHint(_changeBase?['title'] as String?, _titleController.text,
+              () => _titleController.text = _changeBase!['title'] as String),
           const SizedBox(height: 16),
           const Text('Mô tả (không bắt buộc)',
               style: TextStyle(fontWeight: FontWeight.w600)),
@@ -370,7 +516,13 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               hintText: 'Ghi chú thêm chi tiết cho khoản chi này...',
               border: OutlineInputBorder(),
             ),
+            onChanged: (_) => setState(() {}),
           ),
+          _serverHint(
+              (_changeBase?['description'] as String?) ?? '',
+              _descriptionController.text,
+              () => _descriptionController.text =
+                  (_changeBase!['description'] as String?) ?? ''),
           if (isLocked) ...[
             const SizedBox(height: 16),
             Container(
@@ -404,6 +556,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               decoration: const InputDecoration(border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             ),
+            _serverHint(_changeBase?['amount'] as String?, _amountController.text,
+                () => _amountController.text = _changeBase!['amount'] as String),
             const SizedBox(height: 16),
             const Text('Người trả tiền',
                 style: TextStyle(fontWeight: FontWeight.w600)),
@@ -552,43 +706,13 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         return;
       }
 
-      // Sửa khoản chi ĐÃ đồng bộ: vẫn gọi thẳng API, bắt buộc có mạng (spec G3-7, quyết định 2).
-      final result = await ref
-          .read(expensesServiceProvider)
-          .updateExpense(widget.expenseId!, {
-        'title': _titleController.text.trim(),
-        if (_descriptionController.text.trim().isNotEmpty)
-          'description': _descriptionController.text.trim(),
-        if (receiptUrl != null) 'receiptUrl': receiptUrl,
-        'version': _version,
-        // LOCKED (QT-16): không được gửi các key này dù giá trị không đổi —
-        // backend chặn thẳng nếu thấy có mặt, xem Mục 7.4.
-        if (!isLocked) ...{
-          'amount': _amountController.text,
-          'paidByMemberId': _selectedPayerMemberId,
-          'spentAt': _spentAt.toUtc().toIso8601String(),
-          'split': buildSplitPayload(
-            method: _splitMethod,
-            participants: _equalParticipants.toList(),
-            amounts: _exactControllers
-                .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-            percents: _percentControllers
-                .map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-            shares: _shareControllers
-                .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
-          ),
-        },
-      });
+      // Sửa khoản đã đồng bộ / gộp tay: cũng vào hàng đợi trước (spec G3-8, Mục 7.4).
+      await _saveChange(group, receiptUrl);
+    } on OutboxEditRejected catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Đã lưu thay đổi')));
-        Navigator.of(context)
-            .pop(ExpenseChangeResult(summary: result, wasEdit: true));
-      }
-    } on OutboxEditRejected catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } on Object catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -665,13 +789,133 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     unawaited(ref.read(outboxSenderProvider).flush());
 
     if (!mounted) return;
-    final message = switch (_connectivity) {
-      ConnectivityState.deviceOffline => 'Đã lưu, sẽ đồng bộ khi có mạng',
-      ConnectivityState.serverDown =>
-        'Đã lưu, sẽ đồng bộ khi máy chủ phản hồi lại',
-      ConnectivityState.online =>
-        _queuedLocalId != null ? 'Đã lưu thay đổi' : 'Đã thêm khoản chi',
-    };
+    final message = _savedMessage(
+        _queuedLocalId != null ? 'Đã lưu thay đổi' : 'Đã thêm khoản chi');
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+    Navigator.of(context).pop();
+  }
+
+  String _savedMessage(String online) => switch (_connectivity) {
+        ConnectivityState.deviceOffline => 'Đã lưu, sẽ đồng bộ khi có mạng',
+        ConnectivityState.serverDown =>
+          'Đã lưu, sẽ đồng bộ khi máy chủ phản hồi lại',
+        ConnectivityState.online => online,
+      };
+
+  static const _splitTypes = {
+    SplitMethod.equal: 'EQUAL',
+    SplitMethod.exact: 'EXACT',
+    SplitMethod.percentage: 'PERCENTAGE',
+    SplitMethod.share: 'SHARE',
+  };
+
+  /// Sửa khoản đã đồng bộ / gộp tay: tính phần đổi so với gốc rồi xếp hàng (spec G3-8, Mục 7.4).
+  Future<void> _saveChange(GroupDetail group, String? receiptUrl) async {
+    final myUserId = ref.read(userProfileNotifierProvider).value?.id;
+    if (myUserId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chưa tải được hồ sơ, thử lại sau')));
+      return;
+    }
+    final base = _changeBase!;
+    final current = _changeCurrent ?? base;
+    final locked = _status == 'LOCKED';
+    final ExpenseFormValues form = (
+      title: _titleController.text.trim(),
+      description: _descriptionController.text.trim(),
+      // Khoản đã khóa: phần tiền lấy từ bản đang chờ — giữ nguyên thay đổi cũ để
+      // máy chủ báo xung đột, không bỏ im lặng.
+      amount: locked ? current['amount'] as String : _amountController.text,
+      paidByMemberId: locked
+          ? current['paidByMemberId'] as String
+          : _selectedPayerMemberId!,
+      spentAt: locked
+          ? current['spentAt'] as String
+          : _spentAt.toUtc().toIso8601String(),
+      receiptUrl: receiptUrl ?? _existingReceiptUrl,
+      splitType:
+          locked ? current['splitType'] as String : _splitTypes[_splitMethod]!,
+      split: locked
+          ? (_pendingSplit ?? const <String, dynamic>{})
+          : buildSplitPayload(
+              method: _splitMethod,
+              participants: _equalParticipants.toList(),
+              amounts: _exactControllers
+                  .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+              percents: _percentControllers
+                  .map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
+              shares: _shareControllers
+                  .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
+            ),
+      shares: locked ? sharesOf(current) : _currentPreview().shares!,
+    );
+    final body = diffExpenseUpdate(base, form);
+    if (body.isEmpty && widget.conflictLocalId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không có thay đổi nào')));
+      Navigator.of(context).pop();
+      return;
+    }
+    final preview = previewForUpdate(base, form);
+    final outbox = ref.read(outboxStoreProvider);
+    final now = ref.read(clockOffsetProvider).now();
+    if (widget.conflictLocalId != null) {
+      await outbox.rebase(widget.conflictLocalId!,
+          server: base, body: body, preview: preview, clientTimestamp: now);
+    } else {
+      await outbox.enqueueUpdate(
+          groupId: group.id,
+          ownerUserId: myUserId,
+          base: base,
+          body: body,
+          preview: preview,
+          clientTimestamp: now);
+    }
+    unawaited(ref.read(outboxSenderProvider).flush());
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_savedMessage('Đã lưu thay đổi'))));
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _deleteExpense() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Xóa khoản chi này?'),
+        content: const Text(
+            'Khoản chi sẽ bị xóa khỏi nhóm và không còn tính vào số dư.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Hủy')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Xóa')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final myUserId = ref.read(userProfileNotifierProvider).value!.id;
+    try {
+      await ref.read(outboxStoreProvider).enqueueDelete(
+          groupId: widget.groupId!,
+          ownerUserId: myUserId,
+          base: _changeBase!,
+          clientTimestamp: ref.read(clockOffsetProvider).now());
+    } on OutboxEditRejected catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    }
+    unawaited(ref.read(outboxSenderProvider).flush());
+    if (!mounted) return;
+    final message = _connectivity == ConnectivityState.online
+        ? 'Đã xóa khoản chi'
+        : 'Đã lưu, sẽ xóa khi có mạng';
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
     Navigator.of(context).pop();

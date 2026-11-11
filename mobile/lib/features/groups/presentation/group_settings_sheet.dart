@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_failure.dart';
+import '../../../core/offline/cache/network_status.dart';
 import '../../recurring/presentation/recurring_rules_screen.dart';
 import '../data/groups_service.dart';
 import 'add_member_sheet.dart';
@@ -103,22 +104,36 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final isOwner = widget.group.isOwner;
+    // QT-25: mời/thêm thành viên, chuyển quyền, rời nhóm, đổi cấu hình đều phụ thuộc trạng thái
+    // toàn nhóm tại thời điểm thực — khóa sẵn khi không kết nối được, không vào hàng đợi.
+    final offlineReason = switch (ref.watch(connectivityStateProvider)) {
+      ConnectivityState.deviceOffline => 'Cần có mạng để quản lý nhóm',
+      ConnectivityState.serverDown => 'Không kết nối được máy chủ. Vui lòng thử lại sau.',
+      ConnectivityState.online => null,
+    };
+    final canManage = offlineReason == null;
 
     return SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (offlineReason != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Text(offlineReason, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
           if (isOwner)
             SwitchListTile(
               secondary: const Icon(Icons.fact_check_outlined),
               title: const Text('Cần duyệt yêu cầu vào nhóm'),
               subtitle: const Text('Áp dụng cho cả link nhóm và mã QR'),
               value: _requiresApproval,
-              onChanged: _saving ? null : _toggleApproval,
+              onChanged: _saving || !canManage ? null : _toggleApproval,
             ),
           if (isOwner)
             ListTile(
               leading: const Icon(Icons.person_add_alt_rounded),
+              enabled: canManage,
               title: const Text('Thêm thành viên'),
               subtitle: const Text('Thêm thẳng từ danh sách bạn bè'),
               onTap: () {
@@ -133,6 +148,7 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
             ),
           ListTile(
             leading: const Icon(Icons.link_rounded),
+            enabled: canManage,
             title: const Text('Link nhóm'),
             subtitle: const Text('Chia sẻ liên kết hoặc mã QR'),
             onTap: () {
@@ -153,6 +169,7 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
           if (isOwner)
             ListTile(
               leading: const Icon(Icons.swap_horiz_rounded),
+              enabled: canManage,
               title: const Text('Chuyển quyền trưởng nhóm'),
               onTap: () {
                 Navigator.of(context).pop();
@@ -162,6 +179,7 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
           ListTile(
             leading: Icon(Icons.logout_rounded, color: Theme.of(context).colorScheme.error),
             title: Text('Rời nhóm', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            enabled: canManage,
             onTap: _saving ? null : _leaveGroup,
           ),
           const SizedBox(height: 8),

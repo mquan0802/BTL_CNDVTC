@@ -61,6 +61,16 @@ describe('SyncService.getChanges (Postgres thật)', () => {
     expect(result.revision).toBe(Number(revision));
   });
 
+  it('khoản chi kèm version, splitType, receiptUrl, updatedAt để máy sửa được khi ngoại tuyến (G3-8)', async () => {
+    const ctx = await setup(1);
+    await expenses.updateExpense(ctx.ids[0], ctx.a.userId, { version: 1, title: 'Mới' });
+
+    const [e] = (await sync.getChanges(ctx.groupId, 0, 200)).expenses;
+
+    expect(e).toMatchObject({ version: 2, splitType: 'EQUAL', receiptUrl: null });
+    expect(new Date(e.updatedAt).toISOString()).toBe(e.updatedAt);
+  });
+
   it('lần sau chỉ trả phần thay đổi kể từ revision đã lưu', async () => {
     const ctx = await setup(2);
     const first = await sync.getChanges(ctx.groupId, 0, 200);

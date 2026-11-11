@@ -158,6 +158,42 @@ void main() {
     expect(engine.syncAllCalls, 0);
   });
 
+  testWidgets('còn thay đổi chờ đồng bộ → hiện dải trạng thái; hàng đợi trống → không hiện (spec G3-8, Mục 7.1)', (
+    tester,
+  ) async {
+    final store = InMemoryLocalStore();
+    final outbox = OutboxStore(store);
+    Future<void> pumpShell() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localStoreProvider.overrideWithValue(store),
+            outboxStoreProvider.overrideWithValue(outbox),
+            connectivityChangesProvider.overrideWithValue(const Stream<bool>.empty()),
+            groupSyncEngineProvider.overrideWithValue(_CountingEngine(<String>[])),
+            outboxSenderProvider.overrideWithValue(CountingOutboxSender()),
+            authServiceProvider.overrideWithValue(_SignedInAuth()),
+            userProfileNotifierProvider.overrideWith(_Me.new),
+          ],
+          child: const MaterialApp(home: OfflineShell(child: Text('nội dung'))),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pumpShell();
+    expect(find.textContaining('thay đổi'), findsNothing);
+
+    await outbox.enqueueDelete(
+      groupId: 'g1',
+      ownerUserId: 'u1',
+      base: {...expenseJson('e1', 'Ăn'), 'version': 1},
+      clientTimestamp: DateTime.utc(2026),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 thay đổi chờ đồng bộ'), findsOneWidget);
+  });
+
   testWidgets('tạo khoản chi lúc mất mạng, có mạng trở lại → tự gửi lên không cần bấm gì', (tester) async {
     final store = InMemoryLocalStore();
     final outbox = OutboxStore(store);

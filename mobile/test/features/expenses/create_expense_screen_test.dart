@@ -6,6 +6,7 @@ import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/queue/outbox_store.dart';
 import 'package:group_expense/core/offline/storage/local_store.dart';
+import 'package:group_expense/core/offline/sync/clock_offset.dart';
 import 'package:group_expense/features/expenses/presentation/create_expense_screen.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
@@ -70,6 +71,9 @@ void main() {
     bool serverDown = false,
     String? pendingLocalId,
     String? deadLocalId,
+    String? expenseId,
+    String? conflictLocalId,
+    String? compensateLocalId,
   }) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -84,6 +88,7 @@ void main() {
           userProfileNotifierProvider.overrideWith(_Me.new),
           networkStatusProvider.overrideWith((offline || serverDown) ? _Offline.new : _Online.new),
           deviceOnlineProvider.overrideWith(offline ? _DeviceOffline.new : _DeviceOnline.new),
+          clockOffsetProvider.overrideWithValue(ClockOffset(deviceNow: () => DateTime.utc(2026, 11, 11))),
         ],
         child: MaterialApp(
           home: Builder(
@@ -91,7 +96,14 @@ void main() {
               body: TextButton(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) =>
-                      CreateExpenseScreen(groupId: 'g1', pendingLocalId: pendingLocalId, deadLocalId: deadLocalId),
+                      CreateExpenseScreen(
+                    groupId: 'g1',
+                    pendingLocalId: pendingLocalId,
+                    deadLocalId: deadLocalId,
+                    expenseId: expenseId,
+                    conflictLocalId: conflictLocalId,
+                    compensateLocalId: compensateLocalId,
+                  ),
                 )),
                 child: const Text('mở'),
               ),
@@ -241,5 +253,133 @@ void main() {
     expect(op.localId, id);
     expect(op.body['title'], 'Đã sửa');
     expect(sender.flushes, 1);
+  });
+  Map<String, dynamic> synced({String status = 'ACTIVE', String createdBy = 'u1'}) => {
+        ...expenseJson('e1', 'Ăn trưa', amount: '100000', shares: {'m1': '50000', 'm2': '50000'}),
+        'createdByUserId': createdBy,
+        'status': status,
+        'version': 2,
+        'splitType': 'EQUAL',
+        'receiptUrl': null,
+        'updatedAt': '2026-11-01T00:00:00.000Z',
+      };
+
+  group('G3-8: sửa / xóa khoản đã đồng bộ, gộp tay, khoản bù', () {
+    testWidgets('sửa khi ngoại tuyến: điền từ kho, lưu → thao tác UPDATE chỉ chứa phần đổi', (tester) async {
+      await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): synced()});
+      await pump(tester, expenseId: 'e1');
+
+      expect(find.text('Ăn trưa'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(0), 'Ăn tối');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Lưu thay đổi'));
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+
+      final op = (await outbox.pending('u1')).single;
+      expect(op.op, OutboxOp.updateExpense);
+      expect(op.targetId, 'e1');
+      expect(op.body, {'title': 'Ăn tối'});
+      expect(op.base!['version'], 2);
+      expect(op.clientTimestamp, DateTime.utc(2026, 11, 11));
+      expect(sender.flushes, 1);
+      expect(find.text('Đã lưu, sẽ đồng bộ khi có mạng'), findsOneWidget);
+    });
+
+    testWidgets('thay đổi trước đã gửi đi mà chưa rõ kết quả → không cho sửa tiếp, giữ form', (tester) async {
+      await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): synced()});
+      await outbox.enqueueUpdate(
+          groupId: 'g1',
+          ownerUserId: 'u1',
+          base: synced(),
+          body: {'title': 'A'},
+          preview: {...synced(), 'title': 'A'},
+          clientTimestamp: DateTime.utc(2026, 11, 10));
+      await outbox.abortSend((await outbox.beginSend('u1'))!.localId);
+      await pump(tester, expenseId: 'e1');
+
+      expect(find.text('A'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(0), 'B');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Lưu thay đổi'));
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(OutboxEditRejected.awaitingServer), findsOneWidget);
+      expect(find.text('Sửa khoản chi'), findsOneWidget);
+    });
+
+    testWidgets('nút Xóa với người tạo và khoản ACTIVE; xóa ngoại tuyến → thao tác DELETE', (tester) async {
+      await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): synced()});
+      await pump(tester, expenseId: 'e1');
+
+      await tester.tap(find.byTooltip('Xóa khoản chi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
+      await tester.pumpAndSettle();
+
+      expect((await outbox.pending('u1')).single.op, OutboxOp.deleteExpense);
+      expect(find.text('Đã lưu, sẽ xóa khi có mạng'), findsOneWidget);
+    });
+
+    testWidgets('khoản LOCKED hoặc của người khác → không có nút Xóa', (tester) async {
+      await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): synced(status: 'LOCKED')});
+      await pump(tester, expenseId: 'e1');
+      expect(find.byTooltip('Xóa khoản chi'), findsNothing);
+    });
+
+    testWidgets('gộp tay: hiện giá trị máy chủ, lấy giá trị đó, lưu → rebase lên bản máy chủ', (tester) async {
+      final id = await outbox.enqueueUpdate(
+          groupId: 'g1',
+          ownerUserId: 'u1',
+          base: synced(),
+          body: {'title': 'Của tôi'},
+          preview: {...synced(), 'title': 'Của tôi'},
+          clientTimestamp: DateTime.utc(2026, 11, 10));
+      await outbox.markConflict(id,
+          reason: 'INVALID_SPLIT', status: 400, message: 'x', server: {...synced(), 'title': 'Máy chủ', 'version': 5});
+      await pump(tester, conflictLocalId: id);
+
+      expect(find.text('Máy chủ: Máy chủ'), findsOneWidget);
+      await tester.tap(find.text('Lấy giá trị này').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(1), 'ghi chú gộp');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Lưu thay đổi'));
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+
+      final op = (await outbox.pending('u1')).single;
+      expect(op.conflict, isNull);
+      expect(op.base!['version'], 5);
+      expect(op.body, {'description': 'ghi chú gộp'});
+    });
+
+    testWidgets('tạo khoản bù: tiêu đề "Bù chênh lệch", số tiền chênh, lưu thành khoản chi mới', (tester) async {
+      final id = await outbox.enqueueUpdate(
+          groupId: 'g1',
+          ownerUserId: 'u1',
+          base: synced(),
+          body: {
+            'amount': '130000',
+            'paidByMemberId': 'm1',
+            'split': {
+              'kind': 'EQUAL',
+              'participants': ['m1', 'm2'],
+            },
+          },
+          preview: {...synced(), 'amount': '130000'},
+          clientTimestamp: DateTime.utc(2026, 11, 10));
+      await outbox.markConflict(id, reason: 'EXPENSE_LOCKED', status: 400, message: 'x', server: synced(status: 'LOCKED'));
+      await pump(tester, compensateLocalId: id);
+
+      expect(find.text('Bù chênh lệch: Ăn trưa'), findsOneWidget);
+      expect(find.text('30000'), findsOneWidget);
+      await tester.ensureVisible(find.text('Lưu khoản chi'));
+      await tester.tap(find.text('Lưu khoản chi'));
+      await tester.pumpAndSettle();
+
+      expect((await outbox.pending('u1')).where((o) => o.op == OutboxOp.createExpense), hasLength(1));
+    });
   });
 }

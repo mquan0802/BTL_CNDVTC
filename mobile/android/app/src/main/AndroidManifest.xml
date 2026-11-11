@@ -25,6 +25,14 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Link chia sẻ (lời mời nhóm, kết bạn): trang https của backend chuyển sang
+                 splitmate://app/<loại>/<id>; Flutter đẩy đường dẫn này vào go_router. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="splitmate" android:host="app"/>
+            </intent-filter>
         </activity>
         <!-- Spec cổng lắng nghe Mục 3.1. BIND_NOTIFICATION_LISTENER_SERVICE là thuộc tính
              android:permission CỦA THẺ SERVICE, không phải <uses-permission> — đặt sai chỗ thì hệ

@@ -86,6 +86,31 @@ class GroupInvitesService {
   Future<void> revokeQrInvite(String groupId, String inviteId) {
     return _dio.post<void>('/groups/$groupId/invite-qrs/$inviteId/revoke');
   }
+
+  /// Xem trước nhóm từ link mời (không cần đăng nhập).
+  Future<InvitePreview> previewInvite(String token) async {
+    final response = await _dio.get<Map<String, dynamic>>('/invites/$token');
+    return InvitePreview.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  /// Nhận lời mời. Trả groupId nếu vào thẳng (nhóm tự duyệt), null nếu đang chờ trưởng nhóm duyệt.
+  Future<String?> acceptInvite(String token) async {
+    final response = await _dio.post<Map<String, dynamic>>('/invites/$token/accept');
+    final data = response.data!['data'] as Map<String, dynamic>;
+    return data['status'] == 'JOINED' ? data['groupId'] as String : null;
+  }
+}
+
+class InvitePreview {
+  const InvitePreview({required this.groupName, required this.memberCount});
+
+  final String groupName;
+  final int memberCount;
+
+  factory InvitePreview.fromJson(Map<String, dynamic> json) {
+    final group = json['group'] as Map<String, dynamic>;
+    return InvitePreview(groupName: group['name'] as String, memberCount: group['memberCount'] as int);
+  }
 }
 
 final groupInvitesServiceProvider = Provider<GroupInvitesService>((ref) {

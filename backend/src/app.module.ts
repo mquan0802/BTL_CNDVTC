@@ -9,6 +9,7 @@ import { UuidParamsGuard } from './common/guards/uuid-params.guard';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { AppLinksController } from './modules/app-links/app-links.controller';
 import { AuthModule } from './modules/auth/auth.module';
 import { BalancesModule } from './modules/balances/balances.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
@@ -73,6 +74,7 @@ import { SharedModule } from './shared/shared.module';
     NotificationsModule
     // >>> Các module nghiệp vụ được thêm vào đây <<<
   ],
+  controllers: [AppLinksController],
   providers: [{ provide: APP_GUARD, useClass: UuidParamsGuard }]
 })
 export class AppModule {}

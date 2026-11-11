@@ -91,6 +91,15 @@
 				<string>com.googleusercontent.apps.805779049689-iqvaloit6gonprr4kbo8csm4jflko93h</string>
 			</array>
 		</dict>
+		<!-- Link chia sẻ (lời mời nhóm, kết bạn): splitmate://app/<loại>/<id> -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>splitmate</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>
