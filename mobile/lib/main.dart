@@ -21,6 +21,8 @@ import 'firebase_options.dart';
 import 'features/app_settings/data/app_settings_service.dart';
 import 'features/notifications/push/push_events_provider.dart';
 import 'features/notifications/push/push_registrar.dart';
+import 'features/profile/domain/theme_preference.dart';
+import 'features/profile/presentation/theme_preference_ui.dart';
 import 'features/profile/presentation/user_profile_notifier.dart';
 
 Future<void> main() async {
@@ -74,7 +76,10 @@ class GroupExpenseApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     // Chỉ đọc hồ sơ khi đã có phiên: ở màn đăng nhập không được gọi /users/me.
     final authenticated = ref.watch(authStatusProvider).value == AuthStatus.authenticated;
-    final isDarkMode = authenticated ? (ref.watch(userProfileNotifierProvider).value?.darkMode ?? false) : false;
+    // Chưa đăng nhập thì giữ giao diện sáng như trước: màn đăng nhập chưa có tùy chọn của ai để đọc.
+    final themePreference = authenticated
+        ? (ref.watch(userProfileNotifierProvider).value?.themePreference ?? ThemePreference.system)
+        : ThemePreference.light;
 
     // Đăng ký nhận push mỗi khi VỪA có phiên: mở app khi đã đăng nhập, hoặc vừa đăng nhập xong
     // (màn đăng nhập invalidate authStatusProvider). Đang có phiên mà provider tính lại thì bỏ qua.
@@ -92,7 +97,7 @@ class GroupExpenseApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(seedColor),
       darkTheme: AppTheme.dark(seedColor),
-      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: themePreference.themeMode,
       routerConfig: router,
       scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),
       builder: (context, child) => OfflineShell(child: child ?? const SizedBox.shrink()),

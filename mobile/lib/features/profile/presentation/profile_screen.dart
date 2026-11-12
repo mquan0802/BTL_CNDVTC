@@ -21,7 +21,9 @@ import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/payout_account_service.dart';
 import '../data/profile_storage.dart';
 import '../domain/payout_account.dart';
+import '../domain/theme_preference.dart';
 import '../domain/user_profile.dart';
+import 'theme_preference_ui.dart';
 import 'user_profile_notifier.dart';
 
 /// Chuỗi hiển thị rút gọn cho đẹp mắt, khác với link thật dùng để copy/share.
@@ -53,7 +55,7 @@ class ProfileScreen extends ConsumerWidget {
       ),
       data: (profile) {
         // Chỉ đọc màu từ ColorScheme của Theme — không tự tính lại theo
-        // profile.darkMode nữa. Theme (main.dart) đã là nguồn duy nhất
+        // tùy chọn giao diện nữa. Theme (main.dart) đã là nguồn duy nhất
         // quyết định sáng/tối; tính lại ở đây từng khiến những chỗ quên
         // nhánh isDark (icon mặc định, dialog sửa hồ sơ...) bị bỏ sót.
         final colorScheme = Theme.of(context).colorScheme;
@@ -222,23 +224,31 @@ class ProfileScreen extends ConsumerWidget {
                   borderColor: borderColor,
                   children: [
                     _buildListTile(
-                      icon: Icons.dark_mode_outlined,
+                      icon: profile.themePreference.icon,
                       iconBgColor: tileIconBg,
                       iconColor: tileIconColor,
                       title: 'Chế độ tối/sáng',
-                      subtitle: profile.darkMode
-                          ? 'Giao diện tối đang bật'
-                          : 'Giao diện sáng mặc định',
+                      subtitle: profile.themePreference.description,
                       titleColor: titleColor,
                       subtitleColor: subtitleColor,
-                      trailing: Switch(
-                        value: profile.darkMode,
-                        activeTrackColor: primaryGreen,
-                        onChanged: (val) {
-                          ref
-                              .read(userProfileNotifierProvider.notifier)
-                              .toggleDarkMode(val);
-                        },
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            profile.themePreference.label,
+                            style: TextStyle(
+                              color: subtitleColor,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.chevron_right, color: subtitleColor),
+                        ],
+                      ),
+                      onTap: () => _pickThemePreference(
+                        context,
+                        ref,
+                        profile.themePreference,
                       ),
                     ),
                     Divider(height: 1, indent: 64, color: dividerColor),
@@ -735,6 +745,43 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   // ─── Dialog xác nhận đăng xuất ───
+
+  Future<void> _pickThemePreference(
+    BuildContext context,
+    WidgetRef ref,
+    ThemePreference current,
+  ) async {
+    final picked = await showModalBottomSheet<ThemePreference>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(
+              title: Text(
+                'Giao diện',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            for (final option in ThemePreference.values)
+              ListTile(
+                leading: Icon(option.icon),
+                title: Text(option.label),
+                subtitle: Text(option.description),
+                selected: option == current,
+                trailing: option == current ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.of(context).pop(option),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && picked != current) {
+      await ref
+          .read(userProfileNotifierProvider.notifier)
+          .setThemePreference(picked);
+    }
+  }
 
   void _showLogoutDialog(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
