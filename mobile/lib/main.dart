@@ -13,6 +13,7 @@ import 'core/offline/storage/hive_local_store.dart';
 import 'core/offline/storage/store_upgrade.dart';
 import 'core/offline/sync/clock_offset.dart';
 import 'core/offline/widgets/offline_shell.dart';
+import 'core/privacy/amount_visibility.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/maintenance_screen.dart';
@@ -44,12 +45,14 @@ Future<void> main() async {
   await upgradeLocalStore(localStore);
   final clockOffset = await ClockOffset.load(localStore);
   final savedSettings = await readSavedAppSettings(localStore);
+  final amountsHidden = await readAmountsHidden(localStore);
   runApp(
     ProviderScope(
       retry: noAutoRetry,
       overrides: [
         localStoreProvider.overrideWithValue(localStore),
         clockOffsetProvider.overrideWithValue(clockOffset),
+        initialAmountsHiddenProvider.overrideWithValue(amountsHidden),
         if (savedSettings != null) initialAppSettingsProvider.overrideWithValue(savedSettings),
       ],
       child: const GroupExpenseApp(),

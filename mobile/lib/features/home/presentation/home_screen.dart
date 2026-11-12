@@ -6,6 +6,8 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/privacy/amount_visibility.dart';
+import '../../../core/widgets/amount_visibility_button.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../../groups/data/groups_service.dart';
 import '../../groups/presentation/create_group_screen.dart';
@@ -151,6 +153,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Widget _buildBalanceCard(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final hidden = ref.watch(amountsHiddenProvider);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
@@ -173,13 +176,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Tổng số dư của bạn',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
+                Row(
+                  children: [
+                    Text(
+                      'Tổng số dư của bạn',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    AmountVisibilityButton(color: colorScheme.onSurfaceVariant, size: 18),
+                  ],
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -214,9 +222,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
             const SizedBox(height: 12),
             // Total balance
-            const Text(
-              '+800,000đ',
-              style: TextStyle(
+            Text(
+              maskAmount('+800,000đ', hidden: hidden),
+              style: const TextStyle(
                 fontSize: 32,
                 fontWeight: FontWeight.bold,
                 color: Color(0xFF2E7D32),
@@ -235,7 +243,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     iconColor: const Color(0xFF2E7D32),
                     iconBgColor: const Color(0xFFE8F5E9),
                     label: 'Cần nhận',
-                    amount: '+1,250,000đ',
+                    amount: maskAmount('+1,250,000đ', hidden: hidden),
                     amountColor: const Color(0xFF2E7D32),
                   ),
                 ),
@@ -251,7 +259,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     iconColor: const Color(0xFFEF4444),
                     iconBgColor: const Color(0xFFFEE2E2),
                     label: 'Bạn nợ',
-                    amount: '-450,000đ',
+                    amount: maskAmount('-450,000đ', hidden: hidden),
                     amountColor: const Color(0xFFEF4444),
                   ),
                 ),
@@ -584,7 +592,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         : amount.isNegative
             ? 'Bạn nợ'
             : 'Bạn cần nhận';
-    final display = formatVndCompactSigned(myBalance);
+    final display = maskAmount(formatVndCompactSigned(myBalance), hidden: ref.watch(amountsHiddenProvider));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
