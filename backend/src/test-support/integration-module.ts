@@ -24,6 +24,7 @@ import { GroupsService } from 'src/modules/groups/groups.service';
 import { LabelsService } from 'src/modules/groups/labels.service';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { AnnouncementEntity } from 'src/modules/notifications/entities/announcement.entity';
 import { DeviceTokenEntity } from 'src/modules/notifications/entities/device-token.entity';
 import { NotificationChannelEntity } from 'src/modules/notifications/entities/notification-channel.entity';
 import { NotificationDeliveryEntity } from 'src/modules/notifications/entities/notification-delivery.entity';
@@ -88,7 +89,8 @@ const ENTITIES = [
   FeedbackEntity,
   RecurringRuleEntity,
   RecurringRunEntity,
-  DebtReminderSendEntity
+  DebtReminderSendEntity,
+  AnnouncementEntity
 ];
 
 /**

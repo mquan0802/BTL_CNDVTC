@@ -98,4 +98,62 @@ describe('PushAdapter', () => {
       deadTargets: []
     });
   });
+
+  describe('sendToTokens', () => {
+    const msg = (token: string) => ({
+      token,
+      title: 'T',
+      body: 'B',
+      data: { notificationId: `n-${token}` },
+      ttlMs: 60_000
+    });
+
+    it('cắt ≤500 tin/lệnh và cộng số thành công', async () => {
+      const { adapter, sendEach } = adapterWith(() => ({ success: true }));
+
+      const result = await adapter.sendToTokens(Array.from({ length: 1200 }, (_, i) => msg(`t${i}`)));
+
+      expect(sendEach.mock.calls.map(([messages]) => messages.length)).toEqual([500, 500, 200]);
+      expect(result).toEqual({ success: 1200, failure: 0, deadTokens: [], errorCodes: new Map() });
+    });
+
+    it('mỗi tin mang data riêng và ttl', async () => {
+      const { adapter, sendEach } = adapterWith(() => ({ success: true }));
+
+      await adapter.sendToTokens([msg('a')]);
+
+      expect(sendEach.mock.calls[0][0][0]).toEqual({
+        token: 'a',
+        notification: { title: 'T', body: 'B' },
+        data: { notificationId: 'n-a' },
+        android: { ttl: 60_000, priority: 'high' }
+      });
+    });
+
+    it('token chết vào deadTokens; lỗi khác gộp theo mã; cả hai đều tính failure', async () => {
+      const { adapter } = adapterWith((token) =>
+        token === 'dead'
+          ? { success: false, error: { code: 'messaging/registration-token-not-registered' } }
+          : token.startsWith('bad')
+            ? { success: false, error: { code: 'messaging/mismatched-credential' } }
+            : { success: true }
+      );
+
+      const result = await adapter.sendToTokens([msg('ok'), msg('dead'), msg('bad1'), msg('bad2')]);
+
+      expect(result.success).toBe(1);
+      expect(result.failure).toBe(3);
+      expect(result.deadTokens).toEqual(['dead']);
+      expect(result.errorCodes).toEqual(new Map([['messaging/mismatched-credential', 2]]));
+    });
+
+    it('cả lệnh ném lỗi không mã → cả lô tính failure dưới mã NETWORK, không ném ra ngoài', async () => {
+      const { adapter, sendEach } = adapterWith(() => ({ success: true }));
+      sendEach.mockRejectedValueOnce(new Error('ECONNRESET'));
+
+      const result = await adapter.sendToTokens([msg('a'), msg('b')]);
+
+      expect(result).toEqual({ success: 0, failure: 2, deadTokens: [], errorCodes: new Map([['NETWORK', 2]]) });
+    });
+  });
 });

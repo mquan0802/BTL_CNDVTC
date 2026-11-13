@@ -6,7 +6,6 @@ import {
   IsBoolean,
   IsIn,
   IsString,
-  Length,
   MaxLength,
   MinLength,
   ValidateNested
@@ -97,16 +96,4 @@ export class RegisterDeviceTokenDto {
   @ApiProperty({ enum: ['android', 'ios', 'web'] })
   @IsIn(['android', 'ios', 'web'])
   platform: 'android' | 'ios' | 'web';
-}
-
-export class BroadcastNotificationDto {
-  @ApiProperty({ example: 'Bảo trì hệ thống' })
-  @IsString()
-  @Length(1, 200)
-  title: string;
-
-  @ApiProperty({ example: 'Hệ thống sẽ bảo trì lúc 2h sáng ngày mai.' })
-  @IsString()
-  @Length(1, 2000)
-  body: string;
 }

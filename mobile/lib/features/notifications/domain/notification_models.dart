@@ -116,16 +116,6 @@ class NotificationSettings {
       );
 }
 
-class BroadcastResult {
-  const BroadcastResult({required this.inbox, required this.push});
-
-  /// Số người dùng có tin trong hộp thư (số THẬT, không phải số dự kiến).
-  final int inbox;
-
-  /// Số người sẽ nhận push (đã trừ người tắt thông báo hệ thống).
-  final int push;
-}
-
 /// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (12 loại).
 const notificationTypeLabels = <String, String>{
   'DEBT_REMINDER': 'Nhắc nợ',
