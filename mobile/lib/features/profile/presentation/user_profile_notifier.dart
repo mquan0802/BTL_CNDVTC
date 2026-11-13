@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/logging/app_logger.dart';
 import '../data/profile_service.dart';
 import '../data/profile_storage.dart';
+import '../domain/theme_preference.dart';
 import '../domain/user_profile.dart';
 
 class UserProfileNotifier extends AsyncNotifier<UserProfile> {
@@ -15,29 +16,33 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
 
     if (cached != null) {
       // Có cache: hiện ngay, rồi âm thầm đồng bộ với server ở nền.
-      unawaited(_refreshFromServer());
+      unawaited(_refreshFromServer(cached));
       return cached;
     }
 
     // Chưa có cache (lần đầu mở app): phải chờ server trả về.
-    return _fetchAndCache();
+    return _fetchAndCache(null);
   }
 
   /// Lấy hồ sơ mới nhất từ server và ghi đè cache.
-  Future<UserProfile> _fetchAndCache() async {
+  ///
+  /// Đọc `state` SAU khi server trả về: lúc build() mới gọi hàm này, state chưa có
+  /// giá trị — ghép vào đó sẽ xóa các tùy chọn chỉ lưu trên máy (giao diện...). Đọc muộn
+  /// cũng giữ được thay đổi người dùng vừa làm trong lúc chờ mạng. [cached] là bản đọc
+  /// từ máy, dùng khi state vẫn chưa kịp có.
+  Future<UserProfile> _fetchAndCache(UserProfile? cached) async {
     final service = ref.read(profileServiceProvider);
     final data = ref.read(profileStorageProvider);
-    final current = state.value;
 
     final remote = await service.getOwnProfile();
-    final updated = _mergeServerData(current, remote);
+    final updated = _mergeServerData(state.value ?? cached, remote);
     await data.saveProfile(updated);
     return updated;
   }
 
-  Future<void> _refreshFromServer() async {
+  Future<void> _refreshFromServer(UserProfile cached) async {
     try {
-      final updated = await _fetchAndCache();
+      final updated = await _fetchAndCache(cached);
       state = AsyncData(updated);
     } catch (e) {
       // Mất mạng lúc đồng bộ nền không nên chặn UI đang hiện dữ liệu cache.
@@ -64,19 +69,20 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
     await ref.read(profileStorageProvider).saveProfile(updated);
   }
 
-  /// Bật/Tắt chế độ tối (Dark mode) và lưu cache.
-  Future<void> toggleDarkMode(bool value) async {
+  /// Đổi giao diện sáng/tối/theo hệ thống và lưu cache. App đổi theme ngay vì
+  /// `main.dart` theo dõi provider này.
+  Future<void> setThemePreference(ThemePreference value) async {
     final current = state.value;
     if (current == null) return;
 
-    final updated = current.copyWith(darkMode: value);
+    final updated = current.copyWith(themePreference: value);
     state = AsyncData(updated);
     await ref.read(profileStorageProvider).saveProfile(updated);
   }
 
   /// Bật/Tắt thông báo và lưu cache.
   /// Ghép dữ liệu server (`id`, `displayName`, `email`, `avatarUrl`) vào
-  /// profile hiện có, giữ nguyên các tuỳ chọn chỉ lưu local (dark mode,
+  /// profile hiện có, giữ nguyên các tuỳ chọn chỉ lưu local (giao diện,
   /// tiền tệ, ngôn ngữ).
   UserProfile _mergeServerData(UserProfile? current, Map<String, dynamic> remote) {
     final base = current ??

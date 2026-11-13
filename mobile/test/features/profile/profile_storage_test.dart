@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
+import 'package:group_expense/features/profile/domain/theme_preference.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 
 class MemoryProfileStorage implements ProfileStorage {
@@ -37,7 +38,7 @@ void main() {
         id: 'u2',
         name: 'Lê Văn C',
         email: 'c@example.com',
-        darkMode: true,
+        themePreference: ThemePreference.dark,
       );
 
       await storage.saveProfile(profile);
@@ -45,7 +46,7 @@ void main() {
 
       expect(retrieved, isNotNull);
       expect(retrieved?.name, 'Lê Văn C');
-      expect(retrieved?.darkMode, isTrue);
+      expect(retrieved?.themePreference, ThemePreference.dark);
     });
 
     test('clear removes cached profile', () async {

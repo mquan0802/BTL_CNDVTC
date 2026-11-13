@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'theme_preference.dart';
+
 /// Model đại diện cho thông tin hồ sơ và tùy chọn của người dùng.
 class UserProfile {
   const UserProfile({
@@ -7,7 +9,7 @@ class UserProfile {
     required this.name,
     required this.email,
     this.avatarUrl,
-    this.darkMode = false,
+    this.themePreference = ThemePreference.system,
     this.currency = 'VNĐ',
     this.language = 'Tiếng Việt',
     this.isAdmin = false,
@@ -17,7 +19,7 @@ class UserProfile {
   final String name;
   final String email;
   final String? avatarUrl;
-  final bool darkMode;
+  final ThemePreference themePreference;
   final String currency;
   final String language;
   final bool isAdmin;
@@ -28,7 +30,7 @@ class UserProfile {
     String? name,
     String? email,
     String? avatarUrl,
-    bool? darkMode,
+    ThemePreference? themePreference,
     String? currency,
     String? language,
     bool? isAdmin,
@@ -38,7 +40,7 @@ class UserProfile {
       name: name ?? this.name,
       email: email ?? this.email,
       avatarUrl: avatarUrl ?? this.avatarUrl,
-      darkMode: darkMode ?? this.darkMode,
+      themePreference: themePreference ?? this.themePreference,
       currency: currency ?? this.currency,
       language: language ?? this.language,
       isAdmin: isAdmin ?? this.isAdmin,
@@ -52,7 +54,7 @@ class UserProfile {
       'name': name,
       'email': email,
       'avatarUrl': avatarUrl,
-      'darkMode': darkMode,
+      'themePreference': themePreference.name,
       'currency': currency,
       'language': language,
       'isAdmin': isAdmin,
@@ -66,11 +68,24 @@ class UserProfile {
       name: json['name'] as String? ?? 'Người dùng Demo',
       email: json['email'] as String? ?? 'demo@example.com',
       avatarUrl: json['avatarUrl'] as String?,
-      darkMode: json['darkMode'] as bool? ?? false,
+      themePreference: _readThemePreference(json),
       currency: json['currency'] as String? ?? 'VNĐ',
       language: json['language'] as String? ?? 'Tiếng Việt',
       isAdmin: json['isAdmin'] as bool? ?? false,
     );
+  }
+
+  /// Bản cache trước khi có "Theo hệ thống" chỉ lưu `darkMode: bool`: giữ nguyên giao
+  /// diện người dùng đang thấy thay vì đổi họ sang theo máy.
+  static ThemePreference _readThemePreference(Map<String, dynamic> json) {
+    final stored = json['themePreference'];
+    if (stored is String) return ThemePreference.fromName(stored);
+
+    final legacyDarkMode = json['darkMode'];
+    if (legacyDarkMode is bool) {
+      return legacyDarkMode ? ThemePreference.dark : ThemePreference.light;
+    }
+    return ThemePreference.system;
   }
 
   String toJsonString() => jsonEncode(toJson());
@@ -86,7 +101,7 @@ class UserProfile {
         other.name == name &&
         other.email == email &&
         other.avatarUrl == avatarUrl &&
-        other.darkMode == darkMode &&
+        other.themePreference == themePreference &&
         other.currency == currency &&
         other.language == language &&
         other.isAdmin == isAdmin;
@@ -99,7 +114,7 @@ class UserProfile {
       name,
       email,
       avatarUrl,
-      darkMode,
+      themePreference,
       currency,
       language,
       isAdmin,
