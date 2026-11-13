@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/offline/cache/network_status.dart';
+import '../domain/debt_reminder_models.dart';
 import '../domain/recurring_models.dart';
 
 /// Lịch định kỳ & nhắc nợ của nhóm. Luôn gọi server, không lưu cục bộ — mọi thao tác ở đây cần mạng.
@@ -63,9 +64,22 @@ class RecurringService {
     await _dio.post<void>('/recurring-runs/$runId/skip');
   }
 
-  /// Nút "Nhắc nợ" của chủ nhóm. Ai đã bị nhắc hôm nay thì server tự bỏ qua.
-  Future<void> remindDebtors(String groupId) async {
-    await _dio.post<void>('/groups/$groupId/debt-reminders');
+  /// Một trang người đang nợ mình trong nhóm.
+  Future<DebtorPage> listDebtors(String groupId, {int page = 1, int limit = 20}) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/groups/$groupId/debtors',
+      queryParameters: {'page': page, 'limit': limit},
+    );
+    return DebtorPage.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  /// Nhắc những người đã chọn, hoặc tất cả (`all: true`) — máy chủ tự tính lại danh sách khi `all`.
+  Future<RemindResult> remindDebtors(String groupId, {List<String>? memberIds, bool all = false}) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/groups/$groupId/debt-reminders',
+      data: all ? {'all': true} : {'debtorMemberIds': memberIds},
+    );
+    return RemindResult.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
 }
 

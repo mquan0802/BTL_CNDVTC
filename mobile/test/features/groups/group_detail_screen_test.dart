@@ -13,7 +13,9 @@ import 'package:group_expense/features/groups/data/groups_service.dart';
 import 'package:group_expense/features/groups/presentation/group_detail_screen.dart';
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/recurring/data/recurring_service.dart';
+import 'package:group_expense/features/recurring/domain/debt_reminder_models.dart';
 import 'package:group_expense/features/recurring/domain/recurring_models.dart';
+import 'package:group_expense/features/recurring/presentation/debt_reminder_screen.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 
@@ -172,13 +174,13 @@ class _FakeRecurringService extends RecurringService {
   _FakeRecurringService({this.pending = const []}) : super(dio: Dio());
 
   final List<PendingRecurringRun> pending;
-  final remindedGroups = <String>[];
 
   @override
   Future<List<PendingRecurringRun>> listPending() async => pending;
 
   @override
-  Future<void> remindDebtors(String groupId) async => remindedGroups.add(groupId);
+  Future<DebtorPage> listDebtors(String groupId, {int page = 1, int limit = 20}) async =>
+      DebtorPage(items: const [], page: page, limit: limit, total: 0);
 }
 
 void main() {
@@ -485,24 +487,15 @@ void main() {
     expect(find.text('Tổng cộng (0)'), findsOneWidget);
   });
 
-  testWidgets('chủ nhóm bấm Nhắc nợ, xác nhận thì gọi API và báo đã gửi', (tester) async {
-    final recurring = _FakeRecurringService();
-    await _pumpScreen(tester, detail: groupDetail(), recurring: recurring);
-
-    await tester.tap(find.text('Nhắc nợ'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Gửi nhắc nợ'));
-    await tester.pumpAndSettle();
-
-    expect(recurring.remindedGroups, ['g1']);
-    expect(find.text('Đã gửi nhắc nợ'), findsOneWidget);
-  });
-
-  testWidgets('thành viên thường không thấy nút Nhắc nợ', (tester) async {
+  testWidgets('thành viên thường thấy nút Nhắc nợ, bấm thì mở màn Nhắc nợ của nhóm', (tester) async {
     final member = GroupDetail.fromJson({...groupDetail().toJson(), 'myRole': 'MEMBER'});
     await _pumpScreen(tester, detail: member);
 
-    expect(find.text('Nhắc nợ'), findsNothing);
+    await tester.tap(find.text('Nhắc nợ'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DebtReminderScreen), findsOneWidget);
+    expect(find.text('Nhóm Chuyến đi Đà Lạt'), findsOneWidget);
   });
 
   testWidgets('có kỳ định kỳ chờ mình nhập số tiền thì hiện banner của đúng nhóm', (tester) async {
