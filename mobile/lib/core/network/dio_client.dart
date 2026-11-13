@@ -1,9 +1,12 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/notifications/push/push_registrar.dart';
+import '../auth/auth_service.dart';
 import '../config/app_config.dart';
 import '../logging/app_logger.dart';
 import '../auth/token_storage.dart';
+import '../router/app_router.dart';
 import 'api_exception.dart';
 import 'auth_interceptor.dart';
 import '../offline/cache/network_status.dart';
@@ -14,7 +17,9 @@ import '../offline/sync/clock_offset.dart';
 /// Mọi repository đều lấy Dio qua provider này thay vì tự tạo mới, để tất cả
 /// request đều đi qua cùng một bộ interceptor (ghi log, gắn mã truy vết,
 /// chuyển lỗi thành ApiException).
-final dioProvider = Provider<Dio>((ref) {
+// Kiểu ghi tường minh: dioProvider → pushRegistrarProvider → notificationsApiProvider → dioProvider là một
+// vòng phụ thuộc lúc biên dịch (chỉ đọc lúc chạy, khi phiên hết), Dart không tự suy kiểu qua vòng được.
+final Provider<Dio> dioProvider = Provider<Dio>((ref) {
   final tokenStorage = SecureTokenStorage();
   final dio = Dio(
     BaseOptions(
@@ -49,6 +54,14 @@ final dioProvider = Provider<Dio>((ref) {
           validateStatus: (_) => true,
         ),
       ),
+      // Phiên hết hẳn, phát hiện lúc người dùng mở lại app: thôi nhận push của tài khoản này (trước đó vẫn
+      // nhận vì họ chưa đăng xuất) rồi đưa về màn đăng nhập. Đọc provider lúc gọi, không lúc dựng Dio —
+      // pushRegistrar phụ thuộc ngược lại vào chính Dio này.
+      onSessionExpired: () async {
+        await ref.read(pushRegistrarProvider).discardOnSessionExpired();
+        ref.invalidate(authStatusProvider);
+        ref.read(routerProvider).refresh();
+      },
     ),
   );
   dio.interceptors.add(_ErrorInterceptor());

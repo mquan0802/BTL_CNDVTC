@@ -93,8 +93,11 @@ export class BankNotificationsService {
    * Người trả và người nhận của thanh toán mang mã trong thông báo — máy dùng để chỉ hiện dòng nhật
    * ký cho đúng tài khoản liên quan (Mục 12.2). Không cần biết hướng tiền: trả cả hai, máy lọc theo
    * tài khoản đang đăng nhập. Mã không tra ra thanh toán thì rỗng.
+   *
+   * Chỉ trả những bên ĐANG GẮN vào chính thiết bị gửi: máy chỉ cần biết tài khoản của nó, và trả cả bên
+   * kia thì ai đoán trúng một mã cũng biết được id người dùng của thanh toán người khác.
    */
-  async partyUserIds(rawText: string): Promise<string[]> {
+  async partyUserIds(rawText: string, deviceId: string): Promise<string[]> {
     const refCode = findReferenceCode(rawText);
     if (!refCode) return [];
     const rows = await this.webhookEventRepo.query<{ user_id: string }[]>(
@@ -102,8 +105,9 @@ export class BankNotificationsService {
        FROM payment_intents pi
        JOIN settlements s ON s.id = pi.settlement_id
        JOIN group_members gm ON gm.id IN (s.payer_member_id, s.payee_member_id)
+       JOIN listener_device_users l ON l.user_id = gm.user_id AND l.device_id = $2
        WHERE pi.ref_code = $1`,
-      [refCode]
+      [refCode, deviceId]
     );
     return [...new Set(rows.map((r) => r.user_id))];
   }

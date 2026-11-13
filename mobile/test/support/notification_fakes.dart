@@ -107,6 +107,8 @@ class FakePushClient implements PushMessagingClient {
   bool granted = true;
   String? token = 'tok-1';
   int permissionRequests = 0;
+  int deleteTokenCalls = 0;
+  Object? deleteTokenFailWith;
   PushMessage? initialMessage;
   final tokenRefresh = StreamController<String>.broadcast();
   final foreground = StreamController<PushMessage>.broadcast();
@@ -120,6 +122,13 @@ class FakePushClient implements PushMessagingClient {
 
   @override
   Future<String?> getToken() async => token;
+
+  @override
+  Future<void> deleteToken() async {
+    deleteTokenCalls++;
+    final error = deleteTokenFailWith;
+    if (error != null) throw error;
+  }
 
   @override
   Stream<String> get onTokenRefresh => tokenRefresh.stream;

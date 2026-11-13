@@ -123,9 +123,10 @@ class _FeedbackInboxScreenState extends ConsumerState<FeedbackInboxScreen> {
 }
 
 class _Stars extends StatelessWidget {
-  const _Stars(this.rating);
+  const _Stars(this.rating, {this.size = 18});
 
   final int rating;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +137,7 @@ class _Stars extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 1; i <= 5; i++)
-              Icon(i <= rating ? Icons.star_rounded : Icons.star_border_rounded, size: 18, color: Colors.amber),
+              Icon(i <= rating ? Icons.star_rounded : Icons.star_border_rounded, size: size, color: Colors.amber),
           ],
         ),
       ),
@@ -208,19 +209,92 @@ class _FeedbackCard extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => SafeArea(
+      showDragHandle: true,
+      builder: (context) => _FeedbackDetail(item: item),
+    );
+  }
+}
+
+class _FeedbackDetail extends StatelessWidget {
+  const _FeedbackDetail({required this.item});
+
+  final FeedbackItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final sectionTitle = theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant);
+    final message = item.message;
+    final name = item.username.trim();
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+      child: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Stars(item.rating),
-              if (item.tags.isNotEmpty) ...[const SizedBox(height: 8), _TagChips(item.tags)],
-              const SizedBox(height: 12),
-              SelectableText(item.message ?? '(Không có lời nhắn)'),
-              const SizedBox(height: 12),
-              Text('${item.username} · ${item.email}', style: Theme.of(context).textTheme.bodySmall),
-              Text(formatActivityTime(item.createdAt), style: Theme.of(context).textTheme.bodySmall),
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: scheme.primaryContainer,
+                    foregroundColor: scheme.onPrimaryContainer,
+                    child: Text(name.isEmpty ? '?' : name[0].toUpperCase()),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.username, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                        Text(item.email, style: muted, overflow: TextOverflow.ellipsis),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    _Stars(item.rating, size: 24),
+                    const SizedBox(width: 8),
+                    Text('${item.rating}/5', style: theme.textTheme.titleSmall),
+                    const Spacer(),
+                    Text(formatDateTimeForDisplay(item.createdAt), style: muted),
+                  ],
+                ),
+              ),
+              if (item.tags.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Nhãn', style: sectionTitle),
+                const SizedBox(height: 6),
+                _TagChips(item.tags),
+              ],
+              const SizedBox(height: 16),
+              Text('Lời nhắn', style: sectionTitle),
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  border: Border.all(color: scheme.outlineVariant),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: message == null
+                    ? Text('Người dùng không để lại lời nhắn',
+                        style: muted?.copyWith(fontStyle: FontStyle.italic))
+                    : SelectableText(message, style: theme.textTheme.bodyMedium?.copyWith(height: 1.5)),
+              ),
             ],
           ),
         ),

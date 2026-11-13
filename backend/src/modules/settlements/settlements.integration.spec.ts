@@ -7,6 +7,7 @@ import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
+import { generateReferenceCode } from 'src/modules/payments/reference-code';
 import { SettlementEntity } from './entities/settlement.entity';
 import { SettlementsService } from './settlements.service';
 import {
@@ -191,6 +192,62 @@ describe('Settlements — kiểm thử tích hợp (Postgres thật)', () => {
     await insert('AWAITING_CONFIRMATION');
     await expect(insert('AWAITING_CONFIRMATION')).rejects.toMatchObject({ driverError: { code: '23505' } });
     await expect(insert('PENDING')).rejects.toMatchObject({ driverError: { code: '23505' } });
+  });
+
+  describe('QT-18: PENDING bỏ dở của người kia (mở QR rồi không chuyển) không khóa cặp mãi', () => {
+    /** B mở QR trả A (PENDING B → A), rồi B chi 300.000 chia ba → nợ đảo: A nợ B 40.000. */
+    async function bOpenedQrThenDebtFlipped(intentExpiresAt: string | null) {
+      const ctx = await setupGroup();
+      const bMembership = await membershipOf(ds, ctx.groupId, ctx.b.userId);
+      const stale = await settlements.createSelfPay(bMembership, { toMemberId: ctx.a.memberId, amount: '30000' });
+      if (intentExpiresAt) {
+        await ds.query(
+          `INSERT INTO payment_intents (settlement_id, ref_code, qr_payload, expires_at)
+           VALUES ($1, $2, 'qr-test', now() + $3::interval)`,
+          [stale.id, generateReferenceCode(), intentExpiresAt]
+        );
+      }
+      await seedExpense(expenses, {
+        groupId: ctx.groupId,
+        payerUserId: ctx.b.userId,
+        payerMemberId: ctx.b.memberId,
+        participantMemberIds: [ctx.a.memberId, ctx.b.memberId, ctx.c.memberId],
+        amount: '300000'
+      });
+      const aMembership = await membershipOf(ds, ctx.groupId, ctx.a.userId);
+      return {
+        ctx,
+        stale,
+        aPaysB: () => settlements.createSelfPay(aMembership, { toMemberId: ctx.b.memberId, amount: '40000' })
+      };
+    }
+
+    const statusOfSettlement = async (id: string) =>
+      (await ds.getRepository(SettlementEntity).findOneByOrFail({ id })).status;
+
+    it('mã QR đã hết hạn → hủy dòng cũ, người kia tạo được thanh toán chiều mới', async () => {
+      const { stale, aPaysB } = await bOpenedQrThenDebtFlipped('-1 minute');
+
+      await expect(aPaysB()).resolves.toMatchObject({ status: 'PENDING' });
+      expect(await statusOfSettlement(stale.id)).toBe('CANCELLED');
+    });
+
+    it('chưa từng sinh mã QR → cũng hủy được', async () => {
+      const { stale, aPaysB } = await bOpenedQrThenDebtFlipped(null);
+
+      await expect(aPaysB()).resolves.toMatchObject({ status: 'PENDING' });
+      expect(await statusOfSettlement(stale.id)).toBe('CANCELLED');
+    });
+
+    it('mã QR còn hạn (người kia có thể đang chuyển) → chặn, báo số phút còn lại, dòng cũ giữ nguyên', async () => {
+      const { stale, aPaysB } = await bOpenedQrThenDebtFlipped('10 minutes');
+
+      await expect(aPaysB()).rejects.toMatchObject({
+        errorCode: 'PAYMENT_QR_ACTIVE',
+        details: { retryAfterMinutes: 10 }
+      });
+      expect(await statusOfSettlement(stale.id)).toBe('PENDING');
+    });
   });
 
   // ponytail: Postgres loopback cục bộ trả lời dưới 1ms nên 2 lệnh confirm() trong cùng

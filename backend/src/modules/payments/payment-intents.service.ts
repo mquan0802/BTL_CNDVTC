@@ -36,22 +36,8 @@ export class PaymentIntentsService {
    * app) thu hồi mã đang sống rồi sinh mã khác, dù chưa hết hạn.
    */
   async createOrGet(settlementId: string, actorUserId: string, forceNew = false): Promise<PaymentIntentEntity> {
-    const existing = await this.paymentIntentRepo.findOne({ where: { settlementId, revokedAt: IsNull() } });
-    if (existing) {
-      const expired = existing.expiresAt !== null && existing.expiresAt <= new Date();
-      if (!forceNew && !expired && (await this.stillPaysCurrentAccount(existing, actorUserId))) return existing;
-      await this.paymentIntentRepo.update({ id: existing.id }, { revokedAt: new Date() });
-    }
-
+    // Kiểm quyền TRƯỚC mọi thao tác ghi: thu hồi mã trước rồi mới kiểm thì ai biết id thanh toán cũng huỷ được QR.
     const settlement = await this.settlementsService.get(settlementId, actorUserId);
-
-    if (settlement.status !== 'PENDING') {
-      throw new BusinessException(
-        PaymentErrorCode.INVALID_SETTLEMENT_STATE,
-        'Thanh toán không ở trạng thái chờ chuyển tiền'
-      );
-    }
-
     const members = await this.groupsService.getActiveMembers(settlement.groupId);
     const payerMember = members.find((m) => m.id === settlement.payerMemberId);
     if (!payerMember || payerMember.userId !== actorUserId) {
@@ -59,6 +45,20 @@ export class PaymentIntentsService {
         PaymentErrorCode.NOT_PAYER,
         'Chỉ người trả mới tạo được mã QR cho thanh toán này',
         HttpStatus.FORBIDDEN
+      );
+    }
+
+    const existing = await this.paymentIntentRepo.findOne({ where: { settlementId, revokedAt: IsNull() } });
+    if (existing) {
+      const expired = existing.expiresAt !== null && existing.expiresAt <= new Date();
+      if (!forceNew && !expired && (await this.stillPaysCurrentAccount(existing, actorUserId))) return existing;
+      await this.paymentIntentRepo.update({ id: existing.id }, { revokedAt: new Date() });
+    }
+
+    if (settlement.status !== 'PENDING') {
+      throw new BusinessException(
+        PaymentErrorCode.INVALID_SETTLEMENT_STATE,
+        'Thanh toán không ở trạng thái chờ chuyển tiền'
       );
     }
 

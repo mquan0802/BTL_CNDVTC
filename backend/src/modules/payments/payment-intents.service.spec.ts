@@ -193,6 +193,35 @@ describe('PaymentIntentsService', () => {
     expect(result.refCode).not.toBe('BTL000000');
   });
 
+  it('người KHÔNG phải người trả gửi forceNew: bị từ chối và mã đang sống KHÔNG bị thu hồi', async () => {
+    repo.findOne.mockResolvedValueOnce({
+      id: 'intent-live',
+      settlementId: SETTLEMENT_ID,
+      refCode: 'BTL000000',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      revokedAt: null
+    } as PaymentIntentEntity);
+
+    const err = await expectBusinessException(service.createOrGet(SETTLEMENT_ID, B.userId, true));
+
+    expect(err.errorCode).toBe(PaymentErrorCode.NOT_PAYER);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('người ngoài nhóm gửi forceNew: 404 và mã đang sống KHÔNG bị thu hồi', async () => {
+    repo.findOne.mockResolvedValueOnce({
+      id: 'intent-live',
+      settlementId: SETTLEMENT_ID,
+      refCode: 'BTL000000',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      revokedAt: null
+    } as PaymentIntentEntity);
+    settlementsService.get.mockRejectedValue(new NotFoundException());
+
+    await expect(service.createOrGet(SETTLEMENT_ID, 'nguoi-la', true)).rejects.toBeInstanceOf(NotFoundException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
   it('người KHÔNG phải người trả bị từ chối (403, errorCode NOT_PAYER)', async () => {
     const err = await expectBusinessException(service.createOrGet(SETTLEMENT_ID, B.userId));
 

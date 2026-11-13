@@ -78,6 +78,20 @@ class _RecordingBalancesService extends BalancesService {
   */
 }
 
+/// Máy chủ chặn vì người kia đang mở mã QR còn hạn (QT-18).
+class _QrActiveBalancesService extends BalancesService {
+  _QrActiveBalancesService() : super(dio: Dio());
+
+  static const message = 'Đang có mã QR thanh toán còn hiệu lực giữa hai người. Thử lại sau 7 phút.';
+
+  @override
+  Future<void> createManual(String groupId, {required String toMemberId, required String amount}) =>
+      Future.error(DioException(
+        requestOptions: RequestOptions(path: '/'),
+        error: const ApiException(statusCode: 409, errorCode: 'PAYMENT_QR_ACTIVE', message: message),
+      ));
+}
+
 /// Gợi ý đi qua provider THẬT (kể cả `refetchOnReconnect`), chỉ phần gọi máy chủ là giả.
 class _SuggestionsService extends BalancesService {
   _SuggestionsService(this.load) : super(dio: Dio());
@@ -203,19 +217,24 @@ void main() {
   group('QT-18: mỗi cặp chỉ một thanh toán đang mở', () {
     const suggestion = SettlementSuggestionItem(fromMemberId: 'me', toMemberId: 'b', amount: '30000');
 
-    Future<_RecordingBalancesService> pump(WidgetTester tester, CachedSettlement existing) async {
-      final service = _RecordingBalancesService();
+    Future<T> pump<T extends BalancesService>(
+      WidgetTester tester,
+      CachedSettlement existing, {
+      SettlementSuggestionItem item = suggestion,
+      T? service,
+    }) async {
+      final svc = service ?? _RecordingBalancesService() as T;
       await tester.pumpWidget(ProviderScope(
         overrides: _overrides(
-          summary: finance({'me': '-30000', 'b': '30000'}),
-          service: service,
-          suggestions: const [suggestion],
+          summary: finance({item.fromMemberId: '-30000', item.toMemberId: '30000'}),
+          service: svc,
+          suggestions: [item],
           open: [existing],
         ),
         child: MaterialApp(home: SettlementPlanScreen(group: detail())),
       ));
       await tester.pumpAndSettle();
-      return service;
+      return svc;
     }
 
     ButtonStyleButton button(WidgetTester tester, String label) =>
@@ -233,7 +252,7 @@ void main() {
     });
 
     testWidgets('đã mở QR rồi thoát (PENDING mình trả): không hiện mục yêu cầu, Tôi đã chuyển dùng lại dòng cũ', (tester) async {
-      final service = await pump(tester,
+      final service = await pump<_RecordingBalancesService>(tester,
           const CachedSettlement(id: 's1', payerMemberId: 'me', payeeMemberId: 'b', amount: '30000', status: 'PENDING'));
 
       expect(find.text('Yêu cầu từ thành viên'), findsNothing);
@@ -242,6 +261,40 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(service.calls, ['markPaid s1']);
+    });
+
+    // Nợ đảo chiều sau khi người kia mở QR rồi bỏ dở: dòng PENDING ngược chiều không thuộc gợi ý này.
+    const staleReverse =
+        CachedSettlement(id: 's1', payerMemberId: 'b', payeeMemberId: 'me', amount: '30000', status: 'PENDING');
+
+    testWidgets('PENDING ngược chiều của người kia: không khóa thẻ, Tôi đã chuyển tạo thanh toán mới', (tester) async {
+      final service = await pump<_RecordingBalancesService>(tester, staleReverse);
+
+      expect(find.byType(Opacity), findsNothing);
+      expect(find.text('Gợi ý chuyển khoản'), findsOneWidget);
+      await tester.tap(find.text('Tôi đã chuyển'));
+      await tester.pumpAndSettle();
+
+      expect(service.calls, ['manual b 30000']);
+    });
+
+    testWidgets('mình là bên nhận của gợi ý, PENDING cũ do mình mở chiều ngược: không hiện "Bạn đã mở mã QR"', (tester) async {
+      await pump<_RecordingBalancesService>(
+        tester,
+        const CachedSettlement(id: 's1', payerMemberId: 'me', payeeMemberId: 'b', amount: '30000', status: 'PENDING'),
+        item: const SettlementSuggestionItem(fromMemberId: 'b', toMemberId: 'me', amount: '30000'),
+      );
+
+      expect(find.textContaining('Bạn đã mở mã QR'), findsNothing);
+      expect(find.text('Gợi ý chuyển khoản'), findsOneWidget);
+    });
+
+    testWidgets('mã QR của người kia còn hạn: hiện đúng thông báo của máy chủ (có số phút)', (tester) async {
+      await pump(tester, staleReverse, service: _QrActiveBalancesService());
+      await tester.tap(find.text('Tôi đã chuyển'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(_QrActiveBalancesService.message), findsOneWidget);
     });
   });
 

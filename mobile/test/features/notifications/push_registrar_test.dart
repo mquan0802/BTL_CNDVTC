@@ -81,6 +81,31 @@ void main() {
     expect(api.unregisteredTokens, ['tok-1']);
   });
 
+  test('phiên hết hạn: xoá token ngay trên máy (không cần JWT), không gọi API, ngừng nghe xoay vòng', () async {
+    final r = registrar();
+    await r.register();
+
+    await r.discardOnSessionExpired();
+    client.tokenRefresh.add('tok-2');
+    await Future<void>.delayed(Duration.zero);
+
+    expect(client.deleteTokenCalls, 1);
+    expect(api.unregisteredTokens, isEmpty);
+    expect(api.registeredTokens, [('tok-1', 'android')]);
+  });
+
+  test('phiên hết hạn trên nền tảng không có push → không làm gì', () async {
+    await registrar(platform: null).discardOnSessionExpired();
+
+    expect(client.deleteTokenCalls, 0);
+  });
+
+  test('phiên hết hạn mà xoá token trên máy lỗi → KHÔNG ném: vẫn phải về được màn đăng nhập', () async {
+    client.deleteTokenFailWith = Exception('Firebase lỗi');
+
+    await expectLater(registrar().discardOnSessionExpired(), completes);
+  });
+
   test('unregister API lỗi → KHÔNG ném: đăng xuất phải luôn xong', () async {
     final r = registrar();
     await r.register();

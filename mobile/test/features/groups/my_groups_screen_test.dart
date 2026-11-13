@@ -10,6 +10,7 @@ import 'package:group_expense/features/groups/presentation/my_groups_screen.dart
 
 import '../../support/in_memory_local_store.dart';
 import '../../support/offline_fakes.dart';
+import '../../support/screen_sizes.dart';
 
 class _OfflineStatus extends NetworkStatusNotifier {
   @override
@@ -96,5 +97,30 @@ void main() {
 
     expect(find.text('Chưa có bạn bè nào'), findsOneWidget);
     expect(find.text('Mời bạn bè'), findsOneWidget);
+  });
+
+  testWidgets('chữ hệ thống phóng 150%: nhãn tab kèm số đếm không tràn', (tester) async {
+    useScreen(tester, const Size(360, 740), textScale: 1.5);
+
+    await openFriendsTab(tester, const [Friend(id: 'u1', displayName: 'An', avatarUrl: null)]);
+
+    expect(find.text('An'), findsOneWidget);
+  });
+
+  testWidgets('máy 320px: nhãn tab kèm số đếm không tràn', (tester) async {
+    useScreen(tester, smallPhone);
+
+    await openFriendsTab(tester, const [Friend(id: 'u1', displayName: 'An', avatarUrl: null)]);
+
+    expect(find.text('An'), findsOneWidget);
+  });
+
+  testWidgets('xoay ngang: tab Bạn bè trống không tràn, vẫn tới được nút Mời bạn bè', (tester) async {
+    useScreen(tester, landscapePhone);
+
+    await openFriendsTab(tester, const []);
+    await tester.ensureVisible(find.text('Mời bạn bè'));
+
+    expect(find.text('Mời bạn bè').hitTestable(), findsOneWidget);
   });
 }

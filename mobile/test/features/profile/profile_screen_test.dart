@@ -543,4 +543,7 @@ class _OrderedPushRegistrar implements PushRegistrar {
 
   @override
   Future<void> register() async {}
+
+  @override
+  Future<void> discardOnSessionExpired() async {}
 }

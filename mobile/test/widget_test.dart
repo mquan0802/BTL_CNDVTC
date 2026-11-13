@@ -14,6 +14,7 @@ import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/main.dart';
 
 import 'support/in_memory_local_store.dart';
+import 'support/screen_sizes.dart';
 
 class FakeTokenStorage implements TokenStorage {
   @override
@@ -48,6 +49,36 @@ void main() {
 
     expect(find.byType(MaterialApp), findsOneWidget);
     expect(find.text('Số điện thoại hoặc Email'), findsOneWidget);
+  });
+
+  Future<void> pumpApp(WidgetTester tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(InMemoryLocalStore()),
+          connectivityChangesProvider.overrideWithValue(const Stream<bool>.empty()),
+          tokenStorageProvider.overrideWithValue(FakeTokenStorage()),
+        ],
+        child: const GroupExpenseApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('tablet: nội dung app rộng tối đa 600 và căn giữa, không kéo dài hết màn', (tester) async {
+    useScreen(tester, const Size(800, 1280));
+
+    await pumpApp(tester);
+
+    final page = tester.getRect(find.byType(Scaffold).first);
+    expect(page.width, 600);
+    expect(page.center.dx, 400);
+  });
+
+  testWidgets('điện thoại: nội dung app vẫn rộng hết màn', (tester) async {
+    await pumpApp(tester);
+
+    expect(tester.getSize(find.byType(Scaffold).first).width, 360);
   });
 
   testWidgets('chưa đăng nhập: khởi động app không gọi /users/me', (tester) async {

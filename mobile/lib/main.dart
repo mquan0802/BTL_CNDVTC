@@ -95,7 +95,17 @@ class GroupExpenseApp extends ConsumerWidget {
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       routerConfig: router,
       scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),
-      builder: (context, child) => OfflineShell(child: child ?? const SizedBox.shrink()),
+      // Giao diện thiết kế cho điện thoại: trên tablet / màn ngang rộng, giữ nội dung trong khổ 600 (mốc "compact"
+      // của Material) và căn giữa thay vì kéo dài danh sách, biểu mẫu hết màn. Một chỗ cho mọi màn.
+      builder: (context, child) => ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: OfflineShell(child: child ?? const SizedBox.shrink()),
+          ),
+        ),
+      ),
     );
   }
 }

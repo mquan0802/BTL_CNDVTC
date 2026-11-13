@@ -39,7 +39,9 @@ const RULES: Record<SettlementAction, Rule[]> = {
   ],
   CANCEL: [
     { from: 'PENDING', to: 'CANCELLED', role: 'CREATOR' },
-    { from: 'AWAITING_CONFIRMATION', to: 'CANCELLED', role: 'CREATOR' }
+    { from: 'AWAITING_CONFIRMATION', to: 'CANCELLED', role: 'CREATOR' },
+    // Dọn PENDING bỏ dở (mã QR đã hết hạn) khi đối phương cần tạo thanh toán mới cho cặp — QT-18.
+    { from: 'PENDING', to: 'CANCELLED', role: 'SYSTEM' }
   ],
   CONFIRM: [{ from: 'AWAITING_CONFIRMATION', to: 'COMPLETED', role: 'PAYEE' }],
   COMPLETE: [

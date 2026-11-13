@@ -98,8 +98,22 @@ describe('POST /payments/bank-notifications — bốn lớp phòng vệ (Postgre
   describe('userIds — máy ghi nhật ký đúng tài khoản (Mục 12.2)', () => {
     const sorted = (ids: unknown) => [...(ids as string[])].sort();
 
-    it('200: kèm người trả và người nhận của thanh toán mang mã trong thông báo', async () => {
+    it('200: chỉ kèm bên của thanh toán ĐANG GẮN vào máy gửi — không lộ tài khoản bên kia', async () => {
       const ctx = await setup();
+      const { raw, headers } = signedRequest(ctx.deviceA, { pkg: ctx.pkg, rawText: creditText(ctx.refCode, '30,000') });
+
+      const res = await post(raw, headers);
+
+      expect(res.status).toBe(200);
+      expect(sorted((res.body as { userIds: unknown }).userIds)).toEqual([ctx.a.userId]);
+    });
+
+    it('200: máy gắn cả hai bên thì kèm cả hai', async () => {
+      const ctx = await setup();
+      await ds.query(`INSERT INTO listener_device_users (device_id, user_id) VALUES ($1, $2)`, [
+        ctx.deviceA.deviceId,
+        ctx.b.userId
+      ]);
       const { raw, headers } = signedRequest(ctx.deviceA, { pkg: ctx.pkg, rawText: creditText(ctx.refCode, '30,000') });
 
       const res = await post(raw, headers);
@@ -108,7 +122,7 @@ describe('POST /payments/bank-notifications — bốn lớp phòng vệ (Postgre
       expect(sorted((res.body as { userIds: unknown }).userIds)).toEqual(sorted([ctx.a.userId, ctx.b.userId]));
     });
 
-    it('409 NOT_OWNER: lỗi cũng kèm hai bên, ở details.userIds', async () => {
+    it('409 NOT_OWNER: chỉ kèm tài khoản của chính máy gửi, ở details.userIds', async () => {
       const ctx = await setup();
       // Máy người TRẢ báo tiền VÀO → bên kỳ vọng (người nhận) không có trên máy.
       const { raw, headers } = signedRequest(ctx.deviceB, { pkg: ctx.pkg, rawText: creditText(ctx.refCode, '30,000') });
@@ -117,7 +131,7 @@ describe('POST /payments/bank-notifications — bốn lớp phòng vệ (Postgre
 
       expect([res.status, bodyOf(res).errorCode]).toEqual([409, 'NOT_OWNER']);
       const body = res.body as { details: { userIds: unknown } };
-      expect(sorted(body.details.userIds)).toEqual(sorted([ctx.a.userId, ctx.b.userId]));
+      expect(sorted(body.details.userIds)).toEqual([ctx.b.userId]);
     });
 
     it('404 mã không tồn tại: userIds rỗng', async () => {

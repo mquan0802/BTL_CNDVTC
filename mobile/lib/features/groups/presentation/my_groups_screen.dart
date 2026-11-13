@@ -152,7 +152,8 @@ class _CountTab extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label),
+          // Tab chia đều bề rộng: máy hẹp hoặc chữ phóng to thì nhãn tự cắt, số đếm vẫn nguyên.
+          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
           if (count != null) ...[
             const SizedBox(width: 6),
             Container(
@@ -463,7 +464,8 @@ class _NoFriends extends ConsumerWidget {
     final myId = ref.watch(userProfileNotifierProvider).value?.id;
 
     return Center(
-      child: Padding(
+      // Cuộn được: xoay ngang thì bề cao không đủ chứa cả khối.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,

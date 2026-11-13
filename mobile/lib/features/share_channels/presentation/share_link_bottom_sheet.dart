@@ -80,21 +80,24 @@ class _ShareLinkSheet extends ConsumerWidget {
             systemShare(link);
           },
         ),
-        data: (channels) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Chia sẻ liên kết kết bạn', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            for (final channel in channels)
-              ListTile(
-                leading: _ChannelIcon(url: channel.iconUrl),
-                title: Text(channel.label),
-                onTap: () => _share(context, channel),
+        // Cuộn được: bottom sheet cao tối đa ~9/16 màn hình, xoay ngang là không đủ chỗ cho mọi kênh.
+        data: (channels) => SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Chia sẻ liên kết kết bạn', style: TextStyle(fontWeight: FontWeight.bold)),
               ),
-            const SizedBox(height: 8),
-          ],
+              for (final channel in channels)
+                ListTile(
+                  leading: _ChannelIcon(url: channel.iconUrl),
+                  title: Text(channel.label),
+                  onTap: () => _share(context, channel),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );

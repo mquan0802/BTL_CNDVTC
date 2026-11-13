@@ -118,6 +118,17 @@ describe('NotificationDispatcherService — tích hợp Postgres thật', () => 
     expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('messaging/invalid-payload'));
   });
 
+  it('người nhận chưa có token (NO_TOKEN) → FAILED nhưng KHÔNG ghi log ERROR — không phải lỗi (spec Mục 5.4)', async () => {
+    const errorLog = jest.spyOn(dispatcher['logger'], 'error').mockImplementation();
+    const { deliveryId } = await seedDelivery(ds, { userId: await seedUser(ds) });
+    adapter.decide = () => ({ outcome: 'PERMANENT', error: 'NO_TOKEN' });
+
+    await dispatcher.drain();
+
+    expect(await getDelivery(ds, deliveryId)).toMatchObject({ status: 'FAILED', last_error: 'NO_TOKEN' });
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
   it('lỗi thoáng qua lần 1 → vẫn PENDING, mốc thử lại lùi ~30 giây, drain kế tiếp chưa nhận lại', async () => {
     const { deliveryId } = await seedDelivery(ds, { userId: await seedUser(ds) });
     adapter.decide = () => ({ outcome: 'TRANSIENT', error: 'messaging/server-unavailable' });

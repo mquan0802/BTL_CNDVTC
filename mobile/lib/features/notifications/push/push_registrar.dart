@@ -59,6 +59,23 @@ class PushRegistrar {
     }
   }
 
+  /// Phiên đã hết hẳn và người dùng vừa mở lại app. Hết phiên mà chưa mở app thì vẫn nhận push như cũ —
+  /// chỉ tới lúc này mới thôi. JWT đã mất nên không gọi được DELETE /device-tokens: xoá token ngay trên
+  /// máy, lần gửi sau FCM báo token chết và backend tự xoá dòng (spec cổng thông báo Mục 5.1).
+  /// Đăng nhập lại thì `register()` lấy token mới. KHÔNG BAO GIỜ ném.
+  Future<void> discardOnSessionExpired() async {
+    await _refreshSubscription?.cancel();
+    _refreshSubscription = null;
+    _token = null;
+    if (_platform == null) return;
+    try {
+      await _client.deleteToken();
+    } catch (error, stackTrace) {
+      AppLogger.error('Xoá token push khi hết phiên thất bại',
+          context: 'PushRegistrar', error: error, stackTrace: stackTrace);
+    }
+  }
+
   Future<void> _registerRefreshed(String token, String platform) async {
     try {
       await _api.registerDeviceToken(token: token, platform: platform);

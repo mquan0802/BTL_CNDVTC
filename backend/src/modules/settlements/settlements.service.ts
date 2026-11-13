@@ -397,6 +397,12 @@ export class SettlementsService {
    * mọi cách tạo — nếu không, bấm "Tôi đã chuyển" nhiều lần sẽ đẻ nhiều dòng chờ xác nhận trùng nhau.
    * Lớp kiểm trước để báo lỗi rõ; lớp cuối (hai request chạy đua) là index UQ_settlements_pending_pair,
    * phủ cả hai trạng thái (migration 1757700051000), bắt 23505 ở saveNewSettlement.
+   *
+   * Ngoại lệ: PENDING chỉ là "đã mở mã QR", chưa ai khai đã chuyển. Mã đã hết hạn (hoặc chưa từng sinh)
+   * thì hủy dòng đó để cặp không bị khóa mãi khi người mở bỏ dở; mã còn hạn thì người mở có thể đang
+   * chuyển, nên chặn và báo số phút phải chờ. Khoá dòng để không đè lên markPaid đang chạy song song.
+   * ponytail: ai lưu ảnh QR rồi chuyển sau khi dòng đã hủy thì đối soát gắn SETTLEMENT_ALREADY_FINAL,
+   * số dư không tự cập nhật — hai bên tự xử lý (chấp nhận, ca hiếm).
    */
   private async assertNoOpenSettlement(groupId: string, memberA: string, memberB: string): Promise<void> {
     const status = In(['PENDING', 'AWAITING_CONFIRMATION']);
@@ -404,8 +410,29 @@ export class SettlementsService {
       where: [
         { groupId, status, payerMemberId: memberA, payeeMemberId: memberB },
         { groupId, status, payerMemberId: memberB, payeeMemberId: memberA }
-      ]
+      ],
+      lock: { mode: 'pessimistic_write' }
     });
+    if (existing?.status === 'PENDING') {
+      const [live] = await this.settlementRepo.query<{ minutes: number }[]>(
+        `SELECT ceil(extract(epoch FROM expires_at - now()) / 60)::int AS minutes
+         FROM payment_intents WHERE settlement_id = $1 AND revoked_at IS NULL AND expires_at > now()`,
+        [existing.id]
+      );
+      if (live) {
+        throw new BusinessException(
+          SettlementErrorCode.PAYMENT_QR_ACTIVE,
+          `Đang có mã QR thanh toán còn hiệu lực giữa hai người. Thử lại sau ${live.minutes} phút.`,
+          HttpStatus.CONFLICT,
+          { retryAfterMinutes: live.minutes }
+        );
+      }
+      const result = evaluateTransition('CANCEL', existing.status, new Set<'SYSTEM'>(['SYSTEM']));
+      this.assertTransitionOk(result);
+      existing.status = result.to;
+      await this.settlementRepo.save(existing);
+      return;
+    }
     if (existing) {
       throw new BusinessException(
         SettlementErrorCode.PENDING_REQUEST_EXISTS,

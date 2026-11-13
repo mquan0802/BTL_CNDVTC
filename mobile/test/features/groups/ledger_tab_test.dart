@@ -10,6 +10,7 @@ import 'package:group_expense/features/groups/presentation/ledger_tab.dart';
 
 import '../../support/in_memory_local_store.dart';
 import '../../support/offline_fakes.dart';
+import '../../support/screen_sizes.dart';
 
 class FakeLedgerService implements LedgerService {
   FakeLedgerService(this.page);
@@ -232,6 +233,32 @@ void main() {
     await _pumpTab(tester, group: _detailWith([]), page: page);
 
     expect(find.text('Một thành viên đã rời khỏi nhóm'), findsOneWidget);
+  });
+
+  testWidgets('chữ hệ thống phóng 150%: tiêu đề dòng thời gian kèm số sự kiện không tràn', (tester) async {
+    useScreen(tester, const Size(360, 740), textScale: 1.5);
+    final page = LedgerPage(
+      items: [
+        LedgerEntry(
+          id: 'e1',
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'MEMBER_ADDED',
+          targetType: 'group_member',
+          targetId: 'm-u1',
+          beforeData: null,
+          afterData: const {'memberId': 'm-u1', 'userId': 'u1'},
+          createdAt: DateTime.now(),
+        ),
+      ],
+      total: 128,
+      limit: 20,
+      offset: 0,
+    );
+
+    await _pumpTab(tester, group: _detailWith([_member('u1', 'Hoài')]), page: page);
+
+    expect(find.text('128 sự kiện'), findsOneWidget);
   });
 
   testWidgets('không có sự kiện nào thì hiện trạng thái rỗng', (tester) async {

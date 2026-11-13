@@ -16,6 +16,9 @@ abstract class PushMessagingClient {
 
   Future<String?> getToken();
 
+  /// Vô hiệu hoá token hiện tại ngay trên máy — không cần phiên đăng nhập. Lần lấy token sau ra token mới.
+  Future<void> deleteToken();
+
   Stream<String> get onTokenRefresh;
 
   /// Push tới khi app đang mở (hệ điều hành KHÔNG tự hiện lên khay).

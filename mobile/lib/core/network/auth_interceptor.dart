@@ -9,11 +9,16 @@ class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required TokenStorage tokenStorage,
     required Dio refreshClient,
+    Future<void> Function()? onSessionExpired,
   })  : _tokenStorage = tokenStorage,
-        _refreshClient = refreshClient;
+        _refreshClient = refreshClient,
+        _onSessionExpired = onSessionExpired;
 
   final TokenStorage _tokenStorage;
   final Dio _refreshClient;
+
+  /// Gọi sau khi đã xoá JWT vì máy chủ khẳng định phiên hết hẳn — không gọi khi chỉ lỗi mạng/5xx.
+  final Future<void> Function()? _onSessionExpired;
   Future<String?>? _refreshing;
 
   @override
@@ -60,6 +65,11 @@ class AuthInterceptor extends Interceptor {
     // Chỉ khi máy chủ khẳng định refresh token không còn dùng được mới đăng xuất.
     if (accessToken == null) {
       await _tokenStorage.clear();
+      try {
+        await _onSessionExpired?.call();
+      } on Object catch (_) {
+        // Việc dọn dẹp hỏng không được giữ request treo — vẫn phải trả AuthFailure.
+      }
       handler.reject(_authFailure(err));
       return;
     }

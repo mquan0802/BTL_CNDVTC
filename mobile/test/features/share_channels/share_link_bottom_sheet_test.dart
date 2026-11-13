@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/features/share_channels/data/share_channels_service.dart';
 import 'package:group_expense/features/share_channels/presentation/share_link_bottom_sheet.dart';
 
+import '../../support/screen_sizes.dart';
+
 ShareChannel _channel(String key, String launchType, String? template) => ShareChannel(
       id: key,
       key: key,
@@ -75,6 +77,15 @@ void main() {
     expect(find.text('TELEGRAM'), findsOneWidget);
     expect(find.text('ZALO'), findsOneWidget);
     expect(find.text('OTHER'), findsOneWidget);
+  });
+
+  testWidgets('xoay ngang: bảng kênh không tràn, kênh cuối vẫn bấm tới được', (tester) async {
+    useScreen(tester, landscapePhone);
+
+    await openSheet(tester);
+    await tester.ensureVisible(find.text('OTHER'));
+
+    expect(find.text('OTHER').hitTestable(), findsOneWidget);
   });
 
   testWidgets('url_template mở URL đã thay {link}', (tester) async {

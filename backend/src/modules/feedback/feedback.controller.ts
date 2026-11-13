@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { AdminGuard } from '../admin/guards/admin.guard';
+import { isAdminEmail } from '../admin/is-admin-email';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UserEntity } from '../auth/entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -28,6 +29,8 @@ export class FeedbackController {
     status: 201
   })
   create(@CurrentUser() user: UserEntity, @Body() dto: CreateFeedbackDto) {
+    // Admin là người đọc phản hồi, không phải người chấm điểm app.
+    if (isAdminEmail(user.email)) throw new ForbiddenException('Tài khoản quản trị không gửi đánh giá');
     return this.feedbackService.create(user.id, dto);
   }
 }

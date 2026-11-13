@@ -216,9 +216,14 @@ class _LedgerList extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'DÒNG THỜI GIAN HOẠT ĐỘNG',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: colorScheme.onSurfaceVariant),
+            // Flexible: chữ phóng to thì tiêu đề tự cắt, số sự kiện bên phải vẫn hiện đủ.
+            Flexible(
+              child: Text(
+                'DÒNG THỜI GIAN HOẠT ĐỘNG',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: colorScheme.onSurfaceVariant),
+              ),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

@@ -152,7 +152,10 @@ export class NotificationDispatcherService {
           sent.push(result.deliveryId);
         } else if (result.outcome === 'PERMANENT') {
           final.push({ id: result.deliveryId, status: 'FAILED', error: result.error });
-          permanentByCode.set(result.error, (permanentByCode.get(result.error) ?? 0) + 1);
+          // NO_TOKEN không phải lỗi (spec Mục 5.4): người chưa cài app — broadcast sẽ có hàng nghìn dòng như vậy.
+          if (result.error !== 'NO_TOKEN') {
+            permanentByCode.set(result.error, (permanentByCode.get(result.error) ?? 0) + 1);
+          }
         } else if (attemptsById.get(result.deliveryId) >= MAX_ATTEMPTS) {
           // Thoáng qua ở lần cuối: không còn lần sau để mốc đã đặt sẵn trỏ tới → phải ghi FAILED.
           final.push({ id: result.deliveryId, status: 'FAILED', error: result.error ?? 'MAX_ATTEMPTS' });

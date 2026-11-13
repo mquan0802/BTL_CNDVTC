@@ -51,6 +51,13 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
     return inner is ApiException ? inner.errorCode : null;
   }
 
+  /// PAYMENT_QR_ACTIVE: máy chủ đã ghi sẵn số phút phải chờ trong câu báo — dùng nguyên văn.
+  String _errorText(Object e) {
+    final inner = e is DioException ? e.error : e;
+    if (inner is ApiException && inner.errorCode == 'PAYMENT_QR_ACTIVE') return inner.message;
+    return settlementErrorMessage(_errorCodeText(e));
+  }
+
   /// Chạy một lệnh ghi: khóa nút trong lúc gửi, làm mới kho và gợi ý khi xong, báo lỗi nếu thất bại.
   Future<void> _run(String key, Future<void> Function() action) async {
     if (_busy.contains(key)) return;
@@ -65,7 +72,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
       if (code == 'INVALID_TRANSITION' || code == 'AMOUNT_EXCEEDS_LIMIT') {
         await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
       }
-      messenger.showSnackBar(SnackBar(content: Text(settlementErrorMessage(code))));
+      messenger.showSnackBar(SnackBar(content: Text(_errorText(e))));
     } finally {
       if (mounted) setState(() => _busy.remove(key));
     }
@@ -211,6 +218,8 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
   /// - chưa có gì → tạo mới như thường;
   /// - đã bấm "Thanh toán" mở QR rồi thoát (PENDING mình trả) → tiếp tục đúng dòng đó, không tạo thêm;
   /// - đã báo chuyển, đang chờ xác nhận → làm mờ, khóa nút, nói rõ lý do.
+  /// Chỉ ghép dòng CÙNG CHIỀU với gợi ý: dòng ngược chiều (nợ đã đảo sau khi người kia mở QR rồi bỏ dở)
+  /// không thuộc gợi ý này — máy chủ tự hủy nó nếu mã đã hết hạn, hoặc báo số phút chờ nếu còn hạn.
   Widget _suggestionCard(
     SettlementSuggestionItem item,
     List<CachedSettlement> open,
@@ -220,7 +229,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
     final mine = item.fromMemberId == myMemberId;
     CachedSettlement? existing;
     for (final s in open) {
-      if ({s.payerMemberId, s.payeeMemberId}.containsAll([item.fromMemberId, item.toMemberId])) existing = s;
+      if (s.payerMemberId == item.fromMemberId && s.payeeMemberId == item.toMemberId) existing = s;
     }
     final resumable = existing != null && existing.status == 'PENDING' && existing.payerMemberId == myMemberId;
     final blocked = mine && existing != null && !resumable;
@@ -369,7 +378,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
       await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
       ref.invalidate(suggestionsProvider(widget.group.id));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(settlementErrorMessage(_errorCodeText(e)))));
+      messenger.showSnackBar(SnackBar(content: Text(_errorText(e))));
     } finally {
       if (mounted) setState(() => _busy.remove(key));
     }

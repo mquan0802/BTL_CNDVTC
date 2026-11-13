@@ -110,7 +110,7 @@ void main() {
     expect(storage.refreshToken, isNull);
   });
 
-  Dio clientWith(MemoryTokenStorage storage, HttpClientAdapter adapter) =>
+  Dio clientWith(MemoryTokenStorage storage, HttpClientAdapter adapter, {Future<void> Function()? onSessionExpired}) =>
       Dio(BaseOptions(baseUrl: 'https://example.test'))
         ..httpClientAdapter = adapter
         ..interceptors.add(
@@ -118,8 +118,33 @@ void main() {
             tokenStorage: storage,
             refreshClient: Dio(BaseOptions(baseUrl: 'https://example.test', validateStatus: (_) => true))
               ..httpClientAdapter = adapter,
+            onSessionExpired: onSessionExpired,
           ),
         );
+
+  test('AuthInterceptor: phiên hết hẳn (refresh bị từ chối) → báo onSessionExpired sau khi đã xoá JWT', () async {
+    final storage = MemoryTokenStorage(accessToken: 'expired', refreshToken: 'refresh-1');
+    String? accessTokenWhenNotified = 'chưa gọi';
+
+    await expectLater(
+      clientWith(storage, FailingRefreshAdapter(), onSessionExpired: () async {
+        accessTokenWhenNotified = storage.accessToken;
+      }).get<void>('/protected'),
+      throwsA(isA<DioException>().having((e) => e.error, 'error', isA<AuthFailure>())),
+    );
+    expect(accessTokenWhenNotified, isNull);
+  });
+
+  test('AuthInterceptor: lỗi 5xx lúc làm mới token → KHÔNG báo hết phiên', () async {
+    final storage = MemoryTokenStorage(accessToken: 'expired', refreshToken: 'refresh-1');
+    var notified = 0;
+
+    await expectLater(
+      clientWith(storage, _RefreshStatusAdapter(503), onSessionExpired: () async => notified++).get<void>('/protected'),
+      throwsA(isA<DioException>()),
+    );
+    expect(notified, 0);
+  });
 
   test('AuthInterceptor: máy chủ lỗi 5xx lúc làm mới token thì GIỮ token, không đăng xuất', () async {
     final storage = MemoryTokenStorage(accessToken: 'expired', refreshToken: 'refresh-1');
