@@ -33,9 +33,12 @@ abstract final class Boxes {
   /// đăng xuất lúc offline thì màn đăng nhập vẫn đúng logo và màu.
   static const appSettings = 'app_settings';
 
+  /// Tùy chọn hiển thị của máy này (ẩn số tiền...) — ngoài [cache] nên đăng xuất không mất.
+  static const uiPrefs = 'ui_prefs';
+
   /// Bản sao dữ liệu máy chủ — phần `clearAll` xóa.
   static const cache = [groups, expenses, settlements, syncMeta, apiCache];
-  static const all = [...cache, outbox, outboxDead, appSettings];
+  static const all = [...cache, outbox, outboxDead, appSettings, uiPrefs];
 
   static String itemKey(String groupId, String id) => '$groupId|$id';
   static String groupPrefix(String groupId) => '$groupId|';

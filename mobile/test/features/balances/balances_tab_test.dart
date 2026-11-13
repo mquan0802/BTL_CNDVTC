@@ -6,6 +6,8 @@ import 'package:group_expense/core/offline/cache/group_finance.dart';
 import 'package:group_expense/core/offline/cache/group_sync_engine.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/cache/sync_api.dart';
+import 'package:group_expense/core/privacy/amount_visibility.dart';
+import 'package:group_expense/core/widgets/amount_visibility_button.dart';
 import 'package:group_expense/features/balances/presentation/balances_tab.dart';
 import 'package:group_expense/features/balances/presentation/settlement_error_messages.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
@@ -76,6 +78,63 @@ void main() {
     expect(find.text('Số dương nghĩa là nhóm đang nợ bạn'), findsOneWidget);
     final texts = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList();
     expect(texts.indexOf('Bình') < texts.indexOf('An'), isTrue);
+  });
+
+  testWidgets('18.1: bấm con mắt thì số dư thành ***, bấm lại thì hiện, lựa chọn được lưu', (tester) async {
+    final store = InMemoryLocalStore();
+    final group = detail([member('a', 'An'), member('b', 'Bình')]);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        localStoreProvider.overrideWithValue(store),
+        groupFinanceProvider('g1').overrideWith(
+          (ref) => Stream.value(finance({'a': '-50000', 'b': '50000'})),
+        ),
+        userProfileNotifierProvider.overrideWith(() => _FakeProfile()),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(actions: const [AmountVisibilityButton()]),
+          body: BalancesTab(group: group),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('50k'), findsOneWidget);
+    expect(find.text('-50k'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Ẩn số tiền'));
+    await tester.pumpAndSettle();
+    expect(find.text('***'), findsNWidgets(2));
+    expect(find.text('50k'), findsNothing);
+    expect(find.text('-50k'), findsNothing);
+    expect(find.text('Bình'), findsOneWidget);
+    expect(await readAmountsHidden(store), isTrue);
+
+    await tester.tap(find.byTooltip('Hiện số tiền'));
+    await tester.pumpAndSettle();
+    expect(find.text('***'), findsNothing);
+    expect(find.text('50k'), findsOneWidget);
+    expect(await readAmountsHidden(store), isFalse);
+  });
+
+  testWidgets('18.1: đã chọn ẩn từ lần trước thì mở lên là ẩn sẵn', (tester) async {
+    final group = detail([member('a', 'An'), member('b', 'Bình')]);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        initialAmountsHiddenProvider.overrideWithValue(true),
+        groupFinanceProvider('g1').overrideWith(
+          (ref) => Stream.value(finance({'a': '-50000', 'b': '50000'})),
+        ),
+        userProfileNotifierProvider.overrideWith(() => _FakeProfile()),
+      ],
+      child: MaterialApp(home: Scaffold(body: BalancesTab(group: group))),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('***'), findsNWidgets(2));
+    expect(find.text('50k'), findsNothing);
   });
 
   testWidgets('nhóm đã cân bằng hiện trạng thái rỗng', (tester) async {
