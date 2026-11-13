@@ -298,6 +298,43 @@ void main() {
     });
   });
 
+  testWidgets('chỉ hiện thẻ có mình: gợi ý và mục chờ xác nhận giữa người khác bị ẩn', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: _overrides(
+        summary: finance({'me': '-30000', 'b': '50000', 'c': '-20000'}),
+        service: _RecordingBalancesService(),
+        suggestions: const [
+          SettlementSuggestionItem(fromMemberId: 'me', toMemberId: 'b', amount: '30000'),
+          SettlementSuggestionItem(fromMemberId: 'c', toMemberId: 'b', amount: '20000'),
+        ],
+        open: const [
+          CachedSettlement(id: 's9', payerMemberId: 'c', payeeMemberId: 'b', amount: '5000', status: 'AWAITING_CONFIRMATION'),
+        ],
+      ),
+      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gợi ý chuyển khoản'), findsOneWidget);
+    expect(find.text('Thành viên'), findsNothing); // 'c' không có trong detail() nên tên là "Thành viên"
+    expect(find.text('Đang chờ xác nhận'), findsNothing);
+  });
+
+  testWidgets('mình đã cân bằng nhưng nhóm chưa: báo không có khoản nào của mình', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: _overrides(
+        summary: finance({'me': '0', 'b': '20000', 'c': '-20000'}),
+        service: _RecordingBalancesService(),
+        suggestions: const [SettlementSuggestionItem(fromMemberId: 'c', toMemberId: 'b', amount: '20000')],
+      ),
+      child: MaterialApp(home: SettlementPlanScreen(group: detail())),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gợi ý chuyển khoản'), findsNothing);
+    expect(find.text('Bạn không có khoản nào cần chuyển hoặc nhận'), findsOneWidget);
+  });
+
   testWidgets('nhóm cân bằng hiện trạng thái rỗng, không hiện gợi ý', (tester) async {
     await tester.pumpWidget(ProviderScope(
       overrides: _overrides(
