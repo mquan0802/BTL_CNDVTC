@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
+import '../domain/payable.dart';
 import '../domain/settlement_detail.dart';
 
 class SettlementSuggestionItem {
@@ -28,6 +29,15 @@ class BalancesService {
     final response = await _dio.get<Map<String, dynamic>>('/groups/$groupId/settlements/suggestions');
     final list = (response.data!['data'] as Map<String, dynamic>)['suggestions'] as List<dynamic>;
     return list.map((e) => SettlementSuggestionItem.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// "Bạn cần trả" (spec 2026-11-14): người mình đang nợ trên mọi nhóm, phân trang ở máy chủ.
+  Future<PayablePage> listMyPayables({int page = 1, int limit = 20}) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/users/me/payables',
+      queryParameters: {'page': page, 'limit': limit},
+    );
+    return PayablePage.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
 
   Future<void> createManual(String groupId, {required String toMemberId, required String amount}) async {

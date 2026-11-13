@@ -52,4 +52,42 @@ void main() {
 
     expect(await BalancesService(dio: dio).getBankWarnings('s1'), 2);
   });
+
+  test('listMyPayables gửi page/limit và đọc trang', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://test'))
+      ..interceptors.add(InterceptorsWrapper(onRequest: (o, h) {
+        expect(o.path, '/users/me/payables');
+        expect(o.queryParameters, {'page': 2, 'limit': 20});
+        h.resolve(Response(
+          requestOptions: o,
+          statusCode: 200,
+          data: {
+            'data': {
+              'items': [
+                {
+                  'groupId': 'g1',
+                  'groupName': 'Đà Lạt',
+                  'memberId': 'm-ha',
+                  'displayName': 'Hà',
+                  'avatarUrl': null,
+                  'amount': '200000',
+                },
+              ],
+              'page': 2,
+              'limit': 20,
+              'total': 21,
+              'totalAmount': '450000',
+            },
+          },
+        ));
+      }));
+
+    final page = await BalancesService(dio: dio).listMyPayables(page: 2);
+
+    expect(page.items.single.groupName, 'Đà Lạt');
+    expect(page.items.single.memberId, 'm-ha');
+    expect(page.items.single.amount, '200000');
+    expect(page.totalAmount, '450000');
+    expect(page.pageCount, 2);
+  });
 }

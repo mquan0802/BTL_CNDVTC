@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/balances/presentation/payables_screen.dart';
 import '../../features/bank_listener/presentation/bank_listener_screen.dart';
 import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
@@ -162,6 +163,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const NotificationsScreen(),
       ),
 
+      // ── Bạn cần trả: người mình đang nợ trên mọi nhóm (spec 2026-11-14) ──
+      GoRoute(
+        path: AppRoute.payables,
+        name: 'payables',
+        builder: (context, state) => const PayablesScreen(),
+      ),
+
       // ── Trạng thái đồng bộ: thao tác chờ, đang gửi, xung đột (G3-8) ──
       GoRoute(
         path: AppRoute.syncStatus,
@@ -214,4 +222,5 @@ class AppRoute {
   static const String notifications = '/notifications';
   static const String syncStatus = '/sync-status';
   static const String notificationSettings = '/notification-settings';
+  static const String payables = '/payables';
 }

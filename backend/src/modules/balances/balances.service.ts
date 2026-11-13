@@ -6,7 +6,12 @@ import { formatMoney, MoneyString, parseMoney, suggestSettlements as suggestSett
 import { BalanceChecker } from 'src/modules/groups/interfaces/balance-checker.interface';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { UsersService } from 'src/modules/users/users.service';
-import { GroupBalancesResponseDto, MemberBalanceDto, SettlementSuggestionsResponseDto } from './dto/balances.dto';
+import {
+  GroupBalancesResponseDto,
+  MemberBalanceDto,
+  PayablePageDto,
+  SettlementSuggestionsResponseDto
+} from './dto/balances.dto';
 
 const BALANCE_ERRORS = {
   NON_ZERO_BALANCES: 'NON_ZERO_BALANCES',
@@ -84,6 +89,65 @@ export class BalancesService implements BalanceChecker {
     const balances = await this.getBalances(groupId);
     const suggestions = suggestSettlementsMoney(balances);
     return { suggestions };
+  }
+
+  /**
+   * "Bạn cần trả" (spec 2026-11-14 Mục 4.1): các dòng `fromMemberId = tôi` trong gợi ý thanh toán của từng
+   * nhóm mình đang ở. Dòng do thuật toán tính ra mỗi lần gọi nên sắp và cắt trang trong bộ nhớ, không
+   * LIMIT/OFFSET trong SQL được. Nhóm đã lưu trữ tự nhiên rỗng vì lưu trữ đòi số dư cả nhóm bằng 0.
+   */
+  async listMyPayables(userId: string, page: number, limit: number): Promise<PayablePageDto> {
+    const groups = await this.memberRepo.query<{ myMemberId: string; groupId: string; groupName: string }[]>(
+      `SELECT gm.id AS "myMemberId", gm.group_id AS "groupId", g.name AS "groupName"
+         FROM group_members gm
+         JOIN groups g ON g.id = gm.group_id
+        WHERE gm.user_id = $1 AND gm.left_at IS NULL`,
+      [userId]
+    );
+    // ponytail: mỗi nhóm một truy vấn số dư; người ở hàng trăm nhóm thì gộp thành một câu GROUP BY group_id, member_id.
+    const perGroup = await Promise.all(
+      groups.map(async (g) => {
+        const { suggestions } = await this.getSettlementSuggestions(g.groupId);
+        return suggestions
+          .filter((s) => s.fromMemberId === g.myMemberId)
+          .map((s) => ({ groupId: g.groupId, groupName: g.groupName, memberId: s.toMemberId, amount: s.amount }));
+      })
+    );
+    const rows = perGroup.flat().sort((a, b) => {
+      const diff = parseMoney(b.amount) - parseMoney(a.amount);
+      if (diff !== 0n) return diff > 0n ? 1 : -1;
+      if (a.groupId !== b.groupId) return a.groupId < b.groupId ? -1 : 1;
+      return a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0;
+    });
+    const totalAmount = formatMoney(rows.reduce((sum, r) => sum + parseMoney(r.amount), 0n));
+    const slice = rows.slice((page - 1) * limit, page * limit);
+    const profiles = await this.payeeProfiles(slice.map((r) => r.memberId));
+    return {
+      items: slice.map((r) => ({
+        ...r,
+        displayName: profiles.get(r.memberId)?.displayName ?? 'Thành viên',
+        avatarUrl: profiles.get(r.memberId)?.avatarUrl ?? null
+      })),
+      page,
+      limit,
+      total: rows.length,
+      totalAmount
+    };
+  }
+
+  /** Tên và ảnh của người nhận — kể cả người đã rời nhóm (vẫn có số dư lịch sử). */
+  private async payeeProfiles(
+    memberIds: string[]
+  ): Promise<Map<string, { displayName: string; avatarUrl: string | null }>> {
+    if (memberIds.length === 0) return new Map();
+    const rows = await this.memberRepo.query<{ memberId: string; displayName: string; avatarUrl: string | null }[]>(
+      `SELECT gm.id AS "memberId", u.username AS "displayName", u.avatar_url AS "avatarUrl"
+         FROM group_members gm
+         JOIN users u ON u.id = gm.user_id
+        WHERE gm.id = ANY($1::uuid[])`,
+      [memberIds]
+    );
+    return new Map(rows.map((r) => [r.memberId, r]));
   }
 
   /**

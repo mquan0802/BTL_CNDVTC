@@ -1,0 +1,136 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
+import 'package:group_expense/core/offline/cache/offline_providers.dart';
+import 'package:group_expense/core/offline/queue/outbox_store.dart';
+import 'package:group_expense/core/router/app_router.dart';
+import 'package:group_expense/features/groups/data/groups_service.dart';
+import 'package:group_expense/features/home/presentation/home_screen.dart';
+import 'package:group_expense/features/notifications/presentation/unread_count_provider.dart';
+import 'package:group_expense/features/profile/domain/user_profile.dart';
+import 'package:group_expense/features/profile/presentation/user_profile_notifier.dart';
+
+class _Profile extends UserProfileNotifier {
+  @override
+  Future<UserProfile> build() async => const UserProfile(id: 'u1', name: 'Hoài', email: 'hoai@example.com');
+}
+
+GroupSummary group(String id, String? balance) =>
+    GroupSummary(id: id, name: 'Nhóm $id', avatarUrl: null, status: 'ACTIVE', myRole: 'MEMBER', myBalance: balance);
+
+OutboxOp op(String id) => OutboxOp(
+      localId: id,
+      op: OutboxOp.createExpense,
+      groupId: 'g1',
+      ownerUserId: 'u1',
+      createdAt: DateTime.utc(2026),
+      body: const {},
+      preview: const {},
+    );
+
+Future<void> _pump(
+  WidgetTester tester, {
+  List<GroupSummary> groups = const [],
+  ConnectivityState connectivity = ConnectivityState.online,
+  OutboxSnapshot snapshot = const OutboxSnapshot(pending: [], dead: [], sendingIds: <String>{}),
+}) async {
+  final router = GoRouter(routes: [
+    GoRoute(path: AppRoute.home, builder: (_, __) => const HomeScreen()),
+    GoRoute(path: AppRoute.payables, builder: (_, __) => const Scaffold(body: Text('MÀN BẠN CẦN TRẢ'))),
+    GoRoute(path: AppRoute.syncStatus, builder: (_, __) => const Scaffold(body: Text('MÀN ĐỒNG BỘ'))),
+  ]);
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      userProfileNotifierProvider.overrideWith(_Profile.new),
+      myGroupsProvider.overrideWith((ref) => Stream.value(groups)),
+      myGroupsOpenRefreshProvider.overrideWith((ref) async {}),
+      outboxSnapshotProvider.overrideWith((ref) => Stream.value(snapshot)),
+      connectivityStateProvider.overrideWithValue(connectivity),
+      unreadCountProvider.overrideWith((ref) async => 0),
+    ],
+    child: MaterialApp.router(routerConfig: router),
+  ));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('đầu trang hiện tên thật, không còn thanh tab', (tester) async {
+    await _pump(tester);
+
+    expect(find.text('Hoài'), findsOneWidget);
+    expect(find.text('Nguyễn T.Hoài'), findsNothing);
+    expect(find.byType(TabBar), findsNothing);
+  });
+
+  testWidgets('thẻ số dư cộng từ myBalance của các nhóm', (tester) async {
+    await _pump(tester, groups: [group('a', '1000000'), group('b', '-300000'), group('c', '-150000')]);
+
+    expect(find.text('+550.000 đ'), findsOneWidget);
+    expect(find.text('+1.000.000 đ'), findsOneWidget);
+    expect(find.text('-450.000 đ'), findsOneWidget);
+  });
+
+  testWidgets('tổng bằng 0 → Đã cân bằng', (tester) async {
+    await _pump(tester, groups: [group('a', '100000'), group('b', '-100000')]);
+
+    expect(find.text('Đã cân bằng'), findsOneWidget);
+  });
+
+  testWidgets('có nhóm thiếu myBalance → ba số hiện "—"', (tester) async {
+    await _pump(tester, groups: [group('a', '100000'), group('b', null)]);
+
+    expect(find.text('—'), findsNWidgets(3));
+  });
+
+  testWidgets('nhãn đồng bộ: Đã đồng bộ, bấm mở màn Trạng thái đồng bộ', (tester) async {
+    await _pump(tester);
+
+    await tester.tap(find.text('Đã đồng bộ'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('MÀN ĐỒNG BỘ'), findsOneWidget);
+  });
+
+  testWidgets('nhãn đồng bộ: thay đổi chờ gửi', (tester) async {
+    await _pump(tester, snapshot: OutboxSnapshot(pending: [op('1'), op('2')], dead: const [], sendingIds: const {}));
+
+    expect(find.text('2 chờ đồng bộ'), findsOneWidget);
+  });
+
+  testWidgets('nhãn đồng bộ: thay đổi cần xử lý thắng thay đổi chờ gửi', (tester) async {
+    await _pump(tester, snapshot: OutboxSnapshot(pending: [op('1')], dead: [op('2')], sendingIds: const {}));
+
+    expect(find.text('1 cần xử lý'), findsOneWidget);
+  });
+
+  testWidgets('nhãn đồng bộ: ngoại tuyến thắng mọi trạng thái', (tester) async {
+    await _pump(
+      tester,
+      connectivity: ConnectivityState.deviceOffline,
+      snapshot: OutboxSnapshot(pending: [op('1')], dead: const [], sendingIds: const {}),
+    );
+
+    expect(find.text('Ngoại tuyến'), findsOneWidget);
+  });
+
+  testWidgets('bấm nút Thanh toán mở màn Bạn cần trả', (tester) async {
+    await _pump(tester);
+
+    await tester.ensureVisible(find.text('Thanh toán'));
+    await tester.tap(find.text('Thanh toán'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('MÀN BẠN CẦN TRẢ'), findsOneWidget);
+  });
+
+  testWidgets('bấm ô Bạn nợ mở màn Bạn cần trả', (tester) async {
+    await _pump(tester);
+
+    await tester.tap(find.text('Bạn nợ'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('MÀN BẠN CẦN TRẢ'), findsOneWidget);
+  });
+}

@@ -204,3 +204,19 @@ export async function eventually(assertion: () => Promise<void>, timeoutMs = 300
     }
   }
 }
+
+/**
+ * Xoá nhóm và người dùng do test tạo — DB test là DB dùng chung, không được để rác (ngày 2026-11-14 đã phải
+ * dọn hơn 20.000 user test). `ledger_entries` chỉ ghi thêm (trigger chặn xoá) nên giữ nguyên.
+ */
+export async function purgeSeeded(ds: DataSource, seeded: { groupIds: string[]; userIds: string[] }): Promise<void> {
+  const { groupIds, userIds } = seeded;
+  await ds.query(
+    `DELETE FROM expense_shares WHERE expense_id IN (SELECT id FROM expenses WHERE group_id = ANY($1::uuid[]))`,
+    [groupIds]
+  );
+  await ds.query(`DELETE FROM expenses WHERE group_id = ANY($1::uuid[])`, [groupIds]);
+  await ds.query(`DELETE FROM group_members WHERE group_id = ANY($1::uuid[])`, [groupIds]);
+  await ds.query(`DELETE FROM groups WHERE id = ANY($1::uuid[])`, [groupIds]);
+  await ds.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [userIds]);
+}

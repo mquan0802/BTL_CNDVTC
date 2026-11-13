@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/privacy/amount_visibility.dart';
 import '../../../core/widgets/amount_visibility_button.dart';
@@ -12,10 +13,10 @@ import '../../../core/widgets/shimmer.dart';
 import '../../groups/data/groups_service.dart';
 import '../../groups/presentation/create_group_screen.dart';
 import '../../notifications/presentation/notification_bell.dart';
+import '../../profile/presentation/user_profile_notifier.dart';
+import '../domain/balance_summary.dart';
 
 /// Màn hình Home chính — hiển thị tổng quan chi tiêu nhóm.
-///
-/// Dữ liệu fix cứng tạm thời, sẽ thay bằng API khi có.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -23,21 +24,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
+class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +35,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildHeader(context),
-              _buildTabBar(context),
               const SizedBox(height: 16),
               _buildBalanceCard(context),
               const SizedBox(height: 24),
@@ -67,84 +53,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Widget _buildHeader(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final profile = ref.watch(userProfileNotifierProvider).value;
+    final name = profile?.name ?? '';
+    final avatarUrl = profile?.avatarUrl;
+    final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Row(
         children: [
-          // Avatar
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: colorScheme.primaryContainer,
-              border: Border.all(color: colorScheme.primary, width: 2),
-            ),
-            child: const Center(
-              child: Text('🐻', style: TextStyle(fontSize: 22)),
-            ),
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: colorScheme.primaryContainer,
+            backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
+            child: hasAvatar
+                ? null
+                : Text(
+                    name.isEmpty ? '?' : name[0].toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
           ),
           const SizedBox(width: 12),
-          // Name
           Expanded(
-            child: Text(
-              'Nguyễn T.Hoài',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
+            child: profile == null
+                ? const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Shimmer(child: SkeletonBox(width: 140, height: 18)),
+                  )
+                : Text(
+                    name,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
           ),
           // Chuông thông báo — huy hiệu số chưa đọc, bấm mở hộp thư
           const NotificationBell(),
         ],
-      ),
-    );
-  }
-
-  // ─── Tab Bar ─────────────────────────────────────────────────────────────
-
-  Widget _buildTabBar(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: Container(
-        height: 42,
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(25),
-        ),
-        child: TabBar(
-          controller: _tabController,
-          indicator: BoxDecoration(
-            color: colorScheme.surface,
-            borderRadius: BorderRadius.circular(25),
-            boxShadow: [
-              BoxShadow(
-                color: colorScheme.shadow.withValues(alpha: 0.08),
-                blurRadius: 4,
-                offset: const Offset(0, 1),
-              ),
-            ],
-          ),
-          indicatorSize: TabBarIndicatorSize.tab,
-          dividerColor: Colors.transparent,
-          labelColor: colorScheme.onSurface,
-          unselectedLabelColor: colorScheme.onSurfaceVariant,
-          labelStyle: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-          unselectedLabelStyle: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-          ),
-          tabs: const [
-            Tab(text: 'Trang chủ'),
-            Tab(text: 'Nhóm của tôi'),
-          ],
-        ),
       ),
     );
   }
@@ -154,6 +105,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget _buildBalanceCard(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final hidden = ref.watch(amountsHiddenProvider);
+    final groups = ref.watch(myGroupsProvider).value;
+    final summary = groups == null ? null : summarizeBalances(groups);
+    // null = danh sách nhóm chưa tải xong (khung shimmer); '—' = có nhóm chưa có số dư, không đoán số.
+    String? show(BigInt Function(BalanceSummary s) pick) =>
+        groups == null ? null : summary == null ? '—' : formatVndSigned(pick(summary).toString());
+    const green = Color(0xFF2E7D32);
+    const red = Color(0xFFEF4444);
+    final net = summary?.net;
+    final netColor = net == null || net == BigInt.zero
+        ? colorScheme.onSurfaceVariant
+        : net.isNegative
+            ? red
+            : green;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
@@ -173,63 +138,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Title row
+            // Tiêu đề co lại khi chật để nhãn đồng bộ ("N chờ đồng bộ") luôn hiện đủ trên màn hẹp.
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      'Tổng số dư của bạn',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    AmountVisibilityButton(color: colorScheme.onSurfaceVariant, size: 18),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F5E9),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
+                Expanded(
+                  child: Row(
                     children: [
-                      Icon(
-                        Icons.check_circle,
-                        color: Color(0xFF4CAF50),
-                        size: 14,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'Đã đồng bộ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF2E7D32),
-                          fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: Text(
+                          'Tổng số dư của bạn',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
+                      AmountVisibilityButton(color: colorScheme.onSurfaceVariant, size: 18),
                     ],
                   ),
                 ),
+                const _SyncBadge(),
               ],
             ),
             const SizedBox(height: 12),
             // Total balance
-            Text(
-              maskAmount('+800,000đ', hidden: hidden),
-              style: const TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF2E7D32),
-              ),
+            _amount(
+              show((s) => s.net),
+              hidden: hidden,
+              style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: netColor),
+              skeletonWidth: 160,
+              skeletonHeight: 32,
             ),
+            if (net == BigInt.zero)
+              Text('Đã cân bằng', style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
             const SizedBox(height: 16),
             // Breakdown
             Divider(color: colorScheme.outlineVariant, height: 1),
@@ -240,11 +183,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   child: _buildBalanceDetail(
                     context,
                     icon: Icons.arrow_downward_rounded,
-                    iconColor: const Color(0xFF2E7D32),
+                    iconColor: green,
                     iconBgColor: const Color(0xFFE8F5E9),
                     label: 'Cần nhận',
-                    amount: maskAmount('+1,250,000đ', hidden: hidden),
-                    amountColor: const Color(0xFF2E7D32),
+                    amount: show((s) => s.receivable),
+                    amountColor: green,
+                    hidden: hidden,
                   ),
                 ),
                 Container(
@@ -253,14 +197,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   color: colorScheme.outlineVariant,
                 ),
                 Expanded(
-                  child: _buildBalanceDetail(
-                    context,
-                    icon: Icons.arrow_upward_rounded,
-                    iconColor: const Color(0xFFEF4444),
-                    iconBgColor: const Color(0xFFFEE2E2),
-                    label: 'Bạn nợ',
-                    amount: maskAmount('-450,000đ', hidden: hidden),
-                    amountColor: const Color(0xFFEF4444),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => context.push(AppRoute.payables),
+                    child: _buildBalanceDetail(
+                      context,
+                      icon: Icons.arrow_upward_rounded,
+                      iconColor: red,
+                      iconBgColor: const Color(0xFFFEE2E2),
+                      label: 'Bạn nợ',
+                      amount: show((s) => -s.payable),
+                      amountColor: red,
+                      hidden: hidden,
+                    ),
                   ),
                 ),
               ],
@@ -271,14 +220,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
+  /// Số tiền đã che theo nút ẩn số; [text] null (đang tải) thì hiện khung shimmer cùng cỡ.
+  Widget _amount(
+    String? text, {
+    required bool hidden,
+    required TextStyle style,
+    double skeletonWidth = 80,
+    double skeletonHeight = 15,
+  }) =>
+      text == null
+          ? Shimmer(child: SkeletonBox(width: skeletonWidth, height: skeletonHeight))
+          : Text(maskAmount(text, hidden: hidden), style: style);
+
   Widget _buildBalanceDetail(
     BuildContext context, {
     required IconData icon,
     required Color iconColor,
     required Color iconBgColor,
     required String label,
-    required String amount,
+    required String? amount,
     required Color amountColor,
+    required bool hidden,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
@@ -308,13 +270,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
+                _amount(
                   amount,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: amountColor,
-                  ),
+                  hidden: hidden,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: amountColor),
                 ),
               ],
             ),
@@ -386,7 +345,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 textColor: colorScheme.onSurface,
                 iconColor: colorScheme.onSurface,
                 isHighlighted: false,
-                onTap: () {},
+                onTap: () => context.push(AppRoute.payables),
               ),
             ],
           ),
@@ -669,6 +628,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             if (group.myBalance != null) _buildGroupBalance(context, group.myBalance!),
             const SizedBox(width: 4),
             Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Nhãn đồng bộ trên thẻ số dư (spec 2026-11-14 Mục 5.3): ngoại tuyến → cần xử lý → chờ gửi → đã đồng bộ.
+/// Bấm mở màn Trạng thái đồng bộ.
+class _SyncBadge extends ConsumerWidget {
+  const _SyncBadge();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final offline = ref.watch(connectivityStateProvider) != ConnectivityState.online;
+    final snapshot = ref.watch(outboxSnapshotProvider).value;
+    final urgent = snapshot?.needsAction.length ?? 0;
+    final waiting = snapshot?.total ?? 0;
+    final (icon, label, fg, bg) = offline
+        ? (Icons.cloud_off_rounded, 'Ngoại tuyến', scheme.onSurfaceVariant, scheme.surfaceContainerHighest)
+        : urgent > 0
+            ? (Icons.sync_problem_rounded, '$urgent cần xử lý', const Color(0xFFB91C1C), const Color(0xFFFEE2E2))
+            : waiting > 0
+                ? (Icons.sync_rounded, '$waiting chờ đồng bộ', const Color(0xFFB45309), const Color(0xFFFEF3C7))
+                : (Icons.check_circle, 'Đã đồng bộ', const Color(0xFF2E7D32), const Color(0xFFE8F5E9));
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => context.push(AppRoute.syncStatus),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: fg, size: 14),
+            const SizedBox(width: 4),
+            Text(label, style: TextStyle(fontSize: 12, color: fg, fontWeight: FontWeight.w600)),
           ],
         ),
       ),
