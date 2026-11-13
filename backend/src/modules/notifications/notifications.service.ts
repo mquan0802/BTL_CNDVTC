@@ -16,6 +16,12 @@ export interface EnqueueInput {
   data?: Record<string, string>;
 }
 
+/** Một dòng hộp thư vừa ghi — đủ để đẩy push mang đúng `notificationId` của người nhận. */
+export interface InboxRow {
+  id: string;
+  userId: string;
+}
+
 /**
  * Cỡ mẻ ghi (QĐ-16). Không bị ép bởi trần 65.535 tham số của Postgres (1.000 dòng × 7 cột = 7.000) mà
  * chọn cho thoải mái bộ nhớ và độ dài câu lệnh — xem Mục 4.5 của spec.
@@ -97,34 +103,35 @@ export class NotificationsService {
   }
 
   /**
-   * Thông báo hệ thống tới mọi người dùng đang hoạt động (spec Mục 9.2). CỐ Ý không bọc cả đợt trong một
-   * transaction: ghi được 499 dòng rồi dòng 500 hỏng mà rollback cả 499 là đổi một hỏng nhỏ lấy một hỏng
-   * to — với broadcast, thành công một phần tốt hơn hẳn thất bại toàn phần.
-   *
-   * Đọc id theo con trỏ (keyset), mỗi lần ≤1.000 id vào bộ nhớ, rồi đi qua đúng đường `enqueue` — không
-   * viết thêm một đường ghi thứ hai.
+   * Thông báo hệ thống tới mọi người dùng đang hoạt động. CHỈ ghi hộp thư — phần đẩy do người gọi lo qua
+   * `onChunk` (spec 2026-11-12 Mục 4.1: thông báo hệ thống không đi dispatcher, không tạo delivery).
+   * CỐ Ý không bọc transaction: ghi được 499 dòng rồi dòng 500 hỏng mà rollback cả 499 là đổi một hỏng nhỏ
+   * lấy một hỏng to. Đọc id theo keyset, mỗi lần ≤1.000 id.
    */
-  async broadcast(title: string, body: string): Promise<{ inbox: number; push: number }> {
-    const total = { inbox: 0, push: 0 };
+  async broadcast(title: string, body: string, onChunk: (rows: InboxRow[]) => Promise<void>): Promise<number> {
+    let inbox = 0;
     let after = '00000000-0000-0000-0000-000000000000';
     for (;;) {
-      const rows = await this.ds.query<{ id: string }[]>(
+      const users = await this.ds.query<{ id: string }[]>(
         `SELECT id FROM users WHERE status = 'ACTIVE' AND id > $1::uuid ORDER BY id LIMIT $2`,
         [after, CHUNK]
       );
-      if (rows.length === 0) break;
-      const chunk = await this.enqueue({
-        type: 'SYSTEM_ANNOUNCEMENT',
-        recipientIds: rows.map((row) => row.id),
-        title,
-        body
-      });
-      total.inbox += chunk.inbox;
-      total.push += chunk.push;
-      after = rows[rows.length - 1].id;
+      if (users.length === 0) break;
+      const rows = await this.insertInbox(
+        { type: 'SYSTEM_ANNOUNCEMENT', title, body },
+        users.map((u) => u.id)
+      );
+      if (rows.length > 0) {
+        inbox += rows.length;
+        try {
+          await onChunk(rows);
+        } catch (error) {
+          this.logger.error('Xử lý mẻ sau khi ghi hộp thư thất bại — tin vẫn nằm trong hộp thư', error);
+        }
+      }
+      after = users[users.length - 1].id;
     }
-    void this.dispatcher.drain();
-    return total;
+    return inbox;
   }
 
   private async enqueueAll(inputs: EnqueueInput[]): Promise<void> {
@@ -132,7 +139,8 @@ export class NotificationsService {
     if (inputs.length > 0) void this.dispatcher.drain();
   }
 
-  private async insertChunk(input: EnqueueInput, userIds: string[]): Promise<{ inbox: number; push: number }> {
+  /** Ghi hộp thư cho một mẻ. Hỏng thì log và trả mảng rỗng — không ném. */
+  private async insertInbox(input: Omit<EnqueueInput, 'recipientIds'>, userIds: string[]): Promise<InboxRow[]> {
     const expiresAt = new Date(Date.now() + ttlMsOf(input.type));
     // id sinh ở đây để INSERT mảng xong là biết ngay id, không phải đọc lại.
     const rows = userIds.map((userId) => ({
@@ -144,13 +152,18 @@ export class NotificationsService {
       data: input.data ?? {},
       expiresAt
     }));
-
     try {
       await this.notificationRepo.insert(rows); // một câu INSERT nhiều VALUES — KHÔNG phải save(mảng)
     } catch (error) {
       this.logger.error(`Ghi hộp thư thất bại (${rows.length} người nhận, loại ${input.type})`, error);
-      return { inbox: 0, push: 0 };
+      return [];
     }
+    return rows.map((r) => ({ id: r.id, userId: r.userId }));
+  }
+
+  private async insertChunk(input: EnqueueInput, userIds: string[]): Promise<{ inbox: number; push: number }> {
+    const rows = await this.insertInbox(input, userIds);
+    if (rows.length === 0) return { inbox: 0, push: 0 };
 
     try {
       const created = await this.ds.query<{ id: string }[]>(DELIVERY_SQL, [

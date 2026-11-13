@@ -127,18 +127,6 @@ void main() {
       expect(sent[1].method, 'DELETE');
       expect(sent[1].path, '/device-tokens/abc%3Adef%2Fghi');
     });
-
-    test('broadcast gửi title/body và đọc số người nhận thật', () async {
-      late RequestOptions sent;
-      final api = NotificationsApi(dio: _dio((o) => sent = o, data: {'data': {'inbox': 120, 'push': 80}}));
-
-      final result = await api.broadcast(title: 'Bảo trì', body: 'Tối nay 2h');
-
-      expect(sent.path, '/admin/notifications/broadcast');
-      expect(sent.data, {'title': 'Bảo trì', 'body': 'Tối nay 2h'});
-      expect(result.inbox, 120);
-      expect(result.push, 80);
-    });
   });
 
   group('mô hình', () {
