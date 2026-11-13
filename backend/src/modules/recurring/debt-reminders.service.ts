@@ -1,18 +1,25 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { formatMoney, parseMoney } from 'src/common/money';
+import { In, Repository } from 'typeorm';
+import { formatMoney, parseMoney, SettlementSuggestion } from 'src/common/money';
 import { BalancesService } from 'src/modules/balances/balances.service';
+import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { formatVnd } from 'src/modules/notifications/notification-text';
 import { NotificationsService } from 'src/modules/notifications/notifications.service';
 import { UsersService } from 'src/modules/users/users.service';
+import { DebtorPageDto, RemindDebtorsDto, RemindDebtorsResultDto } from './dto/debt-reminders.dto';
 import { DebtReminderSendEntity } from './entities/debt-reminder-send.entity';
+import { PersonalDebtReminderEntity } from './entities/personal-debt-reminder.entity';
 import { vietnamDateKey } from './vietnam-time';
 
+type Creditor = Pick<GroupMemberEntity, 'id' | 'groupId' | 'userId'>;
+type MemberProfile = { userId: string; displayName: string; avatarUrl: string | null };
+
 /**
- * Nhắc nợ theo số dư nhóm (spec định kỳ & nhắc nợ, Mục B6). Dùng chung cho lịch DEBT_REMINDER của vòng quét
- * và nút "Nhắc nợ" của chủ nhóm. Người nợ = `fromMemberId` trong gợi ý thanh toán (số dư âm); người được nợ
+ * Nhắc nợ theo số dư nhóm (spec định kỳ & nhắc nợ, Mục B6). `sendDebtReminders` phục vụ lịch DEBT_REMINDER
+ * của vòng quét; `listDebtors`/`remindDebtors` phục vụ nút "Nhắc nợ" cá nhân (spec 2026-11-13) — hạn mức
+ * riêng, theo cặp chủ nợ – người nợ. Người nợ = `fromMemberId` trong gợi ý thanh toán (số dư âm); người được nợ
  * không bị nhắc. Chống trùng 1 lần/người/nhóm/ngày do khoá chính của `debt_reminder_sends` lo — hai lượt chạy
  * song song thì chỉ một lượt chèn được, nên không ai bị nhắc hai lần.
  */
@@ -23,14 +30,10 @@ export class DebtRemindersService {
     private readonly balancesService: BalancesService,
     private readonly groupsService: GroupsService,
     private readonly usersService: UsersService,
-    private readonly notificationsService: NotificationsService
+    private readonly notificationsService: NotificationsService,
+    @InjectRepository(PersonalDebtReminderEntity)
+    private readonly personalRepo: Repository<PersonalDebtReminderEntity>
   ) {}
-
-  /** Nút "Nhắc nợ" của chủ nhóm. Ai đã bị nhắc hôm nay thì bỏ qua lặng lẽ — không báo lại cho chủ nhóm. */
-  async remindNow(groupId: string): Promise<void> {
-    await this.groupsService.assertGroupWritable(groupId);
-    await this.sendDebtReminders(groupId);
-  }
 
   /** Chạy trong giao dịch của người gọi nếu có; thông báo đi sau commit. */
   async sendDebtReminders(groupId: string, now: Date = new Date()): Promise<void> {
@@ -74,5 +77,124 @@ export class DebtRemindersService {
         };
       });
     });
+  }
+
+  /** Nút "Nhắc nợ" cá nhân: một trang người đang nợ `creditor`, kèm cờ đã nhắc hôm nay. */
+  async listDebtors(creditor: Creditor, page: number, limit: number, now: Date = new Date()): Promise<DebtorPageDto> {
+    const owed = await this.debtsOwedTo(creditor);
+    const slice = owed.slice((page - 1) * limit, page * limit);
+    const memberIds = slice.map((s) => s.fromMemberId);
+    const [reminded, profiles] = await Promise.all([
+      this.remindedToday(creditor.id, memberIds, now),
+      this.profilesOf(creditor.groupId, memberIds)
+    ]);
+    return {
+      items: slice.map((s) => ({
+        memberId: s.fromMemberId,
+        displayName: profiles.get(s.fromMemberId)?.displayName ?? 'Thành viên',
+        avatarUrl: profiles.get(s.fromMemberId)?.avatarUrl ?? null,
+        amount: s.amount,
+        remindedToday: reminded.has(s.fromMemberId)
+      })),
+      page,
+      limit,
+      total: owed.length
+    };
+  }
+
+  /**
+   * Gửi nhắc cho những người được chọn (hoặc tất cả). Máy chủ tính lại danh sách người đang nợ ngay lúc này;
+   * khoá chính `(chủ nợ, người nợ, ngày)` chặn nhắc lặp kể cả khi hai request chạy song song.
+   */
+  async remindDebtors(
+    creditor: Creditor,
+    dto: RemindDebtorsDto,
+    now: Date = new Date()
+  ): Promise<RemindDebtorsResultDto> {
+    if ((dto.all === true) === (dto.debtorMemberIds !== undefined)) {
+      throw new BadRequestException('Gửi đúng một trong hai: debtorMemberIds hoặc all');
+    }
+    await this.groupsService.assertGroupWritable(creditor.groupId);
+
+    const amountOf = new Map((await this.debtsOwedTo(creditor)).map((s) => [s.fromMemberId, s.amount]));
+    const requested = dto.all ? [...amountOf.keys()] : (dto.debtorMemberIds ?? []);
+    const targets = requested.filter((id) => amountOf.has(id));
+    const notOwing = requested.filter((id) => !amountOf.has(id));
+    if (targets.length === 0) return { sent: [], alreadyReminded: [], notOwing };
+
+    const sentOn = vietnamDateKey(now);
+    const inserted = await this.personalRepo
+      .createQueryBuilder()
+      .insert()
+      .values(targets.map((debtorMemberId) => ({ creditorMemberId: creditor.id, debtorMemberId, sentOn })))
+      .orIgnore()
+      .returning('debtor_member_id')
+      .execute();
+    const fresh = new Set((inserted.raw as { debtor_member_id: string }[]).map((row) => row.debtor_member_id));
+    const sent = targets.filter((id) => fresh.has(id));
+    const alreadyReminded = targets.filter((id) => !fresh.has(id));
+
+    if (sent.length > 0) {
+      this.notificationsService.notifyAfterCommit(async () => {
+        const group = await this.groupsService.findGroupOrThrow(creditor.groupId);
+        const [creditorUser] = await this.usersService.findByIds([creditor.userId]);
+        const creditorName = creditorUser?.displayName ?? 'Một thành viên';
+        const profiles = await this.profilesOf(creditor.groupId, sent);
+        return sent.flatMap((id) => {
+          const debtor = profiles.get(id);
+          const amount = amountOf.get(id);
+          if (!debtor || !amount) return [];
+          return [
+            {
+              type: 'DEBT_REMINDER' as const,
+              recipientIds: [debtor.userId],
+              title: 'Nhắc nợ',
+              body: `${creditorName} nhắc bạn trả ${formatVnd(amount)} trong nhóm ${group.name}.`,
+              data: { type: 'DEBT_REMINDER', groupId: creditor.groupId }
+            }
+          ];
+        });
+      });
+    }
+    return { sent, alreadyReminded, notOwing };
+  }
+
+  /** Các dòng gợi ý thanh toán trả cho `creditor`: nhiều tiền trước, bằng tiền thì theo memberId (thứ tự cố định). */
+  private async debtsOwedTo(creditor: Creditor): Promise<SettlementSuggestion[]> {
+    const { suggestions } = await this.balancesService.getSettlementSuggestions(creditor.groupId);
+    return suggestions
+      .filter((s) => s.toMemberId === creditor.id)
+      .sort((a, b) => {
+        const diff = parseMoney(b.amount) - parseMoney(a.amount);
+        if (diff !== 0n) return diff > 0n ? 1 : -1;
+        return a.fromMemberId < b.fromMemberId ? -1 : a.fromMemberId > b.fromMemberId ? 1 : 0;
+      });
+  }
+
+  private async remindedToday(creditorMemberId: string, debtorMemberIds: string[], now: Date): Promise<Set<string>> {
+    if (debtorMemberIds.length === 0) return new Set();
+    const rows = await this.personalRepo.find({
+      where: { creditorMemberId, debtorMemberId: In(debtorMemberIds), sentOn: vietnamDateKey(now) }
+    });
+    return new Set(rows.map((row) => row.debtorMemberId));
+  }
+
+  /** memberId → tài khoản, tên, ảnh của các thành viên còn trong nhóm thuộc `memberIds`. */
+  private async profilesOf(groupId: string, memberIds: string[]): Promise<Map<string, MemberProfile>> {
+    if (memberIds.length === 0) return new Map();
+    const members = (await this.groupsService.getActiveMembers(groupId)).filter((m) => memberIds.includes(m.id));
+    const users = members.length > 0 ? await this.usersService.findByIds(members.map((m) => m.userId)) : [];
+    const userById = new Map(users.map((u) => [u.id, u]));
+    return new Map(
+      members.map((m) => {
+        const user = userById.get(m.userId);
+        const profile: MemberProfile = {
+          userId: m.userId,
+          displayName: user?.displayName ?? 'Thành viên',
+          avatarUrl: user?.avatarUrl ?? null
+        };
+        return [m.id, profile];
+      })
+    );
   }
 }

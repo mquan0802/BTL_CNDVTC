@@ -1,5 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { PageNumberPaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 import { SwaggerDoc } from 'src/shared/utils';
 import { CurrentUser } from 'src/modules/auth/decorators/current-user.decorator';
 import { UserEntity } from 'src/modules/auth/entities/user.entity';
@@ -17,6 +30,7 @@ import {
   RecurringRunResponseDto,
   UpdateRecurringRuleDto
 } from './dto/recurring.dto';
+import { DebtorPageDto, RemindDebtorsDto, RemindDebtorsResultDto } from './dto/debt-reminders.dto';
 import { DebtRemindersService } from './debt-reminders.service';
 import { RecurringService } from './recurring.service';
 
@@ -165,17 +179,31 @@ export class RecurringController {
     return this.recurringService.skipRun(runId, user.id);
   }
 
-  @Post('groups/:id/debt-reminders')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @Get('groups/:id/debtors')
   @UseGuards(GroupMembershipGuard)
-  @RequireRole(GroupMemberRole.OWNER)
   @SwaggerDoc({
-    summary: 'Nhắc nợ ngay mọi người đang nợ trong nhóm (chủ nhóm)',
-    description: 'Ai đã bị nhắc nợ hôm nay trong nhóm này thì được bỏ qua — tối đa 1 tin mỗi người mỗi ngày.',
-    status: 204,
+    summary: 'Người đang nợ mình trong nhóm (phân trang số trang)',
+    description:
+      'Lấy từ gợi ý thanh toán của cả nhóm, lọc các dòng trả cho mình. Sắp theo số tiền giảm dần, bằng tiền thì theo memberId. `remindedToday` = mình đã nhắc người này hôm nay (giờ VN).',
+    responseType: DebtorPageDto,
     params: [GROUP_ID_PARAM]
   })
-  remindDebtors(@CurrentMembership() membership: GroupMemberEntity): Promise<void> {
-    return this.debtRemindersService.remindNow(membership.groupId);
+  listDebtors(@CurrentMembership() membership: GroupMemberEntity, @Query() query: PageNumberPaginationQueryDto) {
+    return this.debtRemindersService.listDebtors(membership, query.page ?? 1, query.limit ?? 20);
+  }
+
+  @Post('groups/:id/debt-reminders')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(GroupMembershipGuard)
+  @SwaggerDoc({
+    summary: 'Nhắc nợ những người đang nợ mình',
+    description:
+      'Gửi đúng một trong hai: `debtorMemberIds` (1–100) hoặc `all: true`. Mỗi cặp chủ nợ – người nợ tối đa 1 tin/ngày (giờ VN). Kết quả chia ba nhóm: sent, alreadyReminded, notOwing.',
+    bodyType: RemindDebtorsDto,
+    responseType: RemindDebtorsResultDto,
+    params: [GROUP_ID_PARAM]
+  })
+  remindDebtors(@CurrentMembership() membership: GroupMemberEntity, @Body() dto: RemindDebtorsDto) {
+    return this.debtRemindersService.remindDebtors(membership, dto);
   }
 }

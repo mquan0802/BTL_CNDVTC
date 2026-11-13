@@ -10,6 +10,7 @@ import { NotificationsModule } from 'src/modules/notifications/notifications.mod
 import { UsersModule } from 'src/modules/users/users.module';
 import { DebtRemindersService } from './debt-reminders.service';
 import { DebtReminderSendEntity } from './entities/debt-reminder-send.entity';
+import { PersonalDebtReminderEntity } from './entities/personal-debt-reminder.entity';
 import { RecurringRuleEntity } from './entities/recurring-rule.entity';
 import { RecurringRunEntity } from './entities/recurring-run.entity';
 import { RecurringController } from './recurring.controller';
@@ -21,6 +22,7 @@ import { RecurringService } from './recurring.service';
       RecurringRuleEntity,
       RecurringRunEntity,
       DebtReminderSendEntity,
+      PersonalDebtReminderEntity,
       GroupMemberEntity,
       ExpenseCategoryEntity
     ]),
