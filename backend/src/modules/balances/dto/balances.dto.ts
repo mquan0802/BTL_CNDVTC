@@ -48,3 +48,40 @@ export class SettlementSuggestionsResponseDto {
   @ApiProperty({ type: [SettlementSuggestionDto] })
   suggestions: SettlementSuggestionDto[];
 }
+
+export class PayableItemDto {
+  @ApiProperty({ description: 'UUID nhóm' })
+  groupId: string;
+
+  @ApiProperty({ example: 'Nhóm Đà Lạt' })
+  groupName: string;
+
+  @ApiProperty({ description: 'group_member_id người nhận (khớp toMemberId của gợi ý thanh toán)' })
+  memberId: string;
+
+  @ApiProperty({ example: 'Hà' })
+  displayName: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  avatarUrl: string | null;
+
+  @ApiProperty({ description: 'Số tiền mình cần trả (MoneyString, nguyên dương)', example: '200000' })
+  amount: string;
+}
+
+export class PayablePageDto {
+  @ApiProperty({ type: [PayableItemDto] })
+  items: PayableItemDto[];
+
+  @ApiProperty({ example: 1 })
+  page: number;
+
+  @ApiProperty({ example: 20 })
+  limit: number;
+
+  @ApiProperty({ description: 'Tổng số dòng trên mọi trang', example: 5 })
+  total: number;
+
+  @ApiProperty({ description: 'Tổng tiền mình cần trả trên mọi trang (MoneyString)', example: '450000' })
+  totalAmount: string;
+}
