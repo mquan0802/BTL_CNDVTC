@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminGuard } from '../admin/guards/admin.guard';
+import { AdminAnnouncementsController } from './admin-announcements.controller';
 import { AdminNotificationsController } from './admin-notifications.controller';
+import { AnnouncementsService } from './announcements.service';
 import { CHANNEL_ADAPTERS } from './channels/channel-adapter.interface';
 import { PushAdapter } from './channels/push.adapter';
+import { AnnouncementEntity } from './entities/announcement.entity';
 import { DeviceTokenEntity } from './entities/device-token.entity';
 import { NotificationChannelEntity } from './entities/notification-channel.entity';
 import { NotificationDeliveryEntity } from './entities/notification-delivery.entity';
@@ -29,12 +32,19 @@ import { NotificationsService } from './notifications.service';
       DeviceTokenEntity,
       NotificationPreferenceEntity,
       NotificationEntity,
-      NotificationDeliveryEntity
+      NotificationDeliveryEntity,
+      AnnouncementEntity
     ])
   ],
-  controllers: [NotificationsController, NotificationSettingsController, AdminNotificationsController],
+  controllers: [
+    NotificationsController,
+    NotificationSettingsController,
+    AdminNotificationsController,
+    AdminAnnouncementsController
+  ],
   providers: [
     NotificationsService,
+    AnnouncementsService,
     NotificationDispatcherService,
     NotificationInboxService,
     NotificationSettingsService,

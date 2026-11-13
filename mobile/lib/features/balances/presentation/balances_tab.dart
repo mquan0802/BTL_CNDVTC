@@ -9,6 +9,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/privacy/amount_visibility.dart';
 import '../../../core/router/app_router.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../../bank_listener/presentation/listener_hints.dart';
@@ -65,6 +66,7 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
     final finance = ref.watch(groupFinanceProvider(group.id));
     final myMemberId = myMemberIdOf(group, ref.watch(userProfileNotifierProvider).value?.id);
     final names = {for (final m in group.members) m.id: m.displayName};
+    final hidden = ref.watch(amountsHiddenProvider);
 
     return finance.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -106,7 +108,7 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
                       ListTile(
                         title: Text(names[row.key] ?? row.key),
                         trailing: Text(
-                          formatVndCompact(row.value),
+                          maskAmount(formatVndCompact(row.value), hidden: hidden),
                           style: TextStyle(
                             color: row.value == '0'
                                 ? colorScheme.onSurfaceVariant

@@ -59,15 +59,6 @@ class NotificationsApi {
     await _dio.delete<void>('/device-tokens/${Uri.encodeComponent(token)}');
   }
 
-  Future<BroadcastResult> broadcast({required String title, required String body}) async {
-    final response = await _dio.post<Map<String, dynamic>>(
-      '/admin/notifications/broadcast',
-      data: {'title': title, 'body': body},
-    );
-    final data = _data(response) as Map<String, dynamic>;
-    return BroadcastResult(inbox: data['inbox'] as int, push: data['push'] as int);
-  }
-
   Object? _data(Response<Map<String, dynamic>> response) => response.data?['data'];
 }
 

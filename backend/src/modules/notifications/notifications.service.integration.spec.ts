@@ -229,6 +229,8 @@ describe('NotificationsService — tích hợp Postgres thật', () => {
   });
 
   describe('broadcast', () => {
+    const TITLE = '[TEST] Bảo trì';
+
     beforeAll(async () => {
       // Đảm bảo có hơn một mẻ (mẻ = 1.000) để test "mẻ hỏng thì chạy tiếp" có nghĩa.
       await ds.query(
@@ -237,26 +239,42 @@ describe('NotificationsService — tích hợp Postgres thật', () => {
       );
     });
 
+    afterAll(async () => {
+      await ds.query(`DELETE FROM notifications WHERE type = 'SYSTEM_ANNOUNCEMENT' AND title LIKE '[TEST]%'`);
+    });
+
     const activeUsers = async () =>
       Number((await ds.query<{ n: string }[]>(`SELECT count(*) AS n FROM users WHERE status = 'ACTIVE'`))[0].n);
 
-    it('ghi hộp thư cho MỌI người dùng đang hoạt động và trả số thật', async () => {
+    it('ghi hộp thư cho MỌI người dùng đang hoạt động, gọi onChunk từng mẻ, KHÔNG tạo delivery', async () => {
       const total = await activeUsers();
+      const seen: string[] = [];
 
-      const result = await notifications.broadcast('Bảo trì', 'Hệ thống bảo trì lúc 2h sáng');
+      const inbox = await notifications.broadcast(TITLE, 'Hệ thống bảo trì lúc 2h sáng', (rows) => {
+        seen.push(...rows.map((r) => r.id));
+        return Promise.resolve();
+      });
 
-      expect(result.inbox).toBe(total);
-      expect(result.push).toBeLessThanOrEqual(total);
+      expect(inbox).toBe(total);
+      expect(seen).toHaveLength(total);
+      const [{ n }] = await ds.query<{ n: string }[]>(
+        `SELECT count(*) AS n FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id
+         WHERE n.id = ANY($1::uuid[])`,
+        [seen.slice(0, 1000)]
+      );
+      expect(Number(n)).toBe(0);
     }, 120_000);
 
-    it('một mẻ hỏng → các mẻ còn lại VẪN ghi, trả số thật nhỏ hơn tổng (spec Mục 9.2)', async () => {
+    it('một mẻ hỏng → các mẻ còn lại VẪN ghi; onChunk ném lỗi cũng không dừng vòng', async () => {
       const total = await activeUsers();
       jest.spyOn(notifications['notificationRepo'], 'insert').mockRejectedValueOnce(new Error('mẻ đầu hỏng'));
       jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const onChunk = jest.fn().mockRejectedValue(new Error('callback hỏng'));
 
-      const result = await notifications.broadcast('Bảo trì', 'Lần hai');
+      const inbox = await notifications.broadcast(TITLE, 'Lần hai', onChunk);
 
-      expect(result.inbox).toBe(total - 1000);
+      expect(inbox).toBe(total - 1000);
+      expect(onChunk).toHaveBeenCalledTimes(Math.ceil((total - 1000) / 1000));
     }, 120_000);
   });
 });

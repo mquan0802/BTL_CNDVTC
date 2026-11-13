@@ -8,10 +8,9 @@ import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/widgets/offline_data_note.dart';
 import '../../app_settings/data/app_settings_service.dart';
 import '../../feedback/presentation/feedback_inbox_screen.dart';
-import '../../notifications/data/notifications_api.dart';
-import '../../notifications/domain/notification_models.dart';
 import '../../share_channels/data/share_channels_service.dart';
 import '../data/bank_rules_admin_service.dart';
+import 'announcements_screen.dart';
 import 'app_settings_form_screen.dart';
 import 'bank_rule_failures_screen.dart';
 import 'bank_rule_form_screen.dart';
@@ -37,7 +36,7 @@ final _adminBankRulesProvider = FutureProvider.autoDispose<Cached<List<BankRule>
 });
 
 /// Màn quản trị (Mục 7.10) — chỉ hiện với admin. Hai lát cắt đã có: kênh chia sẻ và cấu hình ngân
-/// hàng (spec cổng lắng nghe Mục 5); "Đẩy thông báo" còn là placeholder.
+/// hàng (spec cổng lắng nghe Mục 5), cùng thông báo hệ thống (spec 2026-11-12).
 class AdminScreen extends ConsumerWidget {
   const AdminScreen({super.key});
 
@@ -222,7 +221,7 @@ class _AppSettingsCard extends ConsumerWidget {
   }
 }
 
-/// Gửi thông báo hệ thống tới mọi người dùng đang hoạt động (spec Mục 9.2). Thay khối "đang phát triển".
+/// Thông báo hệ thống: nháp, hẹn giờ, gửi (spec 2026-11-12). Mở màn quản lý riêng.
 class _BroadcastCard extends StatelessWidget {
   const _BroadcastCard({required this.offline});
 
@@ -234,96 +233,16 @@ class _BroadcastCard extends StatelessWidget {
       child: ListTile(
         leading: const Icon(Icons.notifications_active_outlined),
         title: const Text('Đẩy thông báo'),
-        subtitle: const Text('Gửi thông báo hệ thống tới mọi người dùng'),
+        subtitle: const Text('Soạn nháp, hẹn giờ hoặc gửi ngay tới mọi người dùng'),
         trailing: FilledButton(
           // Theme đặt minimumSize rộng vô hạn → trong trailing sẽ ép title còn 1 ký tự/dòng.
           style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-          onPressed: offline ? null : () => _compose(context),
-          child: const Text('Soạn'),
+          onPressed: offline
+              ? null
+              : () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const AnnouncementsScreen())),
+          child: const Text('Mở'),
         ),
       ),
-    );
-  }
-
-  Future<void> _compose(BuildContext context) async {
-    final result = await showDialog<BroadcastResult>(context: context, builder: (_) => const _BroadcastDialog());
-    if (result == null || !context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('Đã gửi tới ${result.inbox} người dùng (${result.push} người nhận thông báo đẩy)'),
-    ));
-  }
-}
-
-class _BroadcastDialog extends ConsumerStatefulWidget {
-  const _BroadcastDialog();
-
-  @override
-  ConsumerState<_BroadcastDialog> createState() => _BroadcastDialogState();
-}
-
-class _BroadcastDialogState extends ConsumerState<_BroadcastDialog> {
-  final _title = TextEditingController();
-  final _body = TextEditingController();
-  bool _sending = false;
-
-  bool get _canSend => !_sending && _title.text.trim().isNotEmpty && _body.text.trim().isNotEmpty;
-
-  @override
-  void dispose() {
-    _title.dispose();
-    _body.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    // Khoá nút ngay từ cú bấm đầu: bấm hai lần là ra hai đợt thông báo (spec Mục 9.2 — chống trùng bằng
-    // cách khoá nút, không xây Idempotency-Key cho một thao tác thủ công hiếm).
-    setState(() => _sending = true);
-    try {
-      final result = await ref
-          .read(notificationsApiProvider)
-          .broadcast(title: _title.text.trim(), body: _body.text.trim());
-      if (mounted) Navigator.of(context).pop(result);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _sending = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(error))));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Thông báo hệ thống'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _title,
-            decoration: const InputDecoration(labelText: 'Tiêu đề'),
-            maxLength: 200,
-            onChanged: (_) => setState(() {}),
-          ),
-          TextField(
-            controller: _body,
-            decoration: const InputDecoration(labelText: 'Nội dung'),
-            maxLength: 2000,
-            minLines: 3,
-            maxLines: 6,
-            onChanged: (_) => setState(() {}),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _sending ? null : () => Navigator.of(context).pop(),
-          child: const Text('Huỷ'),
-        ),
-        FilledButton(
-          onPressed: _canSend ? _send : null,
-          child: const Text('Gửi'),
-        ),
-      ],
     );
   }
 }

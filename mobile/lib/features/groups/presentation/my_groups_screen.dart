@@ -6,7 +6,9 @@ import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/expense_filter.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/privacy/amount_visibility.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/amount_visibility_button.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/shimmer.dart';
@@ -76,11 +78,15 @@ class MyGroupsScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Nhóm của tôi',
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                          Row(
+                            children: [
+                              Text(
+                                'Nhóm của tôi',
+                                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                              ),
+                              AmountVisibilityButton(color: colorScheme.onSurfaceVariant),
+                            ],
                           ),
-                          const SizedBox(height: 4),
                           Text(
                             'Bạn đang tham gia ${groupCount ?? '…'} nhóm chi tiêu',
                             style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
@@ -320,14 +326,15 @@ class _GroupCard extends ConsumerWidget {
   }
 }
 
-class _BalanceLabel extends StatelessWidget {
+class _BalanceLabel extends ConsumerWidget {
   const _BalanceLabel({required this.balance});
 
   final String balance;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final value = BigInt.parse(balance);
+    final hidden = ref.watch(amountsHiddenProvider);
     final (color, label, sign) = value > BigInt.zero
         ? (_green, 'Bạn cần nhận', '+')
         : value < BigInt.zero
@@ -337,7 +344,7 @@ class _BalanceLabel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text('$sign${formatVndCompact(balance)}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
+        Text(maskAmount('$sign${formatVndCompact(balance)}', hidden: hidden), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
         const SizedBox(height: 4),
         Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ],

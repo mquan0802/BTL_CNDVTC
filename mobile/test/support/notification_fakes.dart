@@ -30,7 +30,6 @@ class FakeNotificationsApi implements NotificationsApi {
   Map<String?, NotificationPage> pagesByCursor = {null: const NotificationPage(items: [], nextCursor: null)};
   int unread = 0;
   NotificationSettings settings = const NotificationSettings(channels: [], items: []);
-  BroadcastResult broadcastResult = const BroadcastResult(inbox: 0, push: 0);
 
   /// Khác null thì MỌI lệnh ghi ném lỗi này.
   Object? failWith;
@@ -42,7 +41,6 @@ class FakeNotificationsApi implements NotificationsApi {
   final updatedSettings = <NotificationSettingItem>[];
   final registeredTokens = <(String, String)>[];
   final unregisteredTokens = <String>[];
-  final broadcasts = <(String, String)>[];
 
   void _maybeFail() {
     final error = failWith;
@@ -92,13 +90,6 @@ class FakeNotificationsApi implements NotificationsApi {
   Future<void> unregisterDeviceToken(String token) async {
     _maybeFail();
     unregisteredTokens.add(token);
-  }
-
-  @override
-  Future<BroadcastResult> broadcast({required String title, required String body}) async {
-    _maybeFail();
-    broadcasts.add((title, body));
-    return broadcastResult;
   }
 }
 

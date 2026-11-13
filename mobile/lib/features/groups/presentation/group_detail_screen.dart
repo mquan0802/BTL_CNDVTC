@@ -11,9 +11,11 @@ import '../../../core/offline/cache/repositories.dart';
 import '../../../core/offline/cache/sync_models.dart';
 import '../../../core/offline/queue/outbox_store.dart';
 import '../../../core/offline/widgets/provisional_label.dart';
+import '../../../core/privacy/amount_visibility.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/debouncer.dart';
+import '../../../core/widgets/amount_visibility_button.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/shimmer.dart';
@@ -61,6 +63,7 @@ class GroupDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(group?.name ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: [
+          if (group != null) const AmountVisibilityButton(size: 24),
           if (group != null)
             IconButton(
               tooltip: 'Cấu hình nhóm',
@@ -429,7 +432,7 @@ class _MemberAvatar extends StatelessWidget {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
+class _SummaryCard extends ConsumerWidget {
   const _SummaryCard({
     required this.colorScheme,
     required this.totalSpent,
@@ -449,15 +452,16 @@ class _SummaryCard extends StatelessWidget {
   final DateTime? latestSpentAt;
 
   /// Chữ trên chip: số tiền tôi phải trả / được nhận trong nhóm này, đổi sang nghìn cho gọn.
-  static String _myBalanceChipText(BigInt balance) {
+  static String _myBalanceChipText(BigInt balance, {required bool hidden}) {
     if (balance == BigInt.zero) return 'Bạn đã cân bằng';
-    final amount = formatVndCompact(balance.abs().toString());
+    final amount = maskAmount(formatVndCompact(balance.abs().toString()), hidden: hidden);
     return balance.isNegative ? 'Bạn phải trả $amount' : 'Bạn được nhận $amount';
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final balance = myBalance == null ? null : BigInt.parse(myBalance!);
+    final hidden = ref.watch(amountsHiddenProvider);
 
     return Container(
       width: double.infinity,
@@ -522,7 +526,7 @@ class _SummaryCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    _myBalanceChipText(balance),
+                    _myBalanceChipText(balance, hidden: hidden),
                     style: TextStyle(color: colorScheme.onPrimary, fontSize: 11, fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -858,7 +862,7 @@ extension _FirstOrNull<T> on Iterable<T> {
   T? firstOrNullSafe() => isEmpty ? null : first;
 }
 
-class _ExpenseRow extends StatelessWidget {
+class _ExpenseRow extends ConsumerWidget {
   const _ExpenseRow({
     required this.group,
     required this.expense,
@@ -879,8 +883,9 @@ class _ExpenseRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
+    final hidden = ref.watch(amountsHiddenProvider);
 
     final myShareEntry = item.shares.where((s) => s.groupMemberId == myMemberId);
     final myShare = myShareEntry.isEmpty ? null : myShareEntry.first.amount;
@@ -979,7 +984,7 @@ class _ExpenseRow extends StatelessWidget {
                 ),
                 if (myNet != null)
                   Text(
-                    '${formatVndCompactSigned(myNet.amount)} · ${myNet.label}',
+                    '${maskAmount(formatVndCompactSigned(myNet.amount), hidden: hidden)} · ${myNet.label}',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

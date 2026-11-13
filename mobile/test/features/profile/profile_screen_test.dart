@@ -11,6 +11,7 @@ import 'package:group_expense/features/profile/data/payout_account_service.dart'
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
 import 'package:group_expense/features/profile/domain/payout_account.dart';
+import 'package:group_expense/features/profile/domain/theme_preference.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/features/profile/presentation/profile_screen.dart';
 
@@ -157,16 +158,17 @@ void main() {
       expect(find.text('Đăng xuất'), findsOneWidget);
     });
 
-    testWidgets('toggles dark mode switch when tapped', (tester) async {
+    testWidgets('chọn giao diện Sáng/Tối/Theo hệ thống từ bảng chọn và lưu lại', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
+      final storage = FakeProfileStorage();
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             localStoreProvider.overrideWithValue(InMemoryLocalStore()),
-            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileStorageProvider.overrideWithValue(storage),
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
@@ -179,15 +181,24 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Chỉ còn công tắc giao diện tối: dòng "Thông báo" giờ mở màn cài đặt riêng, không còn là công tắc.
-      final switches = find.byType(Switch);
-      expect(switches, findsOneWidget);
+      // Hồ sơ chưa từng chọn thì theo hệ thống.
+      expect(find.text('Tự đổi theo cài đặt sáng/tối của máy'), findsOneWidget);
 
-      // Tap dark mode switch
-      await tester.tap(switches.first);
+      await tester.tap(find.text('Chế độ tối/sáng'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Giao diện tối đang bật'), findsOneWidget);
+      expect(find.text('Giao diện'), findsOneWidget);
+      expect(find.text('Sáng'), findsOneWidget);
+      expect(find.text('Tối'), findsOneWidget);
+      // Một ở dòng trên màn Hồ sơ, một trong bảng chọn.
+      expect(find.text('Theo hệ thống'), findsNWidgets(2));
+
+      await tester.tap(find.text('Tối'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Giao diện'), findsNothing);
+      expect(find.text('Luôn dùng giao diện tối'), findsOneWidget);
+      expect((await storage.readProfile())?.themePreference, ThemePreference.dark);
     });
 
     testWidgets('opens edit profile dialog when edit button is pressed', (tester) async {
