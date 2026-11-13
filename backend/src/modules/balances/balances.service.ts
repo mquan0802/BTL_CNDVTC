@@ -2,18 +2,10 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import {
-  computeBalances,
-  formatMoney,
-  MoneyString,
-  parseMoney,
-  suggestSettlements as suggestSettlementsMoney
-} from 'src/common/money';
+import { formatMoney, MoneyString, parseMoney, suggestSettlements as suggestSettlementsMoney } from 'src/common/money';
 import { BalanceChecker } from 'src/modules/groups/interfaces/balance-checker.interface';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
-import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
 import { UsersService } from 'src/modules/users/users.service';
-import { SettlementBalanceViewEntity } from './entities/settlement-view.entity';
 import { GroupBalancesResponseDto, MemberBalanceDto, SettlementSuggestionsResponseDto } from './dto/balances.dto';
 
 const BALANCE_ERRORS = {
@@ -24,9 +16,6 @@ const BALANCE_ERRORS = {
 @Injectable()
 export class BalancesService implements BalanceChecker {
   constructor(
-    @InjectRepository(ExpenseEntity) private readonly expenseRepo: Repository<ExpenseEntity>,
-    @InjectRepository(SettlementBalanceViewEntity)
-    private readonly settlementRepo: Repository<SettlementBalanceViewEntity>,
     @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
     private readonly usersService: UsersService
   ) {}
@@ -97,63 +86,35 @@ export class BalancesService implements BalanceChecker {
     return { suggestions };
   }
 
-  // Mục 6.1: số dư là hàm thuần, tính lại từ dữ liệu gốc mỗi lần gọi (chưa có cache).
+  /**
+   * Mục 6.1: số dư = (paid + sent) − (owed + received), tính lại từ dữ liệu gốc mỗi lần gọi.
+   * Postgres cộng sẵn theo từng thành viên nên chỉ trả về một dòng mỗi người, dù nhóm có
+   * hàng triệu dòng chia — công thức giống hệt `computeBalances` (src/common/money).
+   * Thành viên đã rời nhóm vẫn có mặt (số dư lịch sử). Kiểu decimal(20,0) nên SUM không lẻ.
+   */
   async getBalances(groupId: string): Promise<Record<string, MoneyString>> {
-    const statusFilter: ('ACTIVE' | 'LOCKED')[] = ['ACTIVE', 'LOCKED'];
-    const nonDeletedExpenses = await this.expenseRepo.find({
-      where: { groupId, status: In(statusFilter) },
-      relations: ['shares']
-    });
-
-    const completedSettlements = await this.settlementRepo.find({
-      where: { groupId, status: 'COMPLETED' }
-    });
-
-    const paid: Record<string, MoneyString> = {};
-    const owed: Record<string, MoneyString> = {};
-    const sent: Record<string, MoneyString> = {};
-    const received: Record<string, MoneyString> = {};
-
-    const touchPaid = (mid: string, amt: bigint) => {
-      const cur = parseMoney(paid[mid] ?? '0');
-      paid[mid] = formatMoney(cur + amt);
-    };
-    const touchOwed = (mid: string, amt: bigint) => {
-      const cur = parseMoney(owed[mid] ?? '0');
-      owed[mid] = formatMoney(cur + amt);
-    };
-    const touchSent = (mid: string, amt: bigint) => {
-      const cur = parseMoney(sent[mid] ?? '0');
-      sent[mid] = formatMoney(cur + amt);
-    };
-    const touchReceived = (mid: string, amt: bigint) => {
-      const cur = parseMoney(received[mid] ?? '0');
-      received[mid] = formatMoney(cur + amt);
-    };
-
-    for (const e of nonDeletedExpenses) {
-      touchPaid(e.paidByMemberId, parseMoney(e.amount));
-      for (const sh of e.shares ?? []) {
-        touchOwed(sh.groupMemberId, parseMoney(sh.amount));
-      }
-    }
-
-    for (const s of completedSettlements) {
-      // QĐ-G: số thực nhận (nếu ngân hàng đã báo) thắng số đã yêu cầu.
-      const amt = parseMoney(s.actualAmount ?? s.amount);
-      touchSent(s.payerMemberId, amt);
-      touchReceived(s.payeeMemberId, amt);
-    }
-
-    const allMembers = await this.memberRepo.find({ where: { groupId } });
-    for (const m of allMembers) {
-      if (!(m.id in paid)) paid[m.id] = '0';
-      if (!(m.id in owed)) owed[m.id] = '0';
-      if (!(m.id in sent)) sent[m.id] = '0';
-      if (!(m.id in received)) received[m.id] = '0';
-    }
-
-    const result = computeBalances({ paid, owed, sent, received });
-    return result;
+    const rows = await this.memberRepo.query<{ memberId: string; balance: string }[]>(
+      `SELECT gm.id AS "memberId", COALESCE(SUM(x.amt), 0)::text AS balance
+         FROM group_members gm
+         LEFT JOIN (
+           SELECT e.paid_by_member_id AS mid, e.amount AS amt              -- paid
+             FROM expenses e WHERE e.group_id = $1 AND e.status IN ('ACTIVE', 'LOCKED')
+           UNION ALL
+           SELECT sh.group_member_id, -sh.amount                            -- owed
+             FROM expense_shares sh JOIN expenses e ON e.id = sh.expense_id
+            WHERE e.group_id = $1 AND e.status IN ('ACTIVE', 'LOCKED')
+           UNION ALL                                                        -- QĐ-G: số thực nhận thắng
+           SELECT s.payer_member_id, COALESCE(s.actual_amount, s.amount)    -- sent
+             FROM settlements s WHERE s.group_id = $1 AND s.status = 'COMPLETED'
+           UNION ALL
+           SELECT s.payee_member_id, -COALESCE(s.actual_amount, s.amount)   -- received
+             FROM settlements s WHERE s.group_id = $1 AND s.status = 'COMPLETED'
+         ) x ON x.mid = gm.id
+        WHERE gm.group_id = $1
+        GROUP BY gm.id
+        ORDER BY gm.id`,
+      [groupId]
+    );
+    return Object.fromEntries(rows.map((r) => [r.memberId, r.balance]));
   }
 }

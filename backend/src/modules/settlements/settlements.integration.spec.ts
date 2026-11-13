@@ -286,6 +286,24 @@ describe('Settlements — kiểm thử tích hợp (Postgres thật)', () => {
     expect(balances[ctx.a.memberId]).toBe('40000');
   });
 
+  it('số dư cả nhóm: bỏ khoản chi DELETED, thanh toán chưa hoàn tất và thành viên nhóm khác', async () => {
+    const ctx = await setupGroup(); // A trả 90.000 chia 3 → A +60.000, B −30.000, C −30.000
+    const deleted = await seedExpense(expenses, {
+      groupId: ctx.groupId,
+      payerUserId: ctx.c.userId,
+      payerMemberId: ctx.c.memberId,
+      participantMemberIds: [ctx.a.memberId, ctx.c.memberId],
+      amount: '50000'
+    });
+    await ds.getRepository(ExpenseEntity).update(deleted.id, { status: 'DELETED' });
+    await bPaysA(ctx); // AWAITING_CONFIRMATION — chưa tính
+    const [d] = (await seedGroup(ds, 1)).memberIds; // thành viên nhóm khác — không lọt vào
+
+    const balances = await moduleRef.get(BalancesService).getBalances(ctx.groupId);
+    expect(balances).toEqual({ [ctx.a.memberId]: '60000', [ctx.b.memberId]: '-30000', [ctx.c.memberId]: '-30000' });
+    expect(d in balances).toBe(false);
+  });
+
   it('xác nhận thủ công để actual_amount NULL, số dư tính theo amount', async () => {
     const ctx = await setupGroup();
     const s = await bPaysA(ctx);
