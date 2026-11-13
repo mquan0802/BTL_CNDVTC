@@ -80,9 +80,14 @@ class MyGroupsScreen extends ConsumerWidget {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                'Nhóm của tôi',
-                                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                              // Máy hẹp hoặc chữ phóng to: tiêu đề tự cắt, nút con mắt vẫn nguyên.
+                              Flexible(
+                                child: Text(
+                                  'Nhóm của tôi',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                                ),
                               ),
                               AmountVisibilityButton(color: colorScheme.onSurfaceVariant),
                             ],
