@@ -25,16 +25,14 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
 }
 
 /// Font mặc định của test vẽ mỗi ký tự rộng 1em — rộng hơn chữ thật ~1,7 lần, báo tràn sai hàng loạt.
-/// Nạp Roboto thật có sẵn trong Flutter SDK (cạnh flutter_tester) để đo sát máy Android thật.
+/// Nạp Roboto thật để đo sát máy Android thật. Font nằm sẵn trong repo (`test/fonts`, chép từ
+/// `material_fonts` của Flutter SDK, giấy phép Apache 2.0) — KHÔNG đọc từ cache SDK: trên CI, SDK lấy từ
+/// cache của subosito/flutter-action có thư mục `material_fonts` nhưng thiếu file, làm hỏng mọi test.
+/// `flutter test` chạy với thư mục làm việc là gốc package (`mobile/`).
 Future<void> _loadRealRoboto() async {
-  // <flutter>/bin/cache/artifacts/engine/<nền tảng>/flutter_tester → <flutter>/bin/cache/artifacts/material_fonts
-  final dir = Directory('${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts');
-  if (!dir.existsSync()) {
-    throw StateError('Không thấy font Roboto của Flutter SDK ở ${dir.path} — chạy `flutter precache` rồi thử lại');
-  }
   final loader = FontLoader('Roboto');
   for (final weight in ['light', 'regular', 'medium', 'bold', 'black']) {
-    loader.addFont(File('${dir.path}/roboto-$weight.ttf').readAsBytes().then((b) => ByteData.view(b.buffer)));
+    loader.addFont(File('test/fonts/roboto-$weight.ttf').readAsBytes().then((b) => ByteData.view(b.buffer)));
   }
   await loader.load();
 }
