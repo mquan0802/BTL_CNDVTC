@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/cache/repositories.dart';
@@ -25,7 +24,7 @@ import '../../balances/presentation/settlement_plan_screen.dart';
 import '../../expenses/data/expenses_service.dart';
 import '../../expenses/domain/debt_label.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
-import '../../recurring/data/recurring_service.dart';
+import '../../recurring/presentation/debt_reminder_screen.dart';
 import '../../recurring/presentation/recurring_pending_banner.dart';
 import '../../search/data/expense_search_service.dart';
 import '../../search/presentation/expense_filter_sheet.dart';
@@ -221,16 +220,16 @@ class _GroupDetailBody extends ConsumerWidget {
                       style: _ActionTileStyle.tinted,
                       onTap: () => _comingSoon(context),
                     ),
-                    // Chỉ chủ nhóm nhắc nợ được (spec B1 câu 6) — thành viên thường không thấy nút.
-                    if (group.isOwner) ...[
-                      const SizedBox(width: 10),
-                      _ActionTile(
-                        icon: Icons.notifications_none_rounded,
-                        label: 'Nhắc nợ',
-                        style: _ActionTileStyle.outlined,
-                        onTap: () => _remindDebtors(context, ref),
-                      ),
-                    ],
+                    // Mọi thành viên nhắc được những người đang nợ chính mình (spec nhắc nợ cá nhân 2026-11-13).
+                    const SizedBox(width: 10),
+                    _ActionTile(
+                      icon: Icons.notifications_none_rounded,
+                      label: 'Nhắc nợ',
+                      style: _ActionTileStyle.outlined,
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => DebtReminderScreen(groupId: group.id, groupName: group.name),
+                      )),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -264,28 +263,6 @@ class _GroupDetailBody extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _remindDebtors(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nhắc nợ cả nhóm?'),
-        content: const Text('Gửi nhắc tới mọi người đang nợ trong nhóm. Ai đã được nhắc hôm nay sẽ không bị nhắc lại.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Hủy')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Gửi nhắc nợ')),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(recurringServiceProvider).remindDebtors(group.id);
-      messenger.showSnackBar(const SnackBar(content: Text('Đã gửi nhắc nợ')));
-    } on Object catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
-    }
   }
 
   void _comingSoon(BuildContext context) {

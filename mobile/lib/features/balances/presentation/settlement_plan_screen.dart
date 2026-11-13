@@ -103,11 +103,21 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
     final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
     final myMemberId = myMemberIdOf(group, myUserId);
     final finance = ref.watch(groupFinanceProvider(group.id)).value;
-    final open = ref.watch(openSettlementsProvider(group.id)).value ?? const <CachedSettlement>[];
-    final suggestions = ref.watch(suggestionsProvider(group.id));
+    // Máy chủ tính gợi ý cho cả nhóm (thuật toán cần số dư mọi người); màn chỉ hiện thẻ có mình.
+    bool involvesMe(String from, String to) => myMemberId == null || from == myMemberId || to == myMemberId;
+    final open = (ref.watch(openSettlementsProvider(group.id)).value ?? const <CachedSettlement>[])
+        .where((s) => involvesMe(s.payerMemberId, s.payeeMemberId))
+        .toList();
+    final allSuggestions = ref.watch(suggestionsProvider(group.id));
+    final suggestions = allSuggestions.whenData(
+      (items) => items.where((s) => involvesMe(s.fromMemberId, s.toMemberId)).toList(),
+    );
     final balanced = finance == null || finance.balances.values.every((v) => v == '0');
     final suggestionItems = suggestions.value ?? const <SettlementSuggestionItem>[];
-    final total = suggestionItems.fold(BigInt.zero, (sum, s) => sum + parseMoney(s.amount));
+    BigInt sumWhere(bool Function(SettlementSuggestionItem) test) =>
+        suggestionItems.where(test).fold(BigInt.zero, (sum, s) => sum + parseMoney(s.amount));
+    final toPay = sumWhere((s) => s.fromMemberId == myMemberId);
+    final toReceive = sumWhere((s) => s.toMemberId == myMemberId);
 
     return Scaffold(
       appBar: AppBar(
@@ -135,7 +145,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _OptimizeBanner(count: suggestionItems.length, balanced: balanced),
+          _OptimizeBanner(count: allSuggestions.value?.length ?? 0, balanced: balanced),
           if (offline) ...[
             const SizedBox(height: 8),
             Text(
@@ -149,9 +159,9 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           if (!balanced) ...[
             Row(
               children: [
-                Expanded(child: _StatTile(label: 'CẦN THỰC HIỆN', value: '${suggestionItems.length} chuyển khoản')),
+                Expanded(child: _StatTile(label: 'BẠN CẦN CHUYỂN', value: formatVndCompact(toPay.toString()))),
                 const SizedBox(width: 12),
-                Expanded(child: _StatTile(label: 'TỔNG TIỀN CHUYỂN', value: formatVndCompact(total.toString()))),
+                Expanded(child: _StatTile(label: 'BẠN SẼ NHẬN', value: formatVndCompact(toReceive.toString()))),
               ],
             ),
             const SizedBox(height: 8),
@@ -206,9 +216,14 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           child: LinearProgressIndicator(),
         ),
         error: (e, _) => Text('Không tải được gợi ý: ${userMessage(e)}'),
-        data: (items) => Column(
-          children: [for (final item in items) _suggestionCard(item, open, myMemberId, offline)],
-        ),
+        data: (items) => items.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: Text('Bạn không có khoản nào cần chuyển hoặc nhận')),
+              )
+            : Column(
+                children: [for (final item in items) _suggestionCard(item, open, myMemberId, offline)],
+              ),
       ),
       const SizedBox(height: 8),
     ];

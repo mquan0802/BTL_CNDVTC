@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/features/recurring/data/recurring_service.dart';
+import 'package:group_expense/features/recurring/domain/debt_reminder_models.dart';
 
 const _ruleJson = {
   'id': 'r1',
@@ -117,14 +118,68 @@ void main() {
     await service.resumeRule('r1');
     await service.deleteRule('r1');
     await service.skipRun('run1');
-    await service.remindDebtors('g1');
 
     expect(fake.requests.map((r) => '${r.method} ${r.path}'), [
       'POST /recurring-rules/r1/pause',
       'POST /recurring-rules/r1/resume',
       'DELETE /recurring-rules/r1',
       'POST /recurring-runs/run1/skip',
+    ]);
+  });
+
+  test('listDebtors gửi page/limit và đọc trang', () async {
+    final fake = fakeDio({
+      'items': [
+        {'memberId': 'm1', 'displayName': 'Hà', 'avatarUrl': null, 'amount': '500000', 'remindedToday': true},
+      ],
+      'page': 2,
+      'limit': 20,
+      'total': 21,
+    });
+
+    final page = await RecurringService(dio: fake.dio).listDebtors('g1', page: 2);
+
+    expect(fake.requests.single.path, '/groups/g1/debtors');
+    expect(fake.requests.single.queryParameters, {'page': 2, 'limit': 20});
+    expect(page.items.single.displayName, 'Hà');
+    expect(page.items.single.remindedToday, isTrue);
+    expect(page.pageCount, 2);
+  });
+
+  test('remindDebtors gửi danh sách ID hoặc all, đọc kết quả ba nhóm', () async {
+    final fake = fakeDio({
+      'sent': ['m1'],
+      'alreadyReminded': ['m2'],
+      'notOwing': <String>[],
+    });
+    final service = RecurringService(dio: fake.dio);
+
+    final result = await service.remindDebtors('g1', memberIds: ['m1', 'm2']);
+    await service.remindDebtors('g1', all: true);
+
+    expect(fake.requests.map((r) => '${r.method} ${r.path}'), [
+      'POST /groups/g1/debt-reminders',
       'POST /groups/g1/debt-reminders',
     ]);
+    expect(fake.requests[0].data, {
+      'debtorMemberIds': ['m1', 'm2'],
+    });
+    expect(fake.requests[1].data, {'all': true});
+    expect(result.sent, ['m1']);
+    expect(result.alreadyReminded, ['m2']);
+  });
+
+  test('remindResultMessage chỉ ghép phần khác 0', () {
+    expect(
+      remindResultMessage(const RemindResult(sent: ['a', 'b', 'c'], alreadyReminded: ['d'], notOwing: ['e'])),
+      'Đã gửi 3 người · 1 người đã được nhắc trước đó · 1 người đã hết nợ',
+    );
+    expect(remindResultMessage(const RemindResult(sent: ['a'], alreadyReminded: [], notOwing: [])), 'Đã gửi 1 người');
+    expect(remindResultMessage(const RemindResult(sent: [], alreadyReminded: [], notOwing: [])), 'Không có ai để nhắc');
+  });
+
+  test('DebtorPage.pageCount: rỗng vẫn là 1 trang', () {
+    expect(const DebtorPage(items: [], page: 1, limit: 20, total: 0).pageCount, 1);
+    expect(const DebtorPage(items: [], page: 1, limit: 20, total: 40).pageCount, 2);
   });
 }

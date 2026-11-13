@@ -30,10 +30,9 @@ describe('RecurringController authorization', () => {
     await expect(guard.canActivate(context)).rejects.toThrow(ForbiddenException);
   });
 
-  it('chỉ chủ nhóm được bấm nhắc nợ', () => {
-    const remindHandler = Object.getOwnPropertyDescriptor(RecurringController.prototype, 'remindDebtors')
-      ?.value as () => void;
-    expect(remindHandler).toBeDefined();
-    expect(Reflect.getMetadata(REQUIRE_GROUP_ROLE_KEY, remindHandler)).toBe('OWNER');
+  it.each(['remindDebtors', 'listDebtors'])('%s: mọi thành viên gọi được, không yêu cầu vai trò chủ nhóm', (name) => {
+    const handler = Object.getOwnPropertyDescriptor(RecurringController.prototype, name)?.value as () => void;
+    expect(handler).toBeDefined();
+    expect(Reflect.getMetadata(REQUIRE_GROUP_ROLE_KEY, handler)).toBeUndefined();
   });
 });
