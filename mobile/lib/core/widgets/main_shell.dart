@@ -39,25 +39,26 @@ class MainShell extends StatelessWidget {
               children: [
                 _NavItem(
                   icon: Icons.home_rounded,
-                  label: 'Home',
+                  label: 'Trang chủ',
                   isActive: currentIndex == 0,
                   onTap: () => onTabChanged(0),
                 ),
                 _NavItem(
-                  icon: Icons.group_rounded,
-                  label: 'Groups',
+                  icon: Icons.groups_rounded,
+                  label: 'Nhóm',
                   isActive: currentIndex == 1,
                   onTap: () => onTabChanged(1),
                 ),
                 _NavItem(
-                  icon: Icons.receipt_long_rounded,
-                  label: 'Activity',
+                  // Bắt tay — khác hẳn icon Nhóm, cùng icon với dòng "Bạn bè từ…" trong danh sách bạn.
+                  icon: Icons.handshake_rounded,
+                  label: 'Bạn bè',
                   isActive: currentIndex == 2,
                   onTap: () => onTabChanged(2),
                 ),
                 _NavItem(
                   icon: Icons.person_rounded,
-                  label: 'Profile',
+                  label: 'Hồ sơ',
                   isActive: currentIndex == 3,
                   onTap: () => onTabChanged(3),
                 ),

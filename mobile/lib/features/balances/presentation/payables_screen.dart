@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/error/app_failure.dart';
+import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
@@ -112,7 +113,9 @@ class _PayablesScreenState extends ConsumerState<PayablesScreen> {
         ),
       );
     }
-    if (data == null || data.total == 0) return const Center(child: Text('Bạn không nợ ai'));
+    if (data == null || data.total == 0) {
+      return const EmptyStateView(message: 'Bạn không nợ ai — mọi khoản đã thanh toán xong', icon: Icons.task_alt_rounded);
+    }
 
     final scheme = Theme.of(context).colorScheme;
     final hidden = ref.watch(amountsHiddenProvider);

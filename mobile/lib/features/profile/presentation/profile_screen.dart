@@ -6,12 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/auth/auth_service.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/coming_soon.dart';
+import '../../../core/widgets/tab_header.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../../bank_listener/presentation/listener_hints.dart';
 import '../../feedback/presentation/feedback_form_screen.dart';
@@ -25,12 +26,6 @@ import '../domain/theme_preference.dart';
 import '../domain/user_profile.dart';
 import 'theme_preference_ui.dart';
 import 'user_profile_notifier.dart';
-
-/// Chuỗi hiển thị rút gọn cho đẹp mắt, khác với link thật dùng để copy/share.
-String _friendLinkDisplay(String userId) {
-  final shortId = userId.length >= 8 ? userId.substring(0, 8) : userId;
-  return '${Uri.parse(AppConfig.apiBaseUrl).host}/…/$shortId';
-}
 
 /// Màn hình Hồ sơ cá nhân (Profile) — Hiển thị và quản lý thông tin người dùng,
 /// tùy chọn giao diện tối/sáng, thông báo và hỗ trợ.
@@ -68,298 +63,289 @@ class ProfileScreen extends ConsumerWidget {
         final tileIconColor = colorScheme.onSecondaryContainer;
 
         return Scaffold(
-          appBar: AppBar(
-            title: Text(
-              'Hồ sơ cá nhân',
-              style: TextStyle(
-                color: titleColor,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            centerTitle: false,
-          ),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+          body: SafeArea(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // ─── Header: Card chia sẻ hồ sơ (kiểu Locket) ───
-                _buildShareProfileCard(
-                  context,
-                  ref,
-                  profile,
-                  cardBg: cardBg,
-                  titleColor: titleColor,
-                  subtitleColor: subtitleColor,
-                  borderColor: borderColor,
-                ),
+                TabHeader.text('Hồ sơ'),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // ─── Header: Card chia sẻ hồ sơ (kiểu Locket) ───
+                        _buildShareProfileCard(
+                          context,
+                          ref,
+                          profile,
+                          cardBg: cardBg,
+                          titleColor: titleColor,
+                          subtitleColor: subtitleColor,
+                          borderColor: borderColor,
+                        ),
 
-                const SizedBox(height: 24),
+                        const SizedBox(height: 24),
 
-                // ─── Thẻ 1: Bảo mật & Tiền tệ ───
-                _buildCardGroup(
-                  cardBg: cardBg,
-                  borderColor: borderColor,
-                  children: [
-                    _buildListTile(
-                      icon: Icons.lock_outline_rounded,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Đổi mật khẩu',
-                      subtitle: 'Cập nhật mật khẩu bảo mật tài khoản',
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content:
-                                Text('Tính năng đổi mật khẩu đang phát triển'),
+                        // ─── Thẻ 1: Bảo mật & Tiền tệ ───
+                        _buildCardGroup(
+                          cardBg: cardBg,
+                          borderColor: borderColor,
+                          children: [
+                            _buildListTile(
+                              icon: Icons.lock_outline_rounded,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Đổi mật khẩu',
+                              subtitle: 'Cập nhật mật khẩu bảo mật tài khoản',
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              onTap: () => showComingSoon(context),
+                            ),
+                            Divider(height: 1, indent: 64, color: dividerColor),
+                            _buildPayoutAccountTile(
+                              context,
+                              ref,
+                              tileIconBg: tileIconBg,
+                              tileIconColor: tileIconColor,
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                            ),
+                            Divider(height: 1, indent: 64, color: dividerColor),
+                            _buildListTile(
+                              icon: Icons.account_balance_wallet_outlined,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Tiền tệ mặc định',
+                              subtitle: 'Đơn vị VNĐ (Đồng)',
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colorScheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      profile.currency,
+                                      style: TextStyle(
+                                        color: colorScheme.onPrimaryContainer,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(Icons.chevron_right, color: subtitleColor),
+                                ],
+                              ),
+                              onTap: () => showComingSoon(context),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        // Spec cổng lắng nghe Mục 9.5: trạng thái thật mỗi lần render, không theo cờ tự nhớ.
+                        _buildCardGroup(
+                          cardBg: cardBg,
+                          borderColor: borderColor,
+                          children: [
+                            _buildListTile(
+                              icon: Icons.notifications_active_outlined,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Tự động ghi nhận thanh toán',
+                              subtitle: listenerTileSubtitle(
+                                  ref.watch(listenerStatusProvider).value),
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              onTap: () => context.push(AppRoute.bankListener),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+
+                        if (profile.isAdmin) ...[
+                          _buildCardGroup(
+                            cardBg: cardBg,
+                            borderColor: borderColor,
+                            children: [
+                              _buildListTile(
+                                icon: Icons.admin_panel_settings_outlined,
+                                iconBgColor: tileIconBg,
+                                iconColor: tileIconColor,
+                                title: 'Quản trị',
+                                subtitle: 'Cấu hình kênh chia sẻ và hệ thống',
+                                titleColor: titleColor,
+                                subtitleColor: subtitleColor,
+                                onTap: () => context.push(AppRoute.admin),
+                              ),
+                            ],
                           ),
-                        );
-                      },
-                    ),
-                    Divider(height: 1, indent: 64, color: dividerColor),
-                    _buildPayoutAccountTile(
-                      context,
-                      ref,
-                      tileIconBg: tileIconBg,
-                      tileIconColor: tileIconColor,
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                    ),
-                    Divider(height: 1, indent: 64, color: dividerColor),
-                    _buildListTile(
-                      icon: Icons.account_balance_wallet_outlined,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Tiền tệ mặc định',
-                      subtitle: 'Đơn vị VNĐ (Đồng)',
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              profile.currency,
-                              style: TextStyle(
-                                color: colorScheme.onPrimaryContainer,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                          const SizedBox(height: 24),
+                        ],
+
+                        // ─── Thẻ 2: Tùy chọn ───
+                        Text(
+                          'Tùy chọn',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCardGroup(
+                          cardBg: cardBg,
+                          borderColor: borderColor,
+                          children: [
+                            _buildListTile(
+                              icon: profile.themePreference.icon,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Chế độ tối/sáng',
+                              subtitle: profile.themePreference.description,
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    profile.themePreference.label,
+                                    style: TextStyle(
+                                      color: subtitleColor,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(Icons.chevron_right, color: subtitleColor),
+                                ],
+                              ),
+                              onTap: () => _pickThemePreference(
+                                context,
+                                ref,
+                                profile.themePreference,
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(Icons.chevron_right, color: subtitleColor),
-                        ],
-                      ),
-                      onTap: () {},
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-
-                // Spec cổng lắng nghe Mục 9.5: trạng thái thật mỗi lần render, không theo cờ tự nhớ.
-                _buildCardGroup(
-                  cardBg: cardBg,
-                  borderColor: borderColor,
-                  children: [
-                    _buildListTile(
-                      icon: Icons.notifications_active_outlined,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Tự động ghi nhận thanh toán',
-                      subtitle: listenerTileSubtitle(
-                          ref.watch(listenerStatusProvider).value),
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      onTap: () => context.push(AppRoute.bankListener),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                if (profile.isAdmin) ...[
-                  _buildCardGroup(
-                    cardBg: cardBg,
-                    borderColor: borderColor,
-                    children: [
-                      _buildListTile(
-                        icon: Icons.admin_panel_settings_outlined,
-                        iconBgColor: tileIconBg,
-                        iconColor: tileIconColor,
-                        title: 'Quản trị',
-                        subtitle: 'Cấu hình kênh chia sẻ và hệ thống',
-                        titleColor: titleColor,
-                        subtitleColor: subtitleColor,
-                        onTap: () => context.push(AppRoute.admin),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                ],
-
-                // ─── Thẻ 2: Tùy chọn ───
-                Text(
-                  'Tùy chọn',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: titleColor,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _buildCardGroup(
-                  cardBg: cardBg,
-                  borderColor: borderColor,
-                  children: [
-                    _buildListTile(
-                      icon: profile.themePreference.icon,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Chế độ tối/sáng',
-                      subtitle: profile.themePreference.description,
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            profile.themePreference.label,
-                            style: TextStyle(
-                              color: subtitleColor,
-                              fontSize: 14,
+                            Divider(height: 1, indent: 64, color: dividerColor),
+                            _buildListTile(
+                              icon: Icons.notifications_none_rounded,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Thông báo',
+                              subtitle: 'Chọn loại thông báo muốn nhận',
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              onTap: () => context.push(AppRoute.notificationSettings),
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(Icons.chevron_right, color: subtitleColor),
-                        ],
-                      ),
-                      onTap: () => _pickThemePreference(
-                        context,
-                        ref,
-                        profile.themePreference,
-                      ),
-                    ),
-                    Divider(height: 1, indent: 64, color: dividerColor),
-                    _buildListTile(
-                      icon: Icons.notifications_none_rounded,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Thông báo',
-                      subtitle: 'Chọn loại thông báo muốn nhận',
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      onTap: () => context.push(AppRoute.notificationSettings),
-                    ),
-                    Divider(height: 1, indent: 64, color: dividerColor),
-                    _buildListTile(
-                      icon: Icons.language_rounded,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Ngôn ngữ',
-                      subtitle: profile.language,
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            profile.language,
-                            style: TextStyle(
-                              color: subtitleColor,
-                              fontSize: 14,
+                            Divider(height: 1, indent: 64, color: dividerColor),
+                            _buildListTile(
+                              icon: Icons.language_rounded,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Ngôn ngữ',
+                              subtitle: profile.language,
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    profile.language,
+                                    style: TextStyle(
+                                      color: subtitleColor,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(Icons.chevron_right, color: subtitleColor),
+                                ],
+                              ),
+                              onTap: () => showComingSoon(context),
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(Icons.chevron_right, color: subtitleColor),
-                        ],
-                      ),
-                      onTap: () {},
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-
-                // ─── Thẻ 3: Hỗ trợ & Pháp lý ───
-                Text(
-                  'Hỗ trợ & Pháp lý',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: titleColor,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _buildCardGroup(
-                  cardBg: cardBg,
-                  borderColor: borderColor,
-                  children: [
-                    // Admin là người đọc phản hồi, không phải người gửi.
-                    if (!profile.isAdmin) ...[
-                      _buildListTile(
-                        icon: Icons.rate_review_outlined,
-                        iconBgColor: tileIconBg,
-                        iconColor: tileIconColor,
-                        title: 'Gửi phản hồi & đánh giá',
-                        subtitle: 'Góp ý giúp ứng dụng tốt hơn',
-                        titleColor: titleColor,
-                        subtitleColor: subtitleColor,
-                        onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                              builder: (_) => const FeedbackFormScreen()),
+                          ],
                         ),
-                      ),
-                      Divider(height: 1, indent: 64, color: dividerColor),
-                    ],
-                    _buildListTile(
-                      icon: Icons.help_outline_rounded,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Trợ giúp',
-                      subtitle: 'FAQs và liên hệ hỗ trợ khách hàng',
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      onTap: () {},
-                    ),
-                    Divider(height: 1, indent: 64, color: dividerColor),
-                    _buildListTile(
-                      icon: Icons.description_outlined,
-                      iconBgColor: tileIconBg,
-                      iconColor: tileIconColor,
-                      title: 'Điều khoản',
-                      subtitle: 'Chính sách bảo mật và điều khoản dịch vụ',
-                      titleColor: titleColor,
-                      subtitleColor: subtitleColor,
-                      onTap: () {},
-                    ),
-                    Divider(height: 1, indent: 64, color: dividerColor),
-                    _buildListTile(
-                      icon: Icons.logout_rounded,
-                      iconBgColor: colorScheme.errorContainer,
-                      iconColor: colorScheme.error,
-                      title: 'Đăng xuất',
-                      titleColor: colorScheme.error,
-                      subtitle: 'Thoát khỏi phiên đăng nhập hiện tại',
-                      subtitleColor: colorScheme.error,
-                      trailingIconColor: colorScheme.error,
-                      onTap: () => _showLogoutDialog(context, ref),
-                    ),
-                  ],
-                ),
 
-                const SizedBox(height: 32),
+                        const SizedBox(height: 24),
+
+                        // ─── Thẻ 3: Hỗ trợ & Pháp lý ───
+                        Text(
+                          'Hỗ trợ & Pháp lý',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCardGroup(
+                          cardBg: cardBg,
+                          borderColor: borderColor,
+                          children: [
+                            // Admin là người đọc phản hồi, không phải người gửi.
+                            if (!profile.isAdmin) ...[
+                              _buildListTile(
+                                icon: Icons.rate_review_outlined,
+                                iconBgColor: tileIconBg,
+                                iconColor: tileIconColor,
+                                title: 'Gửi phản hồi & đánh giá',
+                                subtitle: 'Góp ý giúp ứng dụng tốt hơn',
+                                titleColor: titleColor,
+                                subtitleColor: subtitleColor,
+                                onTap: () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                      builder: (_) => const FeedbackFormScreen()),
+                                ),
+                              ),
+                              Divider(height: 1, indent: 64, color: dividerColor),
+                            ],
+                            _buildListTile(
+                              icon: Icons.help_outline_rounded,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Trợ giúp',
+                              subtitle: 'FAQs và liên hệ hỗ trợ khách hàng',
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              onTap: () => showComingSoon(context),
+                            ),
+                            Divider(height: 1, indent: 64, color: dividerColor),
+                            _buildListTile(
+                              icon: Icons.description_outlined,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Điều khoản',
+                              subtitle: 'Chính sách bảo mật và điều khoản dịch vụ',
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              onTap: () => showComingSoon(context),
+                            ),
+                            Divider(height: 1, indent: 64, color: dividerColor),
+                            _buildListTile(
+                              icon: Icons.logout_rounded,
+                              iconBgColor: colorScheme.errorContainer,
+                              iconColor: colorScheme.error,
+                              title: 'Đăng xuất',
+                              titleColor: colorScheme.error,
+                              subtitle: 'Thoát khỏi phiên đăng nhập hiện tại',
+                              subtitleColor: colorScheme.error,
+                              trailingIconColor: colorScheme.error,
+                              onTap: () => _showLogoutDialog(context, ref),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 32),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -382,7 +368,6 @@ class ProfileScreen extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final primaryGreen = colorScheme.primary;
     final deepLink = friendShareLink(profile.id);
-    final linkDisplay = _friendLinkDisplay(profile.id);
     final friendsCountAsync = ref.watch(friendsCountProvider);
 
     return Container(
@@ -463,18 +448,6 @@ class ProfileScreen extends ConsumerWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.link_rounded, size: 14, color: subtitleColor),
-              const SizedBox(width: 4),
-              Text(
-                linkDisplay,
-                style: TextStyle(fontSize: 13, color: subtitleColor),
-              ),
-            ],
-          ),
           const SizedBox(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -489,7 +462,7 @@ class ProfileScreen extends ConsumerWidget {
                 iconBg: colorScheme.secondaryContainer,
                 iconColor: colorScheme.onSecondaryContainer,
                 textColor: subtitleColor,
-                onTap: null,
+                onTap: () => context.go(AppRoute.friends),
               ),
               _buildRoundActionButton(
                 icon: Icons.copy_rounded,
@@ -1148,8 +1121,11 @@ class _EditPayoutAccountDialogState
     super.dispose();
   }
 
+  bool _isListedBank(List<Bank> banks) =>
+      banks.any((bank) => bank.code == _selectedBankCode);
+
   bool get _canSave =>
-      _selectedBankCode != null &&
+      _isListedBank(ref.read(_banksProvider).value ?? const []) &&
       _accountNumberController.text.trim().isNotEmpty &&
       _accountNameController.text.trim().isNotEmpty;
 
@@ -1200,16 +1176,28 @@ class _EditPayoutAccountDialogState
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, stack) => Text(
                   'Không tải được danh sách ngân hàng: ${userMessage(err)}'),
-              data: (banks) => DropdownButtonFormField<String>(
-                initialValue: _selectedBankCode,
-                decoration: const InputDecoration(
-                    labelText: 'Ngân hàng', border: OutlineInputBorder()),
-                items: [
-                  for (final bank in banks)
-                    DropdownMenuItem(value: bank.code, child: Text(bank.name)),
-                ],
-                onChanged: (value) => setState(() => _selectedBankCode = value),
-              ),
+              data: (banks) => banks.isEmpty
+                  ? const Text(
+                      'Chưa có ngân hàng nào được cấu hình đọc thông báo. '
+                      'Hãy báo quản trị viên thêm ngân hàng của bạn.')
+                  : DropdownButtonFormField<String>(
+                    // Ngân hàng đang lưu có thể không còn trong danh sách (quản trị viên tắt quy tắc):
+                    // để trống cho người dùng chọn lại, giữ nguyên thì dropdown lỗi vì giá trị không có trong items.
+                    initialValue: _isListedBank(banks) ? _selectedBankCode : null,
+                    decoration: InputDecoration(
+                      labelText: 'Ngân hàng',
+                      border: const OutlineInputBorder(),
+                      helperText: _selectedBankCode != null && !_isListedBank(banks)
+                          ? 'Ngân hàng đang lưu ($_selectedBankCode) chưa tự ghi nhận được thanh toán — hãy chọn lại'
+                          : 'Chỉ gồm ngân hàng app đọc được thông báo tiền vào',
+                      helperMaxLines: 2,
+                    ),
+                    items: [
+                      for (final bank in banks)
+                        DropdownMenuItem(value: bank.code, child: Text(bank.name)),
+                    ],
+                    onChanged: (value) => setState(() => _selectedBankCode = value),
+                  ),
             ),
             const SizedBox(height: 12),
             TextField(

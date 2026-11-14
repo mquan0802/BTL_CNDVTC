@@ -83,6 +83,67 @@ Future<void> _pumpTab(
 }
 
 void main() {
+  testWidgets('sự kiện khoản chi nêu tên khoản chi (và số tiền khi tạo); thiếu dữ liệu thì về câu chung', (tester) async {
+    final page = LedgerPage(
+      items: [
+        LedgerEntry(
+          id: 'c',
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'EXPENSE_CREATED',
+          targetType: 'expense',
+          targetId: 'x',
+          beforeData: null,
+          afterData: const {'title': 'Cafe', 'amount': '5000'},
+          createdAt: DateTime.now(),
+        ),
+        LedgerEntry(
+          id: 'u',
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'EXPENSE_UPDATED',
+          targetType: 'expense',
+          targetId: 'x',
+          beforeData: const {'title': 'Cafe'},
+          afterData: const {'title': 'Cafe sữa'},
+          createdAt: DateTime.now(),
+        ),
+        LedgerEntry(
+          id: 'd',
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'EXPENSE_DELETED',
+          targetType: 'expense',
+          targetId: 'x',
+          beforeData: const {'title': 'Trà'},
+          afterData: null,
+          createdAt: DateTime.now(),
+        ),
+        LedgerEntry(
+          id: 'o',
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'EXPENSE_CREATED',
+          targetType: 'expense',
+          targetId: 'x',
+          beforeData: null,
+          afterData: null,
+          createdAt: DateTime.now(),
+        ),
+      ],
+      total: 4,
+      limit: 20,
+      offset: 0,
+    );
+
+    await _pumpTab(tester, group: _detailWith([_member('u1', 'Hoài')]), page: page);
+
+    expect(find.text('Hoài đã thêm "Cafe" · 5.000 đ'), findsOneWidget);
+    expect(find.text('Hoài đã sửa "Cafe sữa"'), findsOneWidget);
+    expect(find.text('Hoài đã xóa "Trà"'), findsOneWidget);
+    expect(find.text('Hoài đã thêm một khoản chi'), findsOneWidget);
+  });
+
   testWidgets('hiện đúng tên thành viên và mô tả sự kiện tham gia nhóm', (tester) async {
     final page = LedgerPage(
       items: [

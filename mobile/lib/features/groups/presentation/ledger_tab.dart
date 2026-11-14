@@ -34,6 +34,16 @@ class _EventPresentation {
   build;
 }
 
+/// '"Cafe" · 5.000 đ' từ dữ liệu khoản chi kèm bản ghi (sau khi tạo/sửa, trước khi xóa);
+/// bản ghi cũ thiếu dữ liệu thì về câu chung 'một khoản chi'.
+String _expenseLabel(LedgerEntry entry, {bool withAmount = false}) {
+  final data = entry.afterData ?? entry.beforeData;
+  final title = data?['title'] as String?;
+  if (title == null || title.isEmpty) return 'một khoản chi';
+  final amount = data?['amount'] as String?;
+  return withAmount && amount != null ? '"$title" · ${formatVndForDisplay(amount)}' : '"$title"';
+}
+
 final Map<String, _EventPresentation> _presentations = {
   'GROUP_CREATED': _EventPresentation(
     icon: Icons.flag_rounded,
@@ -91,17 +101,17 @@ final Map<String, _EventPresentation> _presentations = {
   'EXPENSE_CREATED': _EventPresentation(
     icon: Icons.receipt_long_rounded,
     colorOf: (s) => s.primary,
-    build: (entry, actor, extra) => (title: 'Tạo khoản chi', description: '$actor đã tạo một khoản chi'),
+    build: (entry, actor, extra) => (title: 'Tạo khoản chi', description: '$actor đã thêm ${_expenseLabel(entry, withAmount: true)}'),
   ),
   'EXPENSE_UPDATED': _EventPresentation(
     icon: Icons.edit_rounded,
     colorOf: (s) => s.secondary,
-    build: (entry, actor, extra) => (title: 'Sửa khoản chi', description: '$actor đã sửa một khoản chi'),
+    build: (entry, actor, extra) => (title: 'Sửa khoản chi', description: '$actor đã sửa ${_expenseLabel(entry)}'),
   ),
   'EXPENSE_DELETED': _EventPresentation(
     icon: Icons.delete_rounded,
     colorOf: (s) => s.error,
-    build: (entry, actor, extra) => (title: 'Xóa khoản chi', description: '$actor đã xóa một khoản chi'),
+    build: (entry, actor, extra) => (title: 'Xóa khoản chi', description: '$actor đã xóa ${_expenseLabel(entry)}'),
   ),
   // Một thay đổi ngoại tuyến bị loại theo quy tắc xung đột hoặc do người sửa chọn giữ bản máy chủ (spec G3-8).
   'EXPENSE_OFFLINE_CHANGE_DISCARDED': _EventPresentation(

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -24,6 +23,7 @@ import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../domain/expense_diff.dart';
 import '../domain/split_method.dart';
+import 'receipt_viewer.dart';
 
 /// Đọc từ kho cục bộ; bỏ qua trạng thái "chưa từng tải" (null) để form chờ tới khi có dữ liệu.
 final _myGroupsForExpenseProvider =
@@ -117,6 +117,8 @@ class CreateExpenseScreen extends ConsumerStatefulWidget {
       _CreateExpenseScreenState();
 }
 
+const _receiptThumbLabel = 'Ảnh hóa đơn, chạm để phóng to';
+
 class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
@@ -132,7 +134,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   final Map<String, TextEditingController> _percentControllers = {};
   final Map<String, TextEditingController> _shareControllers = {};
 
-  XFile? _pickedReceipt;
+  /// Ảnh đã chọn, đọc sẵn thành bytes: `Image.file`/`dart:io` không chạy trên Flutter Web, bytes thì chạy mọi nền.
+  ({String name, Uint8List bytes})? _pickedReceipt;
   String? _existingReceiptUrl;
   bool _isSubmitting = false;
 
@@ -360,6 +363,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   Widget _buildGroupPickerThenForm(
       BuildContext context, List<GroupSummary> groups) {
     final selectable = groups.where((g) => g.status != 'ARCHIVED').toList();
+    // Chỉ có một nhóm thì chọn sẵn — không bắt người dùng mở dropdown chỉ để bấm đúng một dòng.
+    final groupId = _selectedGroupId ?? (selectable.length == 1 ? selectable.first.id : null);
 
     return Padding(
       padding: const EdgeInsets.all(20),
@@ -370,7 +375,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               style: TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           SafeDropdownFormField<String>(
-            initialValue: _selectedGroupId,
+            initialValue: groupId,
             decoration: const InputDecoration(border: OutlineInputBorder()),
             hint: const Text('Chọn nhóm'),
             items: [
@@ -380,13 +385,11 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             onChanged: (value) => setState(() => _selectedGroupId = value),
           ),
           const SizedBox(height: 16),
-          if (_selectedGroupId != null)
+          if (groupId != null)
             Expanded(
               child: AsyncValueView(
-                value: ref
-                    .watch(_groupDetailForExpenseProvider(_selectedGroupId!)),
-                onRetry: () => ref.invalidate(
-                    _groupDetailForExpenseProvider(_selectedGroupId!)),
+                value: ref.watch(_groupDetailForExpenseProvider(groupId)),
+                onRetry: () => ref.invalidate(_groupDetailForExpenseProvider(groupId)),
                 loading: (context) => _formSkeleton(),
                 data: (group) => group == null
                     ? _groupMissing()
@@ -505,24 +508,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           ),
           _serverHint(_changeBase?['title'] as String?, _titleController.text,
               () => _titleController.text = _changeBase!['title'] as String),
-          const SizedBox(height: 16),
-          const Text('Mô tả (không bắt buộc)',
-              style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _descriptionController,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              hintText: 'Ghi chú thêm chi tiết cho khoản chi này...',
-              border: OutlineInputBorder(),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          _serverHint(
-              (_changeBase?['description'] as String?) ?? '',
-              _descriptionController.text,
-              () => _descriptionController.text =
-                  (_changeBase!['description'] as String?) ?? ''),
           if (isLocked) ...[
             const SizedBox(height: 16),
             Container(
@@ -550,10 +535,18 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                 style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             TextField(
+              key: const Key('expense-amount-field'),
               controller: _amountController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                hintText: 'Ví dụ: 150000',
+                // Gõ 1500000 khó đếm số 0 — đọc lại "= 1.500.000 đ" ngay bên dưới.
+                helperText: _amountController.text.isEmpty
+                    ? null
+                    : '= ${formatVndForDisplay(_amountController.text)}',
+              ),
               onChanged: (_) => setState(() {}),
             ),
             _serverHint(_changeBase?['amount'] as String?, _amountController.text,
@@ -600,6 +593,25 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             const SizedBox(height: 8),
             _buildSplitSummary(group, splitPreview!),
           ],
+          const SizedBox(height: 16),
+          const Text('Mô tả (không bắt buộc)',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          TextField(
+            key: const Key('expense-description-field'),
+            controller: _descriptionController,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              hintText: 'Ghi chú thêm chi tiết cho khoản chi này...',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          _serverHint(
+              (_changeBase?['description'] as String?) ?? '',
+              _descriptionController.text,
+              () => _descriptionController.text =
+                  (_changeBase!['description'] as String?) ?? ''),
           const SizedBox(height: 20),
           const Text('Ảnh hóa đơn (không bắt buộc)',
               style: TextStyle(fontWeight: FontWeight.w600)),
@@ -607,8 +619,11 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           if (_pickedReceipt != null)
             Stack(
               children: [
-                Image.file(File(_pickedReceipt!.path),
-                    height: 120, fit: BoxFit.cover),
+                GestureDetector(
+                  onTap: () => showReceipt(context, MemoryImage(_pickedReceipt!.bytes)),
+                  child: Image.memory(_pickedReceipt!.bytes,
+                      height: 120, fit: BoxFit.cover, semanticLabel: _receiptThumbLabel),
+                ),
                 Positioned(
                   right: 0,
                   child: IconButton(
@@ -621,8 +636,19 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           else if (_existingReceiptUrl != null)
             Stack(
               children: [
-                Image.network(_existingReceiptUrl!,
-                    height: 120, fit: BoxFit.cover),
+                GestureDetector(
+                  onTap: () => showReceipt(context, NetworkImage(_existingReceiptUrl!)),
+                  child: Image.network(_existingReceiptUrl!,
+                      height: 120,
+                      fit: BoxFit.cover,
+                      semanticLabel: _receiptThumbLabel,
+                      // Ngoại tuyến / ảnh hỏng: ô giữ chỗ thay vì lỗi đỏ; chạm vẫn mở màn xem để thử tải lại.
+                      errorBuilder: (context, error, stack) => const SizedBox(
+                            width: 120,
+                            height: 120,
+                            child: Icon(Icons.broken_image_outlined, size: 40),
+                          )),
+                ),
                 Positioned(
                   right: 0,
                   child: IconButton(
@@ -653,6 +679,14 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               ),
           ],
           const SizedBox(height: 24),
+          if (_missingFields(isLocked) case final missing when missing.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Còn thiếu: ${missing.join(', ')}',
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ),
           SizedBox(
             width: double.infinity,
             child: FilledButton(
@@ -671,6 +705,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       ),
     );
   }
+
+  /// Trường bắt buộc còn trống — hiện ngay trên nút Lưu thay vì để nút xám mà không rõ vì sao.
+  List<String> _missingFields(bool isLocked) => [
+        if (_titleController.text.trim().isEmpty) 'tên khoản chi',
+        if (!isLocked && _amountController.text.isEmpty) 'số tiền',
+      ];
 
   Future<void> _submit(GroupDetail group) async {
     final isLocked = _isEditing && _status == 'LOCKED';
@@ -923,9 +963,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
 
   /// Bước 1 của luồng lưu (Mục 5 spec): upload trước, lỗi thì dừng lại —
   /// không gọi tạo khoản chi nếu ảnh không lên được.
-  Future<String> _uploadReceipt(XFile file) async {
+  Future<String> _uploadReceipt(({String name, Uint8List bytes}) file) async {
     final dio = ref.read(dioProvider);
-    final bytes = await file.readAsBytes();
+    final bytes = file.bytes;
     if (bytes.length > 5 * 1024 * 1024) {
       throw Exception('Ảnh vượt quá giới hạn 5MB');
     }
@@ -953,7 +993,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     final file =
         await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
     if (file == null) return;
-    setState(() => _pickedReceipt = file);
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    setState(() => _pickedReceipt = (name: file.name, bytes: bytes));
   }
 
   String _splitMethodLabel(SplitMethod method) => switch (method) {

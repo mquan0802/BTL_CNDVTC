@@ -62,9 +62,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
   @override
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.primary;
-    final initial = _nameController.text.trim().isNotEmpty
-        ? _nameController.text.trim()[0].toUpperCase()
-        : '?';
+    final name = _nameController.text.trim();
 
     return SafeArea(
       child: DraggableScrollableSheet(
@@ -96,10 +94,13 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
                 child: CircleAvatar(
                   radius: 32,
                   backgroundColor: color,
-                  child: Text(
-                    initial,
-                    style: const TextStyle(fontSize: 26, color: Colors.white, fontWeight: FontWeight.bold),
-                  ),
+                  // Chưa gõ tên: icon nhóm thay cho dấu "?" khó hiểu; gõ rồi thì xem trước chữ cái đầu.
+                  child: name.isEmpty
+                      ? const Icon(Icons.groups_rounded, size: 32, color: Colors.white)
+                      : Text(
+                          name[0].toUpperCase(),
+                          style: const TextStyle(fontSize: 26, color: Colors.white, fontWeight: FontWeight.bold),
+                        ),
                 ),
               ),
               const SizedBox(height: 24),
@@ -109,7 +110,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
               TextFormField(
                 controller: _nameController,
                 maxLength: 150,
-                decoration: const InputDecoration(hintText: 'VD: Da Lat trip'),
+                decoration: const InputDecoration(hintText: 'VD: Du lịch Đà Lạt'),
                 onChanged: (_) => setState(() {}),
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) return 'Nhập tên nhóm';

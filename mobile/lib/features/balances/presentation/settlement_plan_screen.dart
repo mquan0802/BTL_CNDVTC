@@ -159,9 +159,9 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           if (!balanced) ...[
             Row(
               children: [
-                Expanded(child: _StatTile(label: 'BẠN CẦN CHUYỂN', value: formatVndCompact(toPay.toString()))),
+                Expanded(child: _StatTile(label: 'Bạn cần chuyển', value: formatVndCompact(toPay.toString()))),
                 const SizedBox(width: 12),
-                Expanded(child: _StatTile(label: 'BẠN SẼ NHẬN', value: formatVndCompact(toReceive.toString()))),
+                Expanded(child: _StatTile(label: 'Bạn sẽ nhận', value: formatVndCompact(toReceive.toString()))),
               ],
             ),
             const SizedBox(height: 8),
@@ -206,9 +206,8 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
   ) {
     return [
       _SectionHeader(
-        title: 'Gợi ý của hệ thống',
+        title: 'Nên chuyển như sau',
         count: suggestions.value?.length,
-        trailing: 'Tối ưu nhất',
       ),
       suggestions.when(
         loading: () => const Padding(
@@ -259,7 +258,12 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           ? 'Đã báo chuyển, đang chờ ${_name(item.toMemberId)} xác nhận'
           : resumable
               ? 'Bạn đã mở mã QR ${formatVndForDisplay(existing.amount)} nhưng chưa báo đã chuyển'
-              : 'Gợi ý chuyển khoản',
+              // Nói rõ ai đang phải làm gì thay cho nhãn chung "Gợi ý chuyển khoản".
+              : mine
+                  ? 'Bạn cần chuyển khoản này'
+                  : item.toMemberId == myMemberId
+                      ? 'Đang chờ ${_name(item.fromMemberId)} chuyển cho bạn'
+                      : 'Chưa chuyển',
       actions: mine
           ? [
               FilledButton(
@@ -453,7 +457,7 @@ class _OptimizeBanner extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final body = balanced
         ? 'Nhóm không còn công nợ cần thanh toán.'
-        : 'Hệ thống gợi ý cách chuyển ít lần nhất. Toàn nhóm cần $count giao dịch để cân bằng công nợ.';
+        : 'Cả nhóm chỉ cần $count lần chuyển khoản là hết nợ.';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -474,23 +478,10 @@ class _OptimizeBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'TỐI ƯU SỐ LẦN CHUYỂN',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: scheme.surface,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text('Gợi ý xấp xỉ', style: TextStyle(fontSize: 11, color: scheme.primary)),
-                    ),
-                  ],
+                // Lời thường thay cho "TỐI ƯU SỐ LẦN CHUYỂN / Gợi ý xấp xỉ"; giải thích thuật toán vẫn ở nút (i).
+                const Text(
+                  'Cách trả nợ ít lần chuyển nhất',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                 ),
                 const SizedBox(height: 6),
                 Text(body, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
@@ -532,11 +523,10 @@ class _StatTile extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.count, this.trailing});
+  const _SectionHeader({required this.title, this.count});
 
   final String title;
   final int? count;
-  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -554,8 +544,6 @@ class _SectionHeader extends StatelessWidget {
               child: Text('$count', style: TextStyle(fontSize: 11, color: scheme.onPrimary, fontWeight: FontWeight.w600)),
             ),
           ],
-          const Spacer(),
-          if (trailing != null) Text(trailing!, style: TextStyle(fontSize: 12, color: scheme.primary)),
         ],
       ),
     );
@@ -616,7 +604,7 @@ class _TransferCard extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                Text('Số tiền đề xuất', style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+                Text('Số tiền', style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
                 const Spacer(),
                 Text(formatVndForDisplay(amount), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               ],
@@ -750,7 +738,7 @@ class _RequestSheetState extends ConsumerState<_RequestSheet> {
           const SizedBox(height: 4),
           Text('Yêu cầu một thành viên đang nợ nhóm trả bạn', style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
           const SizedBox(height: 20),
-          Text('NGƯỜI TRẢ', style: labelStyle),
+          Text('Người trả', style: labelStyle),
           const SizedBox(height: 8),
           for (final m in widget.debtors)
             _DebtorCard(
@@ -761,7 +749,7 @@ class _RequestSheetState extends ConsumerState<_RequestSheet> {
               onTap: () => setState(() => _selected = m),
             ),
           const SizedBox(height: 16),
-          Text('SỐ TIỀN ĐỀ XUẤT', style: labelStyle),
+          Text('Số tiền', style: labelStyle),
           const SizedBox(height: 4),
           TextField(
             key: const Key('amount'),

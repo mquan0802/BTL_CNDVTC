@@ -108,11 +108,14 @@ class FakePayoutAccountService implements PayoutAccountService {
     return payoutAccount!;
   }
 
+  /// Ngân hàng có quy tắc thông báo đang bật — server chỉ trả những ngân hàng này.
+  List<Bank> banks = const [
+    Bank(code: 'MB', name: 'MB Bank'),
+    Bank(code: 'VCB', name: 'Vietcombank'),
+  ];
+
   @override
-  Future<List<Bank>> getBanks() async => const [
-        Bank(code: 'MB', name: 'MB Bank'),
-        Bank(code: 'VCB', name: 'Vietcombank'),
-      ];
+  Future<List<Bank>> getBanks() async => banks;
 }
 
 void main() {
@@ -140,9 +143,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Header User Info
-      expect(find.text('Hồ sơ cá nhân'), findsOneWidget);
+      expect(find.text('Hồ sơ'), findsOneWidget);
       expect(find.text('Nguyễn Văn A'), findsOneWidget);
-      expect(find.textContaining('/…/test_id'), findsOneWidget);
+      // Link dạng host/…/id là chuỗi kỹ thuật — không hiện; đã có nút sao chép / chia sẻ bên dưới.
+      expect(find.textContaining('/…/test_id'), findsNothing);
       expect(find.text('0 người bạn'), findsOneWidget);
       expect(find.text('Sao chép liên kết'), findsOneWidget);
       expect(find.text('Chia sẻ liên kết'), findsOneWidget);
@@ -526,6 +530,46 @@ void main() {
 
       expect(fakePayoutService.upsertCallCount, 1);
       expect(find.textContaining('MB •• 6789'), findsOneWidget);
+    });
+
+    Future<void> openPayoutDialog(WidgetTester tester, FakePayoutAccountService service) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(service),
+          ],
+          child: const MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tài khoản nhận tiền'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ngân hàng đang lưu không còn được cấu hình thì để trống, báo chọn lại, chặn Lưu', (tester) async {
+      await openPayoutDialog(
+        tester,
+        FakePayoutAccountService(
+          payoutAccount: const PayoutAccount(bankCode: 'TCB', accountNumber: '0123456789', accountName: 'A'),
+        ),
+      );
+
+      expect(find.textContaining('Ngân hàng đang lưu (TCB)'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Lưu')).onPressed, isNull);
+    });
+
+    testWidgets('chưa ngân hàng nào được cấu hình thì báo, không có ô chọn', (tester) async {
+      await openPayoutDialog(tester, FakePayoutAccountService()..banks = const []);
+
+      expect(find.textContaining('Chưa có ngân hàng nào được cấu hình'), findsOneWidget);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     });
   });
 }

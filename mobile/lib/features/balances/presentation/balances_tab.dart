@@ -62,7 +62,6 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
   @override
   Widget build(BuildContext context) {
     final group = widget.group;
-    final colorScheme = Theme.of(context).colorScheme;
     final finance = ref.watch(groupFinanceProvider(group.id));
     final myMemberId = myMemberIdOf(group, ref.watch(userProfileNotifierProvider).value?.id);
     final names = {for (final m in group.members) m.id: m.displayName};
@@ -102,22 +101,12 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
                       child: Center(child: Text('Nhóm đã cân bằng')),
                     )
                   else ...[
-                    const Text('Số dương nghĩa là nhóm đang nợ bạn', style: TextStyle(fontSize: 12)),
-                    const SizedBox(height: 8),
                     for (final row in rows)
-                      ListTile(
-                        title: Text(names[row.key] ?? row.key),
-                        trailing: Text(
-                          maskAmount(formatVndCompact(row.value), hidden: hidden),
-                          style: TextStyle(
-                            color: row.value == '0'
-                                ? colorScheme.onSurfaceVariant
-                                : row.value.startsWith('-')
-                                    ? colorScheme.error
-                                    : colorScheme.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                      _BalanceRow(
+                        name: names[row.key] ?? row.key,
+                        isMe: row.key == myMemberId,
+                        balance: parseMoney(row.value, allowNegative: true),
+                        hidden: hidden,
                       ),
                   ],
                   const SizedBox(height: 16),
@@ -139,5 +128,47 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => SettlementPlanScreen(group: widget.group),
     ));
+  }
+}
+
+/// Một dòng số dư: nói bằng chữ "được nhận / cần trả / đã cân bằng" thay cho dấu +/- phải tự suy.
+class _BalanceRow extends StatelessWidget {
+  const _BalanceRow({required this.name, required this.isMe, required this.balance, required this.hidden});
+
+  final String name;
+  final bool isMe;
+  final BigInt balance;
+  final bool hidden;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (label, color) = balance > BigInt.zero
+        ? ('được nhận', scheme.primary)
+        : balance < BigInt.zero
+            ? ('cần trả', scheme.error)
+            : ('đã cân bằng', scheme.onSurfaceVariant);
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        backgroundColor: scheme.secondaryContainer,
+        foregroundColor: scheme.onSecondaryContainer,
+        child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold)),
+      ),
+      title: Text(
+        isMe ? '$name (Bạn)' : name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontWeight: isMe ? FontWeight.w700 : FontWeight.w500),
+      ),
+      subtitle: Text(label, style: TextStyle(color: color)),
+      trailing: balance == BigInt.zero
+          ? null
+          : Text(
+              maskAmount(formatVndCompact(balance.abs().toString()), hidden: hidden),
+              style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+    );
   }
 }
