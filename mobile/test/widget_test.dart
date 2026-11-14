@@ -65,6 +65,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('điện thoại: chạm ra ngoài ô nhập thì bỏ focus (đóng bàn phím)', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.byType(TextField).first);
+    await tester.pump();
+    final field = tester.widget<EditableText>(find.byType(EditableText).first).focusNode;
+    expect(field.hasFocus, isTrue);
+
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pump();
+    expect(field.hasFocus, isFalse);
+  });
+
   testWidgets('tablet: nội dung app rộng tối đa 600 và căn giữa, không kéo dài hết màn', (tester) async {
     useScreen(tester, const Size(800, 1280));
 

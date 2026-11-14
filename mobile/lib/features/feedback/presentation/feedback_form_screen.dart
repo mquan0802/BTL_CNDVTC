@@ -82,19 +82,25 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
           const SizedBox(height: 16),
           Text('Vấn đề bạn gặp (tùy chọn)', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final t in feedbackTags)
-                FilterChip(
-                  label: Text(t.label),
-                  selected: _tags.contains(t.key),
-                  onSelected: _sending
-                      ? null
-                      : (selected) => setState(() => selected ? _tags.add(t.key) : _tags.remove(t.key)),
-                ),
-            ],
+          // Lưới 2 cột đều nhau — nhãn dài ngắn khác nhau xếp theo Wrap tự do trông lởm chởm.
+          LayoutBuilder(
+            builder: (context, constraints) => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in feedbackTags)
+                  SizedBox(
+                    width: ((constraints.maxWidth - 8) / 2).floorToDouble(),
+                    child: FilterChip(
+                      label: Text(t.label, overflow: TextOverflow.ellipsis),
+                      selected: _tags.contains(t.key),
+                      onSelected: _sending
+                          ? null
+                          : (selected) => setState(() => selected ? _tags.add(t.key) : _tags.remove(t.key)),
+                    ),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           TextField(

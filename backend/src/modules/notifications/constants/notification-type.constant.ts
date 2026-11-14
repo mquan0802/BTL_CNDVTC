@@ -14,6 +14,8 @@ export const NOTIFICATION_TYPES = {
   SETTLEMENT_REJECTED: { mandatory: false, ttlMs: HOUR },
   FRIEND_REQUEST: { mandatory: false, ttlMs: HOUR },
   GROUP_MEMBER_ADDED: { mandatory: false, ttlMs: HOUR },
+  // Báo chủ nhóm có người xin vào qua link/QR (nhóm bật duyệt thành viên).
+  GROUP_JOIN_REQUEST: { mandatory: false, ttlMs: HOUR },
   EXPENSE_CREATED: { mandatory: false, ttlMs: HOUR },
   EXPENSE_PAID_BY_YOU: { mandatory: false, ttlMs: HOUR },
   // Tắt được có chủ ý: một người sửa nhiều lần sinh nhiều thông báo, người nhận phải có quyền từ chối.

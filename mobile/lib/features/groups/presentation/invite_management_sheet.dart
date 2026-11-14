@@ -237,6 +237,34 @@ class _QrInviteTile extends StatelessWidget {
     }
   }
 
+  void _showLargeQr(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        // Nền trắng cố định: QR trên nền tối (giao diện tối) nhiều máy quét không đọc được.
+        backgroundColor: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Rộng hết dialog (co theo màn), không đặt cỡ cứng — máy hẹp sẽ tràn.
+              AspectRatio(
+                aspectRatio: 1,
+                child: QrImageView(key: const ValueKey('qr-large'), data: invite.qrPayload),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Hết hạn ${formatDateTimeForDisplay(invite.expiresAt)}',
+                style: const TextStyle(color: Colors.black87),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   String get _statusLabel => switch (invite.status) {
         'ACTIVE' => 'Đang dùng',
         'EXPIRED' => 'Hết hạn',
@@ -249,6 +277,8 @@ class _QrInviteTile extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: ListTile(
         leading: QrImageView(data: invite.qrPayload, size: 48),
+        // Mã 48px không quét được từ máy khác — bấm vào để phóng to.
+        onTap: () => _showLargeQr(context),
         title: Row(
           children: [
             Text(_statusLabel, style: TextStyle(color: _statusColor(context), fontWeight: FontWeight.w600)),

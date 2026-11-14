@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/error/app_failure.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../app_settings/data/app_settings_service.dart';
 import '../../app_settings/domain/app_settings.dart';
@@ -152,7 +153,9 @@ class _AppSettingsFormScreenState extends ConsumerState<AppSettingsFormScreen> {
                       child: CircleAvatar(
                         radius: 22,
                         backgroundColor: colorFromHex(option.hex),
-                        child: option.hex == _color ? const Icon(Icons.check, color: Colors.white) : null,
+                        child: option.hex == _color
+                            ? Icon(Icons.check, color: AppTheme.isPastel(colorFromHex(option.hex)) ? Colors.black87 : Colors.white)
+                            : null,
                       ),
                     ),
                   ),

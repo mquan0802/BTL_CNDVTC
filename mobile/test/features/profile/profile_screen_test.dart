@@ -186,7 +186,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Hồ sơ chưa từng chọn thì theo hệ thống.
-      expect(find.text('Tự đổi theo cài đặt sáng/tối của máy'), findsOneWidget);
+      expect(find.text('Theo hệ thống'), findsOneWidget);
 
       await tester.tap(find.text('Chế độ tối/sáng'));
       await tester.pumpAndSettle();
@@ -201,7 +201,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Giao diện'), findsNothing);
-      expect(find.text('Luôn dùng giao diện tối'), findsOneWidget);
+      expect(find.text('Tối'), findsOneWidget);
       expect((await storage.readProfile())?.themePreference, ThemePreference.dark);
     });
 
@@ -233,6 +233,17 @@ void main() {
       expect(find.text('Chỉnh sửa hồ sơ'), findsOneWidget);
       expect(find.text('Họ và tên'), findsOneWidget);
       expect(find.text('Lưu'), findsOneWidget);
+
+      // Xoá trắng tên (chỉ còn dấu cách): báo lỗi ngay dưới ô và khoá nút Lưu.
+      await tester.enterText(find.widgetWithText(TextField, 'Họ và tên'), '   ');
+      await tester.pump();
+      expect(find.text('Vui lòng nhập họ và tên'), findsOneWidget);
+      expect(tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Lưu')).onPressed, isNull);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Họ và tên'), 'An');
+      await tester.pump();
+      expect(find.text('Vui lòng nhập họ và tên'), findsNothing);
+      expect(tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Lưu')).onPressed, isNotNull);
     });
 
     testWidgets('đăng xuất: huỷ token push TRƯỚC khi xoá phiên — huỷ đăng ký cần JWT còn sống', (tester) async {

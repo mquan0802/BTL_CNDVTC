@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -41,6 +42,19 @@ class AuthResult {
 ///   4. Gửi Google ID Token lên `POST /auth/google` → backend verify bằng
 ///      `google-auth-library` → cấp JWT riêng (access + refresh token)
 ///   5. Lưu JWT vào `TokenStorage`, `AuthInterceptor` tự gắn vào mọi request sau
+/// Câu báo lỗi cho [PlatformException] của google_sign_in. Trên Android, plugin trả code `sign_in_failed` / `network_error`…
+/// kèm message dạng `ApiException: <mã>: …` (GoogleSignInPlugin.java). Luôn giữ mã gốc để tra được nguyên nhân.
+String googleSignInErrorMessage(PlatformException e) {
+  final status = RegExp(r'ApiException: (\d+)').firstMatch(e.message ?? '')?.group(1);
+  final detail = status != null ? '${e.code}, mã $status' : e.code;
+  return switch (status ?? e.code) {
+    // DEVELOPER_ERROR: SHA-1 chữ ký của bản cài chưa khai báo trong Firebase (thường do APK build trên máy khác).
+    '10' => 'Bản app này chưa được đăng ký với Google ($detail). Cần thêm SHA-1 của máy build vào Firebase.',
+    '7' || 'network_error' => 'Không kết nối được tới Google, kiểm tra mạng rồi thử lại ($detail).',
+    _ => 'Đăng nhập Google thất bại ($detail).',
+  };
+}
+
 class AuthService {
   static const String _serverClientId =
       '805779049689-cvvumtmaifarak2tnt15v4vnc4vuhv83.apps.googleusercontent.com';
@@ -72,6 +86,16 @@ class AuthService {
   /// Đăng nhập bằng Google. Trả về [AuthResult] từ backend hoặc `null` nếu
   /// người dùng huỷ dialog chọn tài khoản.
   Future<AuthResult?> signInWithGoogle() async {
+    try {
+      return await _signInWithGoogle();
+    } on PlatformException catch (e) {
+      // Lỗi của plugin Google xảy ra trước khi gọi backend — server không có log, nên phải hiện mã lỗi ra màn.
+      AppLogger.error('Google Sign-In thất bại', context: 'AuthService', error: e);
+      throw Exception(googleSignInErrorMessage(e));
+    }
+  }
+
+  Future<AuthResult?> _signInWithGoogle() async {
     // Bước 1: Mở dialog Google Sign-In
     final googleUser = await _googleSignIn.signIn();
     if (googleUser == null) return null; // Người dùng huỷ

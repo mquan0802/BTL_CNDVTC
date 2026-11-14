@@ -141,6 +141,7 @@ Future<void> _pumpScreen(
   FakeGroupInvitesService? invites,
   _FakeRecurringService? recurring,
   bool settle = true,
+  String? openExpenseId,
 }) async {
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1.0;
@@ -168,7 +169,7 @@ Future<void> _pumpScreen(
         networkStatusProvider.overrideWith(offline ? _OfflineStatus.new : _OnlineStatus.new),
         deviceOnlineProvider.overrideWith(deviceOffline ? _DeviceOffline.new : _DeviceOnline.new),
       ],
-      child: MaterialApp(home: GroupDetailScreen(groupId: detail.id)),
+      child: MaterialApp(home: GroupDetailScreen(groupId: detail.id, openExpenseId: openExpenseId)),
     ),
   );
   if (settle) await tester.pumpAndSettle();
@@ -188,6 +189,33 @@ class _FakeRecurringService extends RecurringService {
 }
 
 void main() {
+  testWidgets('mở từ thông báo khoản chi (expenseId) → tự mở bảng chi tiết đúng khoản đó, một lần', (tester) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
+    await store.putAll(Boxes.expenses, {
+      Boxes.itemKey('g1', 'e1'): expenseJson('e1', 'Tiền nhà', amount: '100000', paidBy: 'm2'),
+      Boxes.itemKey('g1', 'e2'): expenseJson('e2', 'Ăn tối', amount: '50000', paidBy: 'm1'),
+    });
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(members: _members),
+      store: store,
+      offline: true,
+      deviceOffline: true,
+      syncApi: FakeSyncApi()..error = connectionError(),
+      groups: FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError(),
+      openExpenseId: 'e2',
+    );
+
+    expect(find.byType(ExpenseDetailSheet), findsOneWidget);
+    expect(find.descendant(of: find.byType(ExpenseDetailSheet), matching: find.text('Ăn tối')), findsOneWidget);
+
+    // Đóng bảng: danh sách dựng lại nhưng không tự mở lần nữa.
+    Navigator.of(tester.element(find.byType(ExpenseDetailSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(ExpenseDetailSheet), findsNothing);
+  });
+
   testWidgets('mất mạng, nhóm có dữ liệu cục bộ: lúc đang đọc kho không chớp "chưa có dữ liệu ngoại tuyến"', (tester) async {
     final store = InMemoryLocalStore();
     await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail().toJson()});

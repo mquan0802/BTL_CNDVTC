@@ -87,6 +87,22 @@ class GroupInvitesService {
     return _dio.post<void>('/groups/$groupId/invite-qrs/$inviteId/revoke');
   }
 
+  /// Yêu cầu vào nhóm đang chờ duyệt — chỉ trưởng nhóm (Mục 7.2).
+  Future<List<JoinRequest>> listJoinRequests(String groupId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/groups/$groupId/join-requests');
+    final data = response.data!['data'];
+    if (data is! List) return const [];
+    return data.whereType<Map<String, dynamic>>().map(JoinRequest.fromJson).toList();
+  }
+
+  Future<void> approveJoinRequest(String groupId, String requestId) {
+    return _dio.post<void>('/groups/$groupId/join-requests/$requestId/approve');
+  }
+
+  Future<void> rejectJoinRequest(String groupId, String requestId) {
+    return _dio.post<void>('/groups/$groupId/join-requests/$requestId/reject');
+  }
+
   /// Xem trước nhóm từ link mời (không cần đăng nhập).
   Future<InvitePreview> previewInvite(String token) async {
     final response = await _dio.get<Map<String, dynamic>>('/invites/$token');
@@ -98,6 +114,25 @@ class GroupInvitesService {
     final response = await _dio.post<Map<String, dynamic>>('/invites/$token/accept');
     final data = response.data!['data'] as Map<String, dynamic>;
     return data['status'] == 'JOINED' ? data['groupId'] as String : null;
+  }
+}
+
+class JoinRequest {
+  const JoinRequest({required this.id, required this.displayName, required this.avatarUrl, required this.createdAt});
+
+  final String id;
+  final String displayName;
+  final String? avatarUrl;
+  final DateTime createdAt;
+
+  factory JoinRequest.fromJson(Map<String, dynamic> json) {
+    final user = json['user'] as Map<String, dynamic>;
+    return JoinRequest(
+      id: json['id'] as String,
+      displayName: user['displayName'] as String,
+      avatarUrl: user['avatarUrl'] as String?,
+      createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
+    );
   }
 }
 

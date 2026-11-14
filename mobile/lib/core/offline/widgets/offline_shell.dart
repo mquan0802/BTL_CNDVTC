@@ -121,7 +121,16 @@ class _OfflineShellState extends ConsumerState<OfflineShell> with WidgetsBinding
             safeTop: !offline,
             onTap: () => ref.read(routerProvider).push(AppRoute.syncStatus),
           ),
-        Expanded(child: widget.child),
+        // Dải báo phía trên đã chiếm phần tai thỏ/thanh trạng thái: phần app bên dưới không được chừa thêm lần nữa,
+        // nếu không mỗi màn (và mọi bảng dưới) mất một khoảng bằng thanh trạng thái. Luôn bọc (chỉ đổi cờ) để
+        // không dựng lại cả cây điều hướng mỗi khi mất/có mạng.
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: offline || (snapshot != null && snapshot.total > 0),
+            child: widget.child,
+          ),
+        ),
       ],
     );
   }

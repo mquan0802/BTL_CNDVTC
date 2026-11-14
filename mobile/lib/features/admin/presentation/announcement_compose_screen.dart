@@ -134,6 +134,8 @@ class _AnnouncementComposeScreenState extends ConsumerState<AnnouncementComposeS
     await _run(() => _api.delete(_id!), 'Đã xoá nháp');
   }
 
+  static final _tall = OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48));
+
   @override
   Widget build(BuildContext context) {
     final a = widget.announcement;
@@ -177,10 +179,11 @@ class _AnnouncementComposeScreenState extends ConsumerState<AnnouncementComposeS
             maxLength: 200,
             onChanged: (_) => setState(() {}),
           ),
+          const SizedBox(height: 8),
           TextField(
             controller: _body,
             readOnly: _readOnly,
-            decoration: const InputDecoration(labelText: 'Nội dung'),
+            decoration: const InputDecoration(labelText: 'Nội dung', alignLabelWithHint: true),
             maxLength: 2000,
             minLines: 4,
             maxLines: 10,
@@ -193,13 +196,19 @@ class _AnnouncementComposeScreenState extends ConsumerState<AnnouncementComposeS
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Row(
+                // Hai hàng: 3 nút chung một hàng thì mỗi nút quá hẹp, chữ bị bẻ dòng.
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(child: OutlinedButton(onPressed: _canAct ? _saveDraft : null, child: const Text('Lưu nháp'))),
-                    const SizedBox(width: 8),
-                    Expanded(child: OutlinedButton(onPressed: _canAct ? _schedule : null, child: const Text('Hẹn giờ…'))),
-                    const SizedBox(width: 8),
-                    Expanded(child: FilledButton(onPressed: _canAct ? _sendNow : null, child: const Text('Gửi ngay'))),
+                    Row(
+                      children: [
+                        Expanded(child: OutlinedButton(onPressed: _canAct ? _saveDraft : null, style: _tall, child: const Text('Lưu nháp'))),
+                        const SizedBox(width: 8),
+                        Expanded(child: OutlinedButton(onPressed: _canAct ? _schedule : null, style: _tall, child: const Text('Hẹn giờ…'))),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton(onPressed: _canAct ? _sendNow : null, child: const Text('Gửi ngay')),
                   ],
                 ),
               ),

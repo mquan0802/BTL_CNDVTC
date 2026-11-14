@@ -210,23 +210,9 @@ class ProfileScreen extends ConsumerWidget {
                               iconBgColor: tileIconBg,
                               iconColor: tileIconColor,
                               title: 'Chế độ tối/sáng',
-                              subtitle: profile.themePreference.description,
+                              subtitle: profile.themePreference.label,
                               titleColor: titleColor,
                               subtitleColor: subtitleColor,
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    profile.themePreference.label,
-                                    style: TextStyle(
-                                      color: subtitleColor,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(Icons.chevron_right, color: subtitleColor),
-                                ],
-                              ),
                               onTap: () => _pickThemePreference(
                                 context,
                                 ref,
@@ -253,20 +239,6 @@ class ProfileScreen extends ConsumerWidget {
                               subtitle: profile.language,
                               titleColor: titleColor,
                               subtitleColor: subtitleColor,
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    profile.language,
-                                    style: TextStyle(
-                                      color: subtitleColor,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(Icons.chevron_right, color: subtitleColor),
-                                ],
-                              ),
                               onTap: () => showComingSoon(context),
                             ),
                           ],
@@ -843,6 +815,8 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     super.dispose();
   }
 
+  bool get _nameEmpty => _nameController.text.trim().isEmpty;
+
   Future<void> _handleSave() async {
     setState(() => _isSaving = true);
     try {
@@ -1015,8 +989,11 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
             TextField(
               controller: _nameController,
               enabled: !_isUploadingImage,
+              maxLength: 100, // khớp UpdateUserDto.displayName ở backend
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'Họ và tên',
+                errorText: _nameEmpty ? 'Vui lòng nhập họ và tên' : null,
                 prefixIcon: const Icon(Icons.person_outline),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -1035,7 +1012,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
               style: TextStyle(color: colorScheme.onSurfaceVariant)),
         ),
         ElevatedButton(
-          onPressed: _isUploadingImage || _isSaving ? null : _handleSave,
+          onPressed: _isUploadingImage || _isSaving || _nameEmpty ? null : _handleSave,
           style: ElevatedButton.styleFrom(
             backgroundColor: primaryGreen,
             disabledBackgroundColor: primaryGreen.withValues(alpha: 0.35),

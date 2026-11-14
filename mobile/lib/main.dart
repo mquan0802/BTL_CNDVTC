@@ -103,6 +103,14 @@ class GroupExpenseApp extends ConsumerWidget {
       themeMode: themePreference.themeMode,
       routerConfig: router,
       scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),
+      // Chạm ra ngoài ô nhập thì đóng bàn phím. Mặc định Flutter chỉ làm vậy trên desktop/web, trên điện thoại
+      // bàn phím che mất nút cuối màn (vd. "Hẹn giờ…", "Lưu nháp") mà không có cách nào hạ xuống.
+      actions: {
+        ...WidgetsApp.defaultActions,
+        EditableTextTapOutsideIntent: CallbackAction<EditableTextTapOutsideIntent>(
+          onInvoke: (intent) => intent.focusNode.unfocus(),
+        ),
+      },
       // Giao diện thiết kế cho điện thoại: trên tablet / màn ngang rộng, giữ nội dung trong khổ 600 (mốc "compact"
       // của Material) và căn giữa thay vì kéo dài danh sách, biểu mẫu hết màn. Một chỗ cho mọi màn.
       builder: (context, child) => ColoredBox(
