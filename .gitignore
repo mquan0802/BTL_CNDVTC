@@ -24,3 +24,4 @@ mobile/web/.dart_tool/
 node_modules/
 mobile/android/build/
 *.tsbuildinfo
+.playwright-mcp/

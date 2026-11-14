@@ -271,7 +271,7 @@ void main() {
       final service = await pump<_RecordingBalancesService>(tester, staleReverse);
 
       expect(find.byType(Opacity), findsNothing);
-      expect(find.text('Gợi ý chuyển khoản'), findsOneWidget);
+      expect(find.text('Bạn cần chuyển khoản này'), findsOneWidget);
       await tester.tap(find.text('Tôi đã chuyển'));
       await tester.pumpAndSettle();
 
@@ -286,7 +286,7 @@ void main() {
       );
 
       expect(find.textContaining('Bạn đã mở mã QR'), findsNothing);
-      expect(find.text('Gợi ý chuyển khoản'), findsOneWidget);
+      expect(find.textContaining('chuyển cho bạn'), findsOneWidget);
     });
 
     testWidgets('mã QR của người kia còn hạn: hiện đúng thông báo của máy chủ (có số phút)', (tester) async {
@@ -315,7 +315,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Gợi ý chuyển khoản'), findsOneWidget);
+    expect(find.text('Bạn cần chuyển khoản này'), findsOneWidget);
     expect(find.text('Thành viên'), findsNothing); // 'c' không có trong detail() nên tên là "Thành viên"
     expect(find.text('Đang chờ xác nhận'), findsNothing);
   });
@@ -331,7 +331,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Gợi ý chuyển khoản'), findsNothing);
+    expect(find.text('Bạn cần chuyển khoản này'), findsNothing);
     expect(find.text('Bạn không có khoản nào cần chuyển hoặc nhận'), findsOneWidget);
   });
 
@@ -346,7 +346,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nhóm đã cân bằng'), findsOneWidget);
-    expect(find.text('Gợi ý của hệ thống'), findsNothing);
+    expect(find.text('Nên chuyển như sau'), findsNothing);
   });
 
   // ========================================================================================
@@ -423,7 +423,7 @@ void main() {
     await tester.tap(find.text('Tạo yêu cầu thanh toán'));
     await tester.pumpAndSettle();
 
-    expect(find.text('NGƯỜI TRẢ'), findsOneWidget);
+    expect(find.text('Người trả'), findsOneWidget);
     expect(find.text('50k'), findsOneWidget);
     expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
 

@@ -8,6 +8,7 @@ import 'package:group_expense/core/offline/queue/outbox_store.dart';
 import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/core/offline/sync/clock_offset.dart';
 import 'package:group_expense/features/expenses/presentation/create_expense_screen.dart';
+import 'package:group_expense/features/expenses/presentation/receipt_viewer.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/features/profile/presentation/user_profile_notifier.dart';
@@ -74,6 +75,7 @@ void main() {
     String? expenseId,
     String? conflictLocalId,
     String? compensateLocalId,
+    String? groupId = 'g1',
   }) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -97,7 +99,7 @@ void main() {
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) =>
                       CreateExpenseScreen(
-                    groupId: 'g1',
+                    groupId: groupId,
                     pendingLocalId: pendingLocalId,
                     deadLocalId: deadLocalId,
                     expenseId: expenseId,
@@ -116,9 +118,37 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('mở từ Trang chủ mà chỉ có một nhóm → chọn sẵn nhóm, hiện luôn form', (tester) async {
+    await store.putAll(Boxes.groups, {
+      Boxes.listKey: {
+        'items': [
+          const GroupSummary(id: 'g1', name: 'Chuyến đi Đà Lạt', avatarUrl: null, status: 'ACTIVE', myRole: 'OWNER')
+              .toJson(),
+        ],
+      },
+    });
+    await pump(tester, groupId: null);
+
+    expect(find.byKey(const Key('expense-amount-field')), findsOneWidget);
+  });
+
+  testWidgets('báo còn thiếu gì trên nút Lưu; số tiền đọc lại có dấu chấm', (tester) async {
+    await pump(tester);
+    expect(find.text('Còn thiếu: tên khoản chi, số tiền'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).at(0), 'Ăn trưa');
+    await tester.pump();
+    expect(find.text('Còn thiếu: số tiền'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('expense-amount-field')), '1500000');
+    await tester.pump();
+    expect(find.text('= 1.500.000 đ'), findsOneWidget);
+    expect(find.textContaining('Còn thiếu'), findsNothing);
+  });
+
   Future<void> fillAndSave(WidgetTester tester, {String title = 'Ăn trưa', String amount = '100000'}) async {
     await tester.enterText(find.byType(TextField).at(0), title);
-    await tester.enterText(find.byType(TextField).at(2), amount);
+    await tester.enterText(find.byKey(const Key('expense-amount-field')), amount);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Lưu khoản chi'));
     await tester.tap(find.text('Lưu khoản chi'));
@@ -322,6 +352,20 @@ void main() {
       expect(find.text('Đã lưu, sẽ xóa khi có mạng'), findsOneWidget);
     });
 
+    testWidgets('chạm ảnh hóa đơn thu nhỏ → mở ảnh toàn màn để phóng to', (tester) async {
+      const url = 'https://res.cloudinary.com/x/receipt.jpg';
+      await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): {...synced(), 'receiptUrl': url}});
+      await pump(tester, expenseId: 'e1');
+
+      final thumb = find.byWidgetPredicate((w) => w is Image && w.semanticLabel == 'Ảnh hóa đơn, chạm để phóng to');
+      await tester.ensureVisible(thumb);
+      await tester.tap(thumb);
+      await tester.pumpAndSettle();
+
+      final viewer = tester.widget<ReceiptViewer>(find.byType(ReceiptViewer));
+      expect(viewer.image, isA<NetworkImage>().having((i) => i.url, 'url', url));
+    });
+
     testWidgets('khoản LOCKED hoặc của người khác → không có nút Xóa', (tester) async {
       await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): synced(status: 'LOCKED')});
       await pump(tester, expenseId: 'e1');
@@ -343,7 +387,7 @@ void main() {
       expect(find.text('Máy chủ: Máy chủ'), findsOneWidget);
       await tester.tap(find.text('Lấy giá trị này').first);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).at(1), 'ghi chú gộp');
+      await tester.enterText(find.byKey(const Key('expense-description-field')), 'ghi chú gộp');
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Lưu thay đổi'));
       await tester.tap(find.text('Lưu thay đổi'));

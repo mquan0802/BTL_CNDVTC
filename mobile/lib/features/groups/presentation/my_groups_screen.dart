@@ -3,32 +3,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/format/formatters.dart';
-import '../../../core/offline/cache/expense_filter.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/privacy/amount_visibility.dart';
 import '../../../core/router/app_router.dart';
-import '../../../core/widgets/amount_visibility_button.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/shimmer.dart';
-import '../../friends/data/friends_service.dart';
+import '../../../core/widgets/tab_header.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
-import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/groups_service.dart';
 import 'create_group_screen.dart';
 
-/// Danh sách bạn bè xếp A→Z theo tên đã bỏ dấu (Đ đứng cạnh D, không bị dồn cuối).
-final _friendsProvider = FutureProvider.autoDispose<List<Friend>>(
-  (ref) async {
-    ref.refetchOnReconnect();
-    final friends = await ref.watch(friendsServiceProvider).getFriends();
-    return [...friends]..sort((a, b) => foldVietnamese(a.displayName).compareTo(foldVietnamese(b.displayName)));
-  },
-);
-
-/// Cùng bộ màu avatar chữ cái với màn chi tiết nhóm: (nền, chữ).
-const _avatarPalette = [
+/// Cùng bộ màu avatar chữ cái với màn chi tiết nhóm: (nền, chữ). Màn Bạn bè dùng chung.
+const avatarPalette = [
   (Color(0xFFE8F5E9), Color(0xFF2E7D32)),
   (Color(0xFFFFF3E0), Color(0xFFEF6C00)),
   (Color(0xFFE3F2FD), Color(0xFF1565C0)),
@@ -53,130 +41,23 @@ class MyGroupsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     ref.watch(myGroupsOpenRefreshProvider);
-    final groupCount = ref.watch(myGroupsProvider).value?.length;
-    final friendCount = ref.watch(_friendsProvider).value?.length;
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        backgroundColor: colorScheme.surfaceContainerLowest,
-        floatingActionButton: FloatingActionButton(
-          heroTag: 'my-groups-fab',
-          shape: const CircleBorder(),
-          onPressed: () => _createGroup(context, ref),
-          child: const Icon(Icons.add_rounded, size: 30),
-        ),
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              // Máy hẹp hoặc chữ phóng to: tiêu đề tự cắt, nút con mắt vẫn nguyên.
-                              Flexible(
-                                child: Text(
-                                  'Nhóm của tôi',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
-                                ),
-                              ),
-                              AmountVisibilityButton(color: colorScheme.onSurfaceVariant),
-                            ],
-                          ),
-                          Text(
-                            'Bạn đang tham gia ${groupCount ?? '…'} nhóm chi tiêu',
-                            style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 40),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                      ),
-                      onPressed: () => _createGroup(context, ref),
-                      icon: const Icon(Icons.add_rounded, size: 20),
-                      label: const Text('Tạo nhóm', style: TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Container(
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(25),
-                  ),
-                  child: TabBar(
-                    indicator: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(25),
-                      boxShadow: [
-                        BoxShadow(color: colorScheme.shadow.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1)),
-                      ],
-                    ),
-                    indicatorSize: TabBarIndicatorSize.tab,
-                    indicatorPadding: const EdgeInsets.all(3),
-                    dividerColor: Colors.transparent,
-                    labelColor: colorScheme.onSurface,
-                    unselectedLabelColor: colorScheme.onSurfaceVariant,
-                    labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                    tabs: [
-                      _CountTab(label: 'Nhóm của tôi', count: groupCount),
-                      _CountTab(label: 'Bạn bè', count: friendCount),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Expanded(child: TabBarView(children: [_GroupsTab(), _FriendsTab()])),
-            ],
-          ),
-        ),
+    return Scaffold(
+      backgroundColor: colorScheme.surfaceContainerLowest,
+      floatingActionButton: FloatingActionButton(
+        heroTag: 'my-groups-fab',
+        shape: const CircleBorder(),
+        onPressed: () => _createGroup(context, ref),
+        child: const Icon(Icons.add_rounded, size: 30),
       ),
-    );
-  }
-}
-
-class _CountTab extends StatelessWidget {
-  const _CountTab({required this.label, required this.count});
-
-  final String label;
-  final int? count;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Tab(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Tab chia đều bề rộng: máy hẹp hoặc chữ phóng to thì nhãn tự cắt, số đếm vẫn nguyên.
-          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-          if (count != null) ...[
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-            ),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TabHeader.text('Nhóm'),
+            const Expanded(child: _GroupsTab()),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -217,7 +98,7 @@ class _GroupsTab extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
             itemCount: groups.length,
             separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, i) => _GroupCard(group: groups[i], palette: _avatarPalette[i % _avatarPalette.length]),
+            itemBuilder: (context, i) => _GroupCard(group: groups[i], palette: avatarPalette[i % avatarPalette.length]),
           ),
         );
       },
@@ -353,161 +234,6 @@ class _BalanceLabel extends ConsumerWidget {
         const SizedBox(height: 4),
         Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ],
-    );
-  }
-}
-
-// ─── Tab Bạn bè ────────────────────────────────────────────────────────────
-
-class _FriendsTab extends ConsumerWidget {
-  const _FriendsTab();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return AsyncValueView<List<Friend>>(
-      value: ref.watch(_friendsProvider),
-      onRetry: () => ref.invalidate(_friendsProvider),
-      loading: (_) => ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        children: const [SkeletonListTile(), SkeletonListTile(), SkeletonListTile()],
-      ),
-      data: (friends) {
-        if (friends.isEmpty) return const _NoFriends();
-        return RefreshIndicator(
-          onRefresh: () => ref.refresh(_friendsProvider.future),
-          child: ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-            itemCount: friends.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, i) => _FriendCard(
-              friend: friends[i],
-              palette: _avatarPalette[i % _avatarPalette.length],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _FriendCard extends StatelessWidget {
-  const _FriendCard({required this.friend, required this.palette});
-
-  final Friend friend;
-  final (Color, Color) palette;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final since = friend.friendDate;
-    final initialBox = Container(
-      width: 48,
-      height: 48,
-      color: palette.$1,
-      alignment: Alignment.center,
-      child: Text(
-        friend.displayName.isEmpty ? '?' : friend.displayName[0].toUpperCase(),
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: palette.$2),
-      ),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: friend.avatarUrl == null
-                ? initialBox
-                : Image.network(
-                    friend.avatarUrl!,
-                    width: 48,
-                    height: 48,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => initialBox,
-                  ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  friend.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
-                ),
-                if (since != null) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(Icons.handshake_outlined, size: 14, color: colorScheme.onSurfaceVariant),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Bạn bè từ ${formatDateForDisplay(since)}',
-                        style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Chưa có bạn: thay chữ "Chưa có dữ liệu" chung chung bằng lời mời gửi link kết bạn.
-class _NoFriends extends ConsumerWidget {
-  const _NoFriends();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final myId = ref.watch(userProfileNotifierProvider).value?.id;
-
-    return Center(
-      // Cuộn được: xoay ngang thì bề cao không đủ chứa cả khối.
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(color: colorScheme.primaryContainer, shape: BoxShape.circle),
-              child: Icon(Icons.people_alt_outlined, size: 34, color: colorScheme.onPrimaryContainer),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Chưa có bạn bè nào',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Gửi liên kết kết bạn qua Zalo, Messenger hoặc tin nhắn để mọi người thêm bạn.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: myId == null ? null : () => showShareLinkBottomSheet(context, link: friendShareLink(myId)),
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
-              label: const Text('Mời bạn bè', style: TextStyle(fontWeight: FontWeight.w600)),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

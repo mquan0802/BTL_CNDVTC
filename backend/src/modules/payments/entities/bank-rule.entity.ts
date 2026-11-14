@@ -19,6 +19,10 @@ export class BankRuleEntity {
   @Column({ type: 'varchar', length: 100 })
   label: string;
 
+  /** Mã VietQR (`VIETQR_BANKS.code`) — chỉ ngân hàng có dòng đang bật mới hiện ở bộ chọn tài khoản nhận tiền. */
+  @Column({ name: 'bank_code', type: 'varchar', length: 20, nullable: true })
+  bankCode: string | null;
+
   @Column({ type: 'varchar', length: 10 })
   channel: BankRuleChannel;
 

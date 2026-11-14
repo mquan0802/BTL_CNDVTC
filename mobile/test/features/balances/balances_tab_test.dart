@@ -61,7 +61,7 @@ class _CountingSyncEngine extends GroupSyncEngine {
 }
 
 void main() {
-  testWidgets('danh sách số dư sắp theo giá trị và hiện chú thích dấu', (tester) async {
+  testWidgets('danh sách số dư sắp theo giá trị, nói bằng chữ được nhận / cần trả, đánh dấu dòng của mình', (tester) async {
     final group = detail([member('a', 'An'), member('b', 'Bình'), member('c', 'Cường')]);
 
     await tester.pumpWidget(ProviderScope(
@@ -75,9 +75,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Số dương nghĩa là nhóm đang nợ bạn'), findsOneWidget);
+    expect(find.text('được nhận'), findsOneWidget);
+    expect(find.text('cần trả'), findsNWidgets(2));
     final texts = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList();
-    expect(texts.indexOf('Bình') < texts.indexOf('An'), isTrue);
+    expect(texts.indexOf('Bình') < texts.indexOf('An (Bạn)'), isTrue);
   });
 
   testWidgets('18.1: bấm con mắt thì số dư thành ***, bấm lại thì hiện, lựa chọn được lưu', (tester) async {
@@ -100,21 +101,20 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('50k'), findsOneWidget);
-    expect(find.text('-50k'), findsOneWidget);
+    // Dấu +/- đã thay bằng chữ "được nhận / cần trả" nên cả hai dòng đều là "50k".
+    expect(find.text('50k'), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('Ẩn số tiền'));
     await tester.pumpAndSettle();
     expect(find.text('***'), findsNWidgets(2));
     expect(find.text('50k'), findsNothing);
-    expect(find.text('-50k'), findsNothing);
     expect(find.text('Bình'), findsOneWidget);
     expect(await readAmountsHidden(store), isTrue);
 
     await tester.tap(find.byTooltip('Hiện số tiền'));
     await tester.pumpAndSettle();
     expect(find.text('***'), findsNothing);
-    expect(find.text('50k'), findsOneWidget);
+    expect(find.text('50k'), findsNWidgets(2));
     expect(await readAmountsHidden(store), isFalse);
   });
 

@@ -49,6 +49,7 @@ export class BankRulesService {
       this.bankRuleRepo.create({
         code: dto.code,
         label: dto.label,
+        bankCode: dto.bankCode,
         channel: dto.channel,
         packageName: dto.packageName,
         creditAmountPattern: dto.creditAmountPattern,

@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, OmitType, PartialType, PickType } fro
 import { IsBoolean, IsIn, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { MAX_PATTERN_LENGTH } from '../bank-rule-validator';
 import { BANK_RULE_CHANNELS, BankRuleChannel } from '../entities/bank-rule.entity';
+import { VIETQR_BANK_CODES } from 'src/modules/users/constants/vietqr-banks.constant';
 
 export class CreateBankRuleDto {
   @ApiProperty({ example: 'MB_PUSH', description: 'Mã duy nhất, không sửa được sau khi tạo' })
@@ -12,6 +13,10 @@ export class CreateBankRuleDto {
   @IsString()
   @Length(1, 100)
   label: string;
+
+  @ApiProperty({ example: 'MB', enum: VIETQR_BANK_CODES, description: 'Ngân hàng VietQR mà quy tắc này đọc thông báo' })
+  @IsIn(VIETQR_BANK_CODES)
+  bankCode: string;
 
   @ApiProperty({ enum: BANK_RULE_CHANNELS })
   @IsIn(BANK_RULE_CHANNELS)

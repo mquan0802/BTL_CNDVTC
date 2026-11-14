@@ -6,6 +6,7 @@ import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/balances/presentation/payables_screen.dart';
 import '../../features/bank_listener/presentation/bank_listener_screen.dart';
+import '../../features/friends/presentation/friends_screen.dart';
 import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/my_groups_screen.dart';
@@ -17,7 +18,6 @@ import '../../features/share_channels/presentation/link_landing_screens.dart';
 import '../../features/sync/presentation/sync_status_screen.dart';
 import '../auth/auth_service.dart';
 import '../widgets/main_shell.dart';
-import '../widgets/tab_placeholder.dart';
 
 /// Định tuyến toàn ứng dụng.
 ///
@@ -57,7 +57,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           int currentIndex = 0;
           if (location.startsWith(AppRoute.groups)) {
             currentIndex = 1;
-          } else if (location.startsWith(AppRoute.activity)) {
+          } else if (location.startsWith(AppRoute.friends)) {
             currentIndex = 2;
           } else if (location.startsWith(AppRoute.profile)) {
             currentIndex = 3;
@@ -72,7 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 case 1:
                   GoRouter.of(context).go(AppRoute.groups);
                 case 2:
-                  GoRouter.of(context).go(AppRoute.activity);
+                  GoRouter.of(context).go(AppRoute.friends);
                 case 3:
                   GoRouter.of(context).go(AppRoute.profile);
               }
@@ -92,12 +92,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const MyGroupsScreen(),
           ),
           GoRoute(
-            path: AppRoute.activity,
-            name: 'activity',
-            builder: (context, state) => const TabPlaceholder(
-              title: 'Hoạt động',
-              icon: Icons.receipt_long_rounded,
-            ),
+            path: AppRoute.friends,
+            name: 'friends',
+            builder: (context, state) => const FriendsScreen(),
           ),
           GoRoute(
             path: AppRoute.profile,
@@ -213,7 +210,7 @@ class AppRoute {
 
   static const String home = '/';
   static const String groups = '/groups';
-  static const String activity = '/activity';
+  static const String friends = '/friends';
   static const String profile = '/profile';
   static const String login = '/login';
   static const String admin = '/admin';

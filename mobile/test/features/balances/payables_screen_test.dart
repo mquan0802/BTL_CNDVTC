@@ -112,7 +112,7 @@ void main() {
   testWidgets('không nợ ai: câu trống', (tester) async {
     await _pump(tester, _FakeService(total: 0));
 
-    expect(find.text('Bạn không nợ ai'), findsOneWidget);
+    expect(find.textContaining('Bạn không nợ ai'), findsOneWidget);
   });
 
   testWidgets('mất mạng: báo cần mạng, có nút Thử lại', (tester) async {

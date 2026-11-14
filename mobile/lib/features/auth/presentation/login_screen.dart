@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/widgets/coming_soon.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/network/api_exception.dart';
@@ -280,11 +281,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             return null;
                           },
                           decoration: InputDecoration(
-                            hintText: '••••••••',
+                            hintText: 'Nhập mật khẩu',
                             hintStyle: TextStyle(
                               color: colorScheme.onSurfaceVariant,
                               fontSize: 14,
-                              letterSpacing: 2,
                             ),
                             prefixIcon: Icon(
                               Icons.lock_outline,
@@ -376,9 +376,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                             TextButton(
-                              onPressed: () {
-                                // TODO: Thao tác quên mật khẩu
-                              },
+                              onPressed: () => showComingSoon(context),
                               style: TextButton.styleFrom(
                                 padding: EdgeInsets.zero,
                                 minimumSize: Size.zero,
@@ -503,13 +501,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: OutlinedButton(
                                 onPressed: _isLoading
                                     ? null
-                                    : () {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(
-                                            content: Text('Tính năng đăng nhập Apple đang được phát triển'),
-                                          ),
-                                        );
-                                      },
+                                    : () => showComingSoon(context),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(vertical: 14),
                                   side: BorderSide(color: borderColor),

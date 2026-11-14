@@ -10,6 +10,9 @@ import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/features/expenses/data/expenses_service.dart';
 import 'package:group_expense/features/groups/data/group_invites_service.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
+import 'package:group_expense/features/balances/presentation/settlement_plan_screen.dart';
+import 'package:group_expense/features/expenses/presentation/expense_detail_sheet.dart';
+import 'package:group_expense/features/expenses/presentation/receipt_viewer.dart';
 import 'package:group_expense/features/groups/presentation/group_detail_screen.dart';
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/recurring/data/recurring_service.dart';
@@ -21,6 +24,7 @@ import 'package:group_expense/features/profile/domain/user_profile.dart';
 
 import '../../support/in_memory_local_store.dart';
 import '../../support/offline_fakes.dart';
+import '../../support/screen_sizes.dart';
 
 class FakeExpensesService implements ExpensesService {
   @override
@@ -204,6 +208,59 @@ void main() {
     expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
   });
 
+  testWidgets('máy 320px, chữ 150%: thẻ tổng chi gọn không tràn, không còn nút mắt', (tester) async {
+    useScreen(tester, const Size(320, 568), textScale: 1.5);
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
+    await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): expenseJson('e1', 'Ăn trưa', paidBy: 'm1')});
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store);
+
+    expect(find.text('Tổng chi tiêu nhóm'), findsOneWidget);
+    expect(find.byTooltip('Ẩn số tiền'), findsNothing);
+  });
+
+  testWidgets('nút Giải quyết nợ mở Kế hoạch thanh toán (trước chỉ báo "sắp ra mắt")', (tester) async {
+    await _pumpScreen(tester, detail: groupDetail(members: _members));
+
+    await tester.tap(find.text('Giải quyết nợ'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SettlementPlanScreen), findsOneWidget);
+  });
+
+  testWidgets('kéo danh sách: thẻ tổng cuộn đi, thanh tab và ô tìm kiếm vẫn thấy, danh sách cuộn tiếp', (tester) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
+    await store.putAll(Boxes.expenses, {
+      for (var i = 0; i < 12; i++) Boxes.itemKey('g1', 'e$i'): expenseJson('e$i', 'Khoản $i', paidBy: 'm1'),
+    });
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(members: _members),
+      store: store,
+      offline: true,
+      deviceOffline: true,
+      syncApi: FakeSyncApi()..error = connectionError(),
+      groups: FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError(),
+    );
+    tester.view.physicalSize = const Size(390, 740); // khổ điện thoại: danh sách dài hơn màn
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpAndSettle();
+    double y(Finder f) => tester.getTopLeft(f).dy;
+    final search = find.byKey(const Key('expense-search-field'));
+    final firstRow = find.text('Khoản 9');
+
+    for (var i = 0; i < 5; i++) {
+      await tester.dragFrom(const Offset(195, 600), const Offset(0, -100));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Tổng chi tiêu nhóm').hitTestable(), findsNothing); // thẻ tổng đã cuộn đi
+    expect(y(search), greaterThan(y(find.text('Số dư')))); // ô tìm kiếm nằm dưới thanh tab, không bị đè
+    expect(search.hitTestable(), findsOneWidget);
+    expect(firstRow.hitTestable(), findsNothing); // dòng đầu đã cuộn khuất — danh sách cuộn tiếp được
+  });
+
   testWidgets('thành viên thường vẫn thấy nút cấu hình (để rời nhóm, xem link)', (tester) async {
     final member = GroupDetail.fromJson({...groupDetail().toJson(), 'myRole': 'MEMBER'});
     await _pumpScreen(tester, detail: member);
@@ -379,7 +436,8 @@ void main() {
 
     expect(find.text('Chờ đồng bộ'), findsOneWidget);
     expect(find.text('Chưa lưu được lên máy chủ'), findsOneWidget);
-    expect(find.text('Tổng cộng (1)'), findsOneWidget);
+    // Dòng "Tổng cộng" chỉ hiện khi lọc; số đếm nằm ở nhãn tab, tính cùng quy tắc (chờ: có, chết: không).
+    expect(find.text('Khoản chi (1)'), findsOneWidget);
     expect(find.text('20k'), findsWidgets);
   });
 
@@ -452,9 +510,68 @@ void main() {
       groups: FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError(),
     );
 
-    final edit = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.edit_outlined));
-    expect(edit.onPressed, isNotNull);
-    expect(find.byTooltip('Sửa khoản chi'), findsOneWidget);
+    // Nút Sửa nằm trong bảng chi tiết (chạm vào khoản chi), không còn bút chì trên thẻ.
+    await tester.tap(find.text('Ăn trưa'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExpenseDetailSheet), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sửa khoản chi'), findsOneWidget);
+  });
+
+  testWidgets('ngoại tuyến, chạm khoản chi của người khác → bảng chi tiết có phần chia từng người, không có nút Sửa', (tester) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
+    await store.putAll(Boxes.expenses, {
+      Boxes.itemKey('g1', 'e1'): {
+        ...expenseJson('e1', 'Tiền nhà', amount: '100000', paidBy: 'm2', shares: {'m1': '40000', 'm2': '60000'}),
+        'createdByUserId': 'u2',
+        'description': 'Tháng 11',
+      },
+    });
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(members: _members),
+      store: store,
+      offline: true,
+      deviceOffline: true,
+      syncApi: FakeSyncApi()..error = connectionError(),
+      groups: FakeGroupsService(detail: groupDetail(members: _members))..detailError = connectionError(),
+    );
+
+    await tester.tap(find.text('Tiền nhà'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ExpenseDetailSheet), findsOneWidget);
+    expect(find.text('Chia cho 2 người'), findsOneWidget);
+    expect(find.text('Tháng 11'), findsOneWidget);
+    expect(find.text('40.000 đ'), findsOneWidget);
+    expect(find.text('60.000 đ'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sửa khoản chi'), findsNothing);
+  });
+
+  testWidgets('khoản chi có ảnh hóa đơn: thẻ có chỉ báo, bảng chi tiết có ảnh, chạm thì phóng to', (tester) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.groups, {Boxes.detailKey('g1'): groupDetail(members: _members).toJson()});
+    await store.putAll(Boxes.expenses, {
+      Boxes.itemKey('g1', 'e1'): {
+        ...expenseJson('e1', 'Có hóa đơn', paidBy: 'm2'),
+        'receiptUrl': 'https://res.cloudinary.com/x/receipt.jpg',
+        'createdByUserId': 'u2', // người khác tạo — mình không sửa được nhưng vẫn xem được hóa đơn
+      },
+      Boxes.itemKey('g1', 'e2'): expenseJson('e2', 'Không hóa đơn', paidBy: 'm2'),
+    });
+    await _pumpScreen(tester, detail: groupDetail(members: _members), store: store);
+
+    expect(find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Có hóa đơn'), findsOneWidget);
+    await tester.tap(find.text('Có hóa đơn'));
+    await tester.pumpAndSettle();
+    final thumb = find.byWidgetPredicate((w) => w is Image && w.semanticLabel == 'Ảnh hóa đơn, chạm để phóng to');
+    await tester.ensureVisible(thumb);
+    await tester.tap(thumb);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReceiptViewer), findsOneWidget);
+    expect(tester.widget<ReceiptViewer>(find.byType(ReceiptViewer)).image, isA<NetworkImage>()
+        .having((i) => i.url, 'url', 'https://res.cloudinary.com/x/receipt.jpg'));
   });
 
   Map<String, dynamic> syncedJson() => {...expenseJson('e1', 'Ăn trưa', paidBy: 'm1'), 'version': 1};
@@ -484,7 +601,7 @@ void main() {
     await _pumpScreen(tester, detail: groupDetail(members: _members), store: store, outbox: outbox);
 
     expect(find.text('Chờ xóa'), findsOneWidget);
-    expect(find.text('Tổng cộng (0)'), findsOneWidget);
+    expect(find.text('Khoản chi (0)'), findsOneWidget);
   });
 
   testWidgets('thành viên thường thấy nút Nhắc nợ, bấm thì mở màn Nhắc nợ của nhóm', (tester) async {

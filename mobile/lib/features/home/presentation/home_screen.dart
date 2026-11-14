@@ -10,9 +10,9 @@ import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/privacy/amount_visibility.dart';
 import '../../../core/widgets/amount_visibility_button.dart';
 import '../../../core/widgets/shimmer.dart';
+import '../../../core/widgets/tab_header.dart';
 import '../../groups/data/groups_service.dart';
 import '../../groups/presentation/create_group_screen.dart';
-import '../../notifications/presentation/notification_bell.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../domain/balance_summary.dart';
 
@@ -57,46 +57,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final name = profile?.name ?? '';
     final avatarUrl = profile?.avatarUrl;
     final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: colorScheme.primaryContainer,
-            backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
-            child: hasAvatar
-                ? null
-                : Text(
-                    name.isEmpty ? '?' : name[0].toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: profile == null
-                ? const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Shimmer(child: SkeletonBox(width: 140, height: 18)),
-                  )
-                : Text(
-                    name,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-          ),
-          // Chuông thông báo — huy hiệu số chưa đọc, bấm mở hộp thư
-          const NotificationBell(),
-        ],
+    return TabHeader(
+      leading: CircleAvatar(
+        radius: 22,
+        backgroundColor: colorScheme.primaryContainer,
+        backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
+        child: hasAvatar
+            ? null
+            : Text(
+                name.isEmpty ? '?' : name[0].toUpperCase(),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
       ),
+      title: profile == null
+          ? const Align(
+              alignment: Alignment.centerLeft,
+              child: Shimmer(child: SkeletonBox(width: 140, height: 18)),
+            )
+          : Text(name),
     );
   }
 
@@ -187,7 +169,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     iconBgColor: const Color(0xFFE8F5E9),
                     label: 'Cần nhận',
                     amount: show((s) => s.receivable),
-                    amountColor: green,
+                    // Bằng 0 thì màu trung tính — xanh/đỏ chỉ dành cho số thật sự cần chú ý.
+                    amountColor: summary?.receivable == BigInt.zero ? colorScheme.onSurfaceVariant : green,
                     hidden: hidden,
                   ),
                 ),
@@ -207,7 +190,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       iconBgColor: const Color(0xFFFEE2E2),
                       label: 'Bạn nợ',
                       amount: show((s) => -s.payable),
-                      amountColor: red,
+                      amountColor: summary?.payable == BigInt.zero ? colorScheme.onSurfaceVariant : red,
                       hidden: hidden,
                     ),
                   ),
