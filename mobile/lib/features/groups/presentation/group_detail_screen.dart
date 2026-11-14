@@ -32,6 +32,7 @@ import '../../sync/presentation/conflict_screen.dart';
 import '../../sync/presentation/pending_change_sheet.dart';
 import '../data/groups_service.dart';
 import 'group_settings_sheet.dart';
+import 'join_requests_banner.dart';
 import 'ledger_tab.dart';
 import 'queued_expense_sheet.dart';
 
@@ -40,9 +41,12 @@ import 'queued_expense_sheet.dart';
 const _avatarColors = [Color(0xFFEC407A), Color(0xFF5C6BC0), Color(0xFFFFA726), Color(0xFF26A69A), Color(0xFF8D6E63)];
 
 class GroupDetailScreen extends ConsumerWidget {
-  const GroupDetailScreen({required this.groupId, super.key});
+  const GroupDetailScreen({required this.groupId, this.openExpenseId, super.key});
 
   final String groupId;
+
+  /// Mở từ thông báo khoản chi: có khoản này trong dữ liệu nhóm thì tự mở bảng chi tiết của nó.
+  final String? openExpenseId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -88,7 +92,7 @@ class GroupDetailScreen extends ConsumerWidget {
               ),
       ),
       body: group != null
-          ? _GroupDetailBody(group: group)
+          ? _GroupDetailBody(group: group, openExpenseId: openExpenseId)
           : !storeLoaded
               ? const _GroupDetailSkeleton()
           : deviceOffline
@@ -169,9 +173,10 @@ class _GroupDetailSkeleton extends StatelessWidget {
 }
 
 class _GroupDetailBody extends ConsumerWidget {
-  const _GroupDetailBody({required this.group});
+  const _GroupDetailBody({required this.group, this.openExpenseId});
 
   final GroupDetail group;
+  final String? openExpenseId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -204,6 +209,7 @@ class _GroupDetailBody extends ConsumerWidget {
                     )),
                   ),
                   RecurringPendingBanner(groupId: group.id),
+                  if (group.isOwner) JoinRequestsBanner(groupId: group.id),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -265,7 +271,7 @@ class _GroupDetailBody extends ConsumerWidget {
             Expanded(
               child: TabBarView(
                 children: [
-                  _TransactionsTab(group: group),
+                  _TransactionsTab(group: group, openExpenseId: openExpenseId),
                   BalancesTab(group: group),
                   const Center(child: Text('Sắp ra mắt')),
                   LedgerTab(group: group),
@@ -523,9 +529,10 @@ class _SummaryCard extends ConsumerWidget {
 }
 
 class _TransactionsTab extends ConsumerStatefulWidget {
-  const _TransactionsTab({required this.group});
+  const _TransactionsTab({required this.group, this.openExpenseId});
 
   final GroupDetail group;
+  final String? openExpenseId;
 
   @override
   ConsumerState<_TransactionsTab> createState() => _TransactionsTabState();
@@ -543,6 +550,7 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
   late Stream<FilteredExpenses> _stream;
   int _visibleCount = _pageSize;
   bool _chipsCanScrollMore = false;
+  bool _openedFromNotification = false;
 
   @override
   void initState() {
@@ -825,6 +833,20 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
     final myMemberId =
         widget.group.members.where((m) => m.userId == myUserId).map((m) => m.id).firstOrNullSafe();
 
+    // Mở từ thông báo: khoản chi có thể chưa về máy (lượt đồng bộ khi mở nhóm còn đang chạy) — đợi tới khi
+    // nó xuất hiện trong danh sách thì mở đúng một lần, cùng đường đi như khi chạm vào dòng đó.
+    final openId = widget.openExpenseId;
+    if (openId != null && !_openedFromNotification) {
+      final target = data.items.where((e) => e.summary.id == openId).firstOrNullSafe();
+      if (target != null) {
+        _openedFromNotification = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _expenseTapAction(context, group: widget.group, expense: target, myMemberId: myMemberId, myUserId: myUserId)();
+        });
+      }
+    }
+
     return NotificationListener<ScrollNotification>(
       onNotification: (n) => _maybeShowMore(n, data.items.length),
       child: ListView(
@@ -845,6 +867,42 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
 
 extension _FirstOrNull<T> on Iterable<T> {
   T? firstOrNullSafe() => isEmpty ? null : first;
+}
+
+/// Chạm một khoản chi (hoặc mở từ thông báo) thì mở gì. Khoản tạo chưa lên máy chủ → sheet G3-7; xung đột →
+/// màn xung đột; sửa/xóa đang chờ → sheet G3-8; còn lại → bảng chi tiết (ai trả, phần chia, mô tả, hóa đơn;
+/// nút Sửa nằm trong đó).
+VoidCallback _expenseTapAction(
+  BuildContext context, {
+  required GroupDetail group,
+  required CachedExpense expense,
+  required String? myMemberId,
+  required String? myUserId,
+}) {
+  final item = expense.summary;
+  final state = expense.syncState;
+  final op = expense.op;
+  final queuedCreate = op?.op == OutboxOp.createExpense;
+  // QT-06: chỉ người tạo mới sửa được. Sửa được cả khi ngoại tuyến — thay đổi vào hàng đợi (spec G3-8).
+  final canEdit = myUserId != null &&
+      item.createdByUserId == myUserId &&
+      !queuedCreate &&
+      (state == SyncState.synced || state == SyncState.pending);
+  return switch (state) {
+    _ when queuedCreate => () => showQueuedExpenseSheet(context, groupId: group.id, expense: expense),
+    SyncState.conflict => () =>
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ConflictScreen(localId: op!.localId))),
+    SyncState.pending || SyncState.sending || SyncState.pendingDelete => () => showPendingChangeSheet(context, op: op!),
+    _ => () => showExpenseDetailSheet(
+          context,
+          group: group,
+          expense: expense,
+          myMemberId: myMemberId,
+          onEdit: canEdit && item.status != 'LOCKED'
+              ? () => context.push('${AppRoute.createExpense}?groupId=${group.id}&expenseId=${item.id}')
+              : null,
+        ),
+  };
 }
 
 class _ExpenseRow extends ConsumerWidget {
@@ -878,33 +936,11 @@ class _ExpenseRow extends ConsumerWidget {
         ? null
         : myNetForExpense(amIPayer: item.paidByMemberId == myMemberId, amount: item.amount, myShare: myShare);
     final state = expense.syncState;
-    final op = expense.op;
-    final queuedCreate = op?.op == OutboxOp.createExpense;
     final dead = state == SyncState.dead;
     final conflict = state == SyncState.conflict;
     final struck = dead || state == SyncState.pendingDelete;
-    // QT-06: chỉ người tạo mới sửa được. Sửa được cả khi ngoại tuyến — thay đổi vào hàng đợi (spec G3-8).
-    final canEdit = myUserId != null &&
-        item.createdByUserId == myUserId &&
-        !queuedCreate &&
-        (state == SyncState.synced || state == SyncState.pending);
-    // Khoản tạo chưa lên máy chủ → sheet G3-7; xung đột → màn xung đột; sửa/xóa đang chờ → sheet G3-8;
-    // còn lại → bảng chi tiết (ai trả, phần chia, mô tả, hóa đơn; nút Sửa nằm trong đó).
-    final VoidCallback onTap = switch (state) {
-      _ when queuedCreate => () => showQueuedExpenseSheet(context, groupId: group.id, expense: expense),
-      SyncState.conflict => () =>
-          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ConflictScreen(localId: op!.localId))),
-      SyncState.pending || SyncState.sending || SyncState.pendingDelete => () => showPendingChangeSheet(context, op: op!),
-      _ => () => showExpenseDetailSheet(
-            context,
-            group: group,
-            expense: expense,
-            myMemberId: myMemberId,
-            onEdit: canEdit && item.status != 'LOCKED'
-                ? () => context.push('${AppRoute.createExpense}?groupId=${group.id}&expenseId=${item.id}')
-                : null,
-          ),
-    };
+    final onTap =
+        _expenseTapAction(context, group: group, expense: expense, myMemberId: myMemberId, myUserId: myUserId);
 
     return GestureDetector(
       onTap: onTap,

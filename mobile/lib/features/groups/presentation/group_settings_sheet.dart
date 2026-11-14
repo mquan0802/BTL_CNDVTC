@@ -17,6 +17,9 @@ void showGroupSettingsSheet(
 }) {
   showModalBottomSheet<void>(
     context: context,
+    // Cao theo nội dung thay vì tối đa 9/16 màn — màn thấp (hoặc có dải Ngoại tuyến) vẫn thấy đủ mục, thiếu chỗ thì cuộn.
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => _GroupSettingsSheet(group: group, onGroupChanged: onGroupChanged, onGroupLeft: onGroupLeft),
   );
 }
@@ -43,9 +46,7 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
       _saving = true;
     });
     try {
-      await ref
-          .read(groupsServiceProvider)
-          .updateSettings(widget.group.id, joinApproval: value ? 'REQUIRED' : 'AUTO');
+      await ref.read(groupsServiceProvider).updateSettings(widget.group.id, joinApproval: value ? 'REQUIRED' : 'AUTO');
     } on Object catch (e) {
       if (mounted) {
         setState(() => _requiresApproval = previous);
@@ -114,76 +115,78 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
     final canManage = offlineReason == null;
 
     return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (offlineReason != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Text(offlineReason, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-          if (isOwner)
-            SwitchListTile(
-              secondary: const Icon(Icons.fact_check_outlined),
-              title: const Text('Cần duyệt yêu cầu vào nhóm'),
-              subtitle: const Text('Áp dụng cho cả link nhóm và mã QR'),
-              value: _requiresApproval,
-              onChanged: _saving || !canManage ? null : _toggleApproval,
-            ),
-          if (isOwner)
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (offlineReason != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Text(offlineReason, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+            if (isOwner)
+              SwitchListTile(
+                secondary: const Icon(Icons.fact_check_outlined),
+                title: const Text('Cần duyệt yêu cầu vào nhóm'),
+                subtitle: const Text('Áp dụng cho cả link nhóm và mã QR'),
+                value: _requiresApproval,
+                onChanged: _saving || !canManage ? null : _toggleApproval,
+              ),
+            if (isOwner)
+              ListTile(
+                leading: const Icon(Icons.person_add_alt_rounded),
+                enabled: canManage,
+                title: const Text('Thêm thành viên'),
+                subtitle: const Text('Thêm thẳng từ danh sách bạn bè'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  showAddMemberSheet(
+                    context,
+                    groupId: widget.group.id,
+                    memberUserIds: widget.group.members.map((m) => m.userId).toSet(),
+                    onMemberAdded: widget.onGroupChanged,
+                  );
+                },
+              ),
             ListTile(
-              leading: const Icon(Icons.person_add_alt_rounded),
+              leading: const Icon(Icons.link_rounded),
               enabled: canManage,
-              title: const Text('Thêm thành viên'),
-              subtitle: const Text('Thêm thẳng từ danh sách bạn bè'),
+              title: const Text('Link nhóm'),
+              subtitle: const Text('Chia sẻ liên kết hoặc mã QR'),
               onTap: () {
                 Navigator.of(context).pop();
-                showAddMemberSheet(
-                  context,
-                  groupId: widget.group.id,
-                  memberUserIds: widget.group.members.map((m) => m.userId).toSet(),
-                  onMemberAdded: widget.onGroupChanged,
-                );
+                showInviteManagementSheet(context, groupId: widget.group.id, isOwner: isOwner);
               },
             ),
-          ListTile(
-            leading: const Icon(Icons.link_rounded),
-            enabled: canManage,
-            title: const Text('Link nhóm'),
-            subtitle: const Text('Chia sẻ liên kết hoặc mã QR'),
-            onTap: () {
-              Navigator.of(context).pop();
-              showInviteManagementSheet(context, groupId: widget.group.id, isOwner: isOwner);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.event_repeat_rounded),
-            title: const Text('Lịch định kỳ'),
-            subtitle: Text(isOwner ? 'Tự tạo khoản chi, tự nhắc nợ theo lịch' : 'Xem các lịch của nhóm'),
-            onTap: () {
-              final navigator = Navigator.of(context);
-              navigator.pop();
-              navigator.push(MaterialPageRoute<void>(builder: (_) => RecurringRulesScreen(group: widget.group)));
-            },
-          ),
-          if (isOwner)
             ListTile(
-              leading: const Icon(Icons.swap_horiz_rounded),
-              enabled: canManage,
-              title: const Text('Chuyển quyền trưởng nhóm'),
+              leading: const Icon(Icons.event_repeat_rounded),
+              title: const Text('Lịch định kỳ'),
+              subtitle: Text(isOwner ? 'Tự tạo khoản chi, tự nhắc nợ theo lịch' : 'Xem các lịch của nhóm'),
               onTap: () {
-                Navigator.of(context).pop();
-                showTransferOwnershipSheet(context, group: widget.group, onTransferred: widget.onGroupChanged);
+                final navigator = Navigator.of(context);
+                navigator.pop();
+                navigator.push(MaterialPageRoute<void>(builder: (_) => RecurringRulesScreen(group: widget.group)));
               },
             ),
-          ListTile(
-            leading: Icon(Icons.logout_rounded, color: Theme.of(context).colorScheme.error),
-            title: Text('Rời nhóm', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            enabled: canManage,
-            onTap: _saving ? null : _leaveGroup,
-          ),
-          const SizedBox(height: 8),
-        ],
+            if (isOwner)
+              ListTile(
+                leading: const Icon(Icons.swap_horiz_rounded),
+                enabled: canManage,
+                title: const Text('Chuyển quyền trưởng nhóm'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  showTransferOwnershipSheet(context, group: widget.group, onTransferred: widget.onGroupChanged);
+                },
+              ),
+            ListTile(
+              leading: Icon(Icons.logout_rounded, color: Theme.of(context).colorScheme.error),
+              title: Text('Rời nhóm', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              enabled: canManage,
+              onTap: _saving ? null : _leaveGroup,
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

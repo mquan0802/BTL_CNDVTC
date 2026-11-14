@@ -86,6 +86,23 @@ void main() {
     expect(find.textContaining('Ngoại tuyến'), findsOneWidget);
   });
 
+  testWidgets('thanh Ngoại tuyến đã chiếm chỗ thanh trạng thái → màn bên dưới không chừa thêm lần nữa', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 72); // 24dp × 3 — thanh trạng thái
+    addTearDown(tester.view.resetPadding);
+    await pump(tester);
+    double childTop() => MediaQuery.paddingOf(tester.element(find.text('nội dung'))).top;
+
+    expect(childTop(), 24); // có mạng: màn tự chừa thanh trạng thái như thường
+
+    connectivity.add(false);
+    await tester.pumpAndSettle();
+    expect(childTop(), 0);
+
+    connectivity.add(true);
+    await tester.pumpAndSettle();
+    expect(childTop(), 24);
+  });
+
   testWidgets('có kết nối lại → gửi hàng đợi TRƯỚC rồi mới kéo dữ liệu', (tester) async {
     await pump(tester);
     connectivity.add(true);

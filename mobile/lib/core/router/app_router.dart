@@ -108,7 +108,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '${AppRoute.groups}/:id',
             name: 'group-detail',
-            builder: (context, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
+            builder: (context, state) => GroupDetailScreen(
+              groupId: state.pathParameters['id']!,
+              openExpenseId: state.uri.queryParameters['expenseId'],
+            ),
           ),
         ],
       ),

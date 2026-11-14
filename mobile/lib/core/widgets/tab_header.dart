@@ -39,7 +39,7 @@ class TabHeader extends StatelessWidget {
   }
 }
 
-/// Nút icon tròn cùng cỡ, cùng nền với chuông thông báo — để hàng nút bên phải header đồng đều.
+/// Nút icon cùng cỡ với chuông thông báo (không nền) — để hàng nút bên phải header đồng đều.
 class TabHeaderAction extends StatelessWidget {
   const TabHeaderAction({required this.icon, required this.tooltip, required this.onPressed, super.key});
 
@@ -55,7 +55,6 @@ class TabHeaderAction extends StatelessWidget {
       onPressed: onPressed,
       style: IconButton.styleFrom(
         fixedSize: const Size(40, 40),
-        backgroundColor: colorScheme.surfaceContainerHighest,
         foregroundColor: colorScheme.onSurfaceVariant,
       ),
       icon: Icon(icon, size: 22),

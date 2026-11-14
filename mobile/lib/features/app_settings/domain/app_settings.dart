@@ -10,6 +10,10 @@ const appPrimaryColors = <({String hex, String label})>[
   (hex: '#EC407A', label: 'Hồng'),
   (hex: '#FFA726', label: 'Cam'),
   (hex: '#8D6E63', label: 'Nâu'),
+  (hex: '#C8E6C9', label: 'Xanh bạc hà'),
+  (hex: '#B2DFDB', label: 'Xanh sữa'),
+  (hex: '#B2EBF2', label: 'Xanh lơ nhạt'),
+  (hex: '#BBDEFB', label: 'Xanh trời nhạt'),
 ];
 
 /// `#RRGGBB` → màu đặc.

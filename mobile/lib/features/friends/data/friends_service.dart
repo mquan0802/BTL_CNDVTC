@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/offline/cache/network_status.dart';
@@ -65,6 +66,10 @@ final friendsServiceProvider = Provider<FriendsService>((ref) {
 /// Số lượng bạn bè — dùng cho card chia sẻ hồ sơ ở màn Profile.
 final friendsCountProvider = FutureProvider<int>((ref) async {
   ref.refetchOnReconnect();
+  // Provider sống suốt app: phải đếm lại khi đổi tài khoản (đăng nhập làm mới authStatusProvider),
+  // nếu không tài khoản mới thấy số bạn của tài khoản cũ.
+  // Chỉ phụ thuộc để được làm mới, không chờ giá trị: đọc phiên lỗi cũng không được làm hỏng số đếm.
+  ref.watch(authStatusProvider);
   final friends = await ref.watch(friendsServiceProvider).getFriends();
   return friends.length;
 });

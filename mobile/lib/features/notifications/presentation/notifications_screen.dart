@@ -123,7 +123,7 @@ class _NotificationTile extends StatelessWidget {
 
   static IconData _iconFor(String type) => switch (type) {
         'DEBT_REMINDER' => Icons.alarm_rounded,
-        'FRIEND_REQUEST' => Icons.person_add_alt_1_rounded,
+        'FRIEND_REQUEST' || 'GROUP_JOIN_REQUEST' => Icons.person_add_alt_1_rounded,
         'GROUP_MEMBER_ADDED' => Icons.group_add_rounded,
         'SYSTEM_ANNOUNCEMENT' => Icons.campaign_rounded,
         _ when type.startsWith('SETTLEMENT_') => Icons.payments_rounded,

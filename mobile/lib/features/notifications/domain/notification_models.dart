@@ -116,7 +116,7 @@ class NotificationSettings {
       );
 }
 
-/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (12 loại).
+/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (13 loại).
 const notificationTypeLabels = <String, String>{
   'DEBT_REMINDER': 'Nhắc nợ',
   'SETTLEMENT_AWAITING_CONFIRMATION': 'Có người báo đã chuyển tiền cho bạn',
@@ -124,6 +124,7 @@ const notificationTypeLabels = <String, String>{
   'SETTLEMENT_REJECTED': 'Thanh toán bị từ chối',
   'FRIEND_REQUEST': 'Lời mời kết bạn',
   'GROUP_MEMBER_ADDED': 'Được thêm vào nhóm',
+  'GROUP_JOIN_REQUEST': 'Có người xin vào nhóm',
   'EXPENSE_CREATED': 'Khoản chi mới',
   'EXPENSE_PAID_BY_YOU': 'Có người ghi bạn đã trả tiền',
   'EXPENSE_UPDATED': 'Khoản chi được sửa',
@@ -136,8 +137,11 @@ const notificationTypeLabels = <String, String>{
 String notificationTypeLabel(String type) => notificationTypeLabels[type] ?? type;
 
 /// Màn mở khi bấm vào một thông báo; `null` = không có màn đích (lời mời kết bạn, thông báo hệ thống).
+/// Thông báo khoản chi (có `expenseId`) mở nhóm rồi mở luôn bảng chi tiết khoản đó.
 String? routeForNotification(Map<String, String> data) {
   final groupId = data['groupId'];
   if (groupId == null || groupId.isEmpty) return null;
+  final expenseId = data['expenseId'];
+  if (expenseId != null && expenseId.isNotEmpty) return '${AppRoute.groups}/$groupId?expenseId=$expenseId';
   return '${AppRoute.groups}/$groupId';
 }

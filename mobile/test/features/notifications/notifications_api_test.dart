@@ -162,6 +162,8 @@ void main() {
 
     test('routeForNotification: có groupId thì mở nhóm, không có thì null', () {
       expect(routeForNotification({'groupId': 'g1'}), '/groups/g1');
+      // Thông báo khoản chi (vd. "Có người ghi bạn đã trả") mở thẳng chi tiết khoản đó.
+      expect(routeForNotification({'groupId': 'g1', 'expenseId': 'e1'}), '/groups/g1?expenseId=e1');
       expect(routeForNotification({'groupId': ''}), isNull);
       expect(routeForNotification({'senderId': 'u1'}), isNull);
     });
@@ -174,6 +176,7 @@ void main() {
         'SETTLEMENT_REJECTED',
         'FRIEND_REQUEST',
         'GROUP_MEMBER_ADDED',
+        'GROUP_JOIN_REQUEST',
         'EXPENSE_CREATED',
         'EXPENSE_PAID_BY_YOU',
         'EXPENSE_UPDATED',
