@@ -6,6 +6,7 @@ import 'package:group_expense/core/network/api_exception.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/features/admin/data/bank_rules_admin_service.dart';
 import 'package:group_expense/features/admin/presentation/bank_rule_form_screen.dart';
+import 'package:group_expense/features/profile/domain/payout_account.dart';
 
 class _DeviceOffline extends DeviceOnlineNotifier {
   @override
@@ -24,6 +25,12 @@ class _FakeRules implements BankRulesAdminService {
   }
 
   @override
+  Future<List<Bank>> vietQrBanks() async => const [
+        Bank(code: 'MB', name: 'MBBank'),
+        Bank(code: 'TCB', name: 'Techcombank'),
+      ];
+
+  @override
   Future<BankRule> create(Map<String, dynamic> body) async {
     created.add(body);
     return BankRule.fromJson({...body, 'id': 'r-new', 'enabled': true});
@@ -37,6 +44,7 @@ const _rule = BankRule(
   id: 'r1',
   code: 'MB_PUSH',
   label: 'MB Bank',
+  bankCode: 'MB',
   channel: 'PUSH',
   packageName: 'com.mbmobile',
   creditAmountPattern: r'\+([\d.,]+)\s*VND',
@@ -110,9 +118,13 @@ void main() {
     expect(find.text('• Mẫu tiền vào: không khớp văn bản mẫu'), findsOneWidget);
   });
 
-  testWidgets('Lưu quy tắc mới gửi kèm code, ô bỏ trống thành null', (tester) async {
+  testWidgets('Lưu quy tắc mới gửi kèm code và ngân hàng, ô bỏ trống thành null', (tester) async {
     await pump(tester);
     await tester.enterText(find.widgetWithText(TextField, 'Mã'), 'TCB_PUSH');
+    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Ngân hàng'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Techcombank (TCB)').last);
+    await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Tên hiển thị'), 'Techcombank');
     await tester.enterText(find.widgetWithText(TextField, 'Package name'), 'com.techcombank.bb.app');
     await tester.enterText(find.widgetWithText(TextField, 'Mẫu tiền vào (regex)'), r'\+([\d.,]+)\s*VND');
@@ -121,8 +133,24 @@ void main() {
     await tapButton(tester, 'Lưu');
 
     expect(service.created.single, containsPair('code', 'TCB_PUSH'));
+    expect(service.created.single, containsPair('bankCode', 'TCB'));
     expect(service.created.single, containsPair('debitAmountPattern', null));
     expect(find.byType(BankRuleFormScreen), findsNothing);
+  });
+
+  testWidgets('chưa chọn ngân hàng thì không gửi, báo phải chọn', (tester) async {
+    await pump(tester);
+
+    await tapButton(tester, 'Lưu');
+
+    expect(service.created, isEmpty);
+    expect(find.text('• Chọn ngân hàng cho quy tắc này'), findsOneWidget);
+  });
+
+  testWidgets('Sửa quy tắc hiện sẵn ngân hàng đã gắn', (tester) async {
+    await pump(tester, rule: _rule);
+
+    expect(find.text('MBBank (MB)'), findsOneWidget);
   });
 
   String fieldText(WidgetTester tester, String label) =>

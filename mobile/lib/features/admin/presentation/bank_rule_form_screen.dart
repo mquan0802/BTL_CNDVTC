@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/widgets/offline_data_note.dart';
@@ -32,6 +33,7 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
   late final _debit = TextEditingController(text: widget.rule?.debitAmountPattern);
   late final _debitSample = TextEditingController(text: widget.rule?.debitSampleText);
   late String _channel = widget.rule?.channel ?? 'PUSH';
+  late String? _bankCode = widget.rule?.bankCode;
   bool _busy = false;
   String? _dryRunText;
   List<String> _errors = const [];
@@ -111,22 +113,30 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
         });
       });
 
-  Future<void> _save() => _call(() async {
-        final service = ref.read(bankRulesAdminServiceProvider);
-        final body = {
-          ..._patterns(),
-          'label': _label.text.trim(),
-          'channel': _channel,
-          'packageName': _package.text.trim(),
-        };
-        final rule = widget.rule;
-        if (rule == null) {
-          await service.create({...body, 'code': _code.text.trim()});
-        } else {
-          await service.update(rule.id, body);
-        }
-        if (mounted) Navigator.of(context).pop(true);
-      });
+  Future<void> _save() async {
+    if (_bankCode == null) {
+      // Thiếu ngân hàng thì ngân hàng này không bao giờ hiện ở bộ chọn tài khoản nhận tiền.
+      setState(() => _errors = const ['Chọn ngân hàng cho quy tắc này']);
+      return;
+    }
+    await _call(() async {
+      final service = ref.read(bankRulesAdminServiceProvider);
+      final body = {
+        ..._patterns(),
+        'label': _label.text.trim(),
+        'bankCode': _bankCode,
+        'channel': _channel,
+        'packageName': _package.text.trim(),
+      };
+      final rule = widget.rule;
+      if (rule == null) {
+        await service.create({...body, 'code': _code.text.trim()});
+      } else {
+        await service.update(rule.id, body);
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    });
+  }
 
   /// Spec Mục 3.6: mẫu hứng được trên máy admin → dán thẳng vào ô văn bản mẫu.
   Future<void> _pasteSample() async {
@@ -221,6 +231,25 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
           const SizedBox(height: 12),
           TextField(controller: _label, decoration: const InputDecoration(labelText: 'Tên hiển thị')),
           const SizedBox(height: 12),
+          ref.watch(_vietQrBanksProvider).when(
+                loading: () => const LinearProgressIndicator(),
+                error: (e, _) => Text('Không tải được danh sách ngân hàng: ${userMessage(e)}',
+                    style: TextStyle(color: scheme.error)),
+                data: (banks) => DropdownButtonFormField<String>(
+                  initialValue: banks.any((b) => b.code == _bankCode) ? _bankCode : null,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Ngân hàng',
+                    helperText: 'Người dùng chỉ chọn được ngân hàng có quy tắc đang bật làm tài khoản nhận tiền',
+                  ),
+                  items: [
+                    for (final bank in banks)
+                      DropdownMenuItem(value: bank.code, child: Text('${bank.name} (${bank.code})')),
+                  ],
+                  onChanged: (v) => setState(() => _bankCode = v),
+                ),
+              ),
+          const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: _channel,
             decoration: const InputDecoration(labelText: 'Kênh'),
@@ -281,3 +310,7 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
     );
   }
 }
+
+/// Đủ danh sách VietQR cho ô "Ngân hàng" — chỉ admin dùng, đóng màn là bỏ.
+final _vietQrBanksProvider =
+    FutureProvider.autoDispose((ref) => ref.watch(bankRulesAdminServiceProvider).vietQrBanks());

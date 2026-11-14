@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { AdminGuard } from 'src/modules/admin/guards/admin.guard';
 import { JwtAuthGuard } from 'src/modules/auth/guards/jwt-auth.guard';
+import { VIETQR_BANKS } from 'src/modules/users/constants/vietqr-banks.constant';
 import { BankNotificationsService } from './bank-notifications.service';
 import { BankRulesService } from './bank-rules.service';
 import {
@@ -31,6 +32,13 @@ export class AdminBankRulesController {
       this.bankNotificationsService.countPendingParseFailuresByPackage()
     ]);
     return rules.map((rule) => ({ ...rule, pendingFailures: failures.get(rule.packageName) ?? 0 }));
+  }
+
+  /** Đủ danh sách VietQR để admin gắn ngân hàng cho quy tắc — `/users/banks` chỉ còn ngân hàng đã cấu hình. */
+  @Get('vietqr-banks')
+  @SwaggerDoc({ summary: 'Mọi ngân hàng VietQR, để chọn ngân hàng cho quy tắc (admin)' })
+  vietQrBanks() {
+    return VIETQR_BANKS;
   }
 
   @Post('dry-run')

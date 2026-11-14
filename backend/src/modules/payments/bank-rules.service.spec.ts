@@ -8,6 +8,7 @@ import { BankRuleEntity } from './entities/bank-rule.entity';
 const DTO: CreateBankRuleDto = {
   code: 'MB_PUSH',
   label: 'MB Bank (app)',
+  bankCode: 'MB',
   channel: 'PUSH',
   packageName: 'com.mbmobile',
   creditAmountPattern: CREDIT_PATTERN,

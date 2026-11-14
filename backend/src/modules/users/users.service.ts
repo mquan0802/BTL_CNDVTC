@@ -1,8 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { BusinessException } from 'src/common/exceptions/business.exception';
 import { isAdminEmail } from '../admin/is-admin-email';
 import { UserEntity } from '../auth/entities/user.entity';
+import { BankRuleEntity } from '../payments/entities/bank-rule.entity';
 import { VIETQR_BANKS, VietQrBank } from './constants/vietqr-banks.constant';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpsertPayoutAccountDto } from './dto/upsert-payout-account.dto';
@@ -12,7 +14,9 @@ import type { OwnProfile, PayoutAccount, UserSummary } from './interfaces';
 export class UsersService {
   constructor(
     @InjectRepository(UserEntity)
-    private readonly userRepo: Repository<UserEntity>
+    private readonly userRepo: Repository<UserEntity>,
+    @InjectRepository(BankRuleEntity)
+    private readonly bankRuleRepo: Repository<BankRuleEntity>
   ) {}
 
   async getOwnProfile(userId: string): Promise<OwnProfile> {
@@ -39,6 +43,13 @@ export class UsersService {
   }
 
   async upsertPayoutAccount(userId: string, dto: UpsertPayoutAccountDto): Promise<PayoutAccount> {
+    if (!(await this.configuredBankCodes()).has(dto.bankCode)) {
+      throw new BusinessException(
+        'BANK_NOT_CONFIGURED',
+        'Ngân hàng này chưa được cấu hình đọc thông báo, hãy chọn ngân hàng khác',
+        HttpStatus.BAD_REQUEST
+      );
+    }
     const user = await this.findUserOrThrow(userId);
     user.bankCode = dto.bankCode;
     user.bankAccountNo = dto.accountNumber;
@@ -53,9 +64,18 @@ export class UsersService {
     return user ? this.toPayoutAccount(user) : null;
   }
 
-  /** Danh sách ngân hàng cho bộ chọn ở màn Hồ sơ — hằng số tĩnh, không truy vấn DB. */
-  getBanks(): readonly VietQrBank[] {
-    return VIETQR_BANKS;
+  /**
+   * Bộ chọn ở màn Hồ sơ: chỉ ngân hàng có quy tắc thông báo đang bật — ngân hàng khác app không đọc được
+   * thông báo tiền vào, nên thanh toán qua QR sẽ không tự ghi nhận.
+   */
+  async getBanks(): Promise<VietQrBank[]> {
+    const codes = await this.configuredBankCodes();
+    return VIETQR_BANKS.filter((bank) => codes.has(bank.code));
+  }
+
+  private async configuredBankCodes(): Promise<Set<string>> {
+    const rules = await this.bankRuleRepo.find({ select: { bankCode: true }, where: { enabled: true } });
+    return new Set(rules.flatMap((rule) => (rule.bankCode ? [rule.bankCode] : [])));
   }
 
   async findByIds(ids: string[]): Promise<UserSummary[]> {

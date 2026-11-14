@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/dio_client.dart';
+import '../../profile/domain/payout_account.dart';
 
 class BankRule {
   const BankRule({
     required this.id,
     required this.code,
     required this.label,
+    this.bankCode,
     required this.channel,
     required this.packageName,
     required this.creditAmountPattern,
@@ -24,6 +26,7 @@ class BankRule {
         id: json['id'] as String,
         code: json['code'] as String,
         label: json['label'] as String,
+        bankCode: json['bankCode'] as String?,
         channel: json['channel'] as String,
         packageName: json['packageName'] as String,
         creditAmountPattern: json['creditAmountPattern'] as String,
@@ -37,6 +40,9 @@ class BankRule {
   final String id;
   final String code;
   final String label;
+
+  /// Mã VietQR (vd. 'MB'). Null ở dòng tạo trước khi có cột này — ngân hàng đó chưa hiện ở bộ chọn tài khoản nhận tiền.
+  final String? bankCode;
   final String channel;
   final String packageName;
   final String creditAmountPattern;
@@ -52,6 +58,7 @@ class BankRule {
         'id': id,
         'code': code,
         'label': label,
+        'bankCode': bankCode,
         'channel': channel,
         'packageName': packageName,
         'creditAmountPattern': creditAmountPattern,
@@ -78,7 +85,8 @@ class DryRunResult {
 }
 
 class BankEventFailureItem {
-  const BankEventFailureItem({required this.id, required this.receivedAt, required this.refCode, required this.rawText});
+  const BankEventFailureItem(
+      {required this.id, required this.receivedAt, required this.refCode, required this.rawText});
 
   factory BankEventFailureItem.fromJson(Map<String, dynamic> json) => BankEventFailureItem(
         id: json['id'] as String,
@@ -101,6 +109,12 @@ class BankRulesAdminService {
   Future<List<BankRule>> listAll() async {
     final response = await _dio.get<Map<String, dynamic>>('/admin/bank-rules');
     return [for (final e in response.data!['data'] as List<dynamic>) BankRule.fromJson(e as Map<String, dynamic>)];
+  }
+
+  /// Đủ danh sách VietQR để gắn ngân hàng cho quy tắc (`/users/banks` chỉ còn ngân hàng đã cấu hình).
+  Future<List<Bank>> vietQrBanks() async {
+    final response = await _dio.get<Map<String, dynamic>>('/admin/bank-rules/vietqr-banks');
+    return [for (final e in response.data!['data'] as List<dynamic>) Bank.fromJson(e as Map<String, dynamic>)];
   }
 
   Future<DryRunResult> dryRun(Map<String, dynamic> body) async {
