@@ -34,10 +34,16 @@ void main() {
       expect(routes, ['/groups/g1']);
     });
 
-    test('không có màn đích (lời mời kết bạn, thông báo hệ thống) → mở hộp thư', () async {
-      await handler.handleOpened(const PushMessage(data: {'notificationId': 'n1', 'type': 'FRIEND_REQUEST'}));
+    test('không có màn đích (thông báo hệ thống) → mở hộp thư', () async {
+      await handler.handleOpened(const PushMessage(data: {'notificationId': 'n1', 'type': 'SYSTEM_ANNOUNCEMENT'}));
 
       expect(routes, [AppRoute.notifications]);
+    });
+
+    test('lời mời kết bạn → mở tab Bạn bè để chấp nhận / từ chối', () async {
+      await handler.handleOpened(const PushMessage(data: {'notificationId': 'n1', 'type': 'FRIEND_REQUEST'}));
+
+      expect(routes, [AppRoute.friends]);
     });
 
     test('gói tin cũ không có notificationId → không đánh dấu, vẫn mở đúng màn', () async {

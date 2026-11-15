@@ -236,6 +236,16 @@ void main() {
     expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
   });
 
+  testWidgets('bấm hàng số thành viên → mở danh sách đủ thành viên', (tester) async {
+    await _pumpScreen(tester, detail: groupDetail(members: _members));
+
+    await tester.tap(find.text('2 thành viên'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Thành viên (2)'), findsOneWidget);
+    expect(find.text('Bình'), findsWidgets);
+  });
+
   testWidgets('máy 320px, chữ 150%: thẻ tổng chi gọn không tràn, không còn nút mắt', (tester) async {
     useScreen(tester, const Size(320, 568), textScale: 1.5);
     final store = InMemoryLocalStore();

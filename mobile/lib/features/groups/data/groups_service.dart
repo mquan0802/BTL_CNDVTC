@@ -198,6 +198,11 @@ class GroupsService {
     return _dio.post<void>('/groups/$groupId/members', data: {'userId': userId});
   }
 
+  /// Trưởng nhóm xoá thành viên (`memberId` là id thành viên trong nhóm, không phải userId).
+  Future<void> removeMember(String groupId, String memberId) {
+    return _dio.delete<void>('/groups/$groupId/members/$memberId');
+  }
+
   Future<void> transferOwnership(String groupId, String toMemberId) {
     return _dio.post<void>('/groups/$groupId/transfer-ownership', data: {'toMemberId': toMemberId});
   }

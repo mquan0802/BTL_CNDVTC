@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/expense_filter.dart';
 import '../../../core/offline/cache/network_status.dart';
@@ -46,9 +47,129 @@ class FriendsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            const _FriendRequestsSection(),
             const Expanded(child: _FriendsTab()),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Lời mời kết bạn đang chờ: chấp nhận / từ chối ngay đầu tab. Không có lời mời, hoặc lỗi tải, thì ẩn hẳn.
+class _FriendRequestsSection extends ConsumerStatefulWidget {
+  const _FriendRequestsSection();
+
+  @override
+  ConsumerState<_FriendRequestsSection> createState() => _FriendRequestsSectionState();
+}
+
+class _FriendRequestsSectionState extends ConsumerState<_FriendRequestsSection> {
+  final _busy = <String>{};
+
+  Future<void> _respond(FriendRequest request, {required bool accept}) async {
+    setState(() => _busy.add(request.id));
+    final service = ref.read(friendsServiceProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      accept ? await service.acceptRequest(request.id) : await service.declineRequest(request.id);
+      if (accept) {
+        ref.invalidate(_friendsProvider);
+        ref.invalidate(friendsCountProvider);
+      }
+      messenger.showSnackBar(SnackBar(
+        content: Text(accept
+            ? 'Bạn và ${request.sender.displayName} đã là bạn bè'
+            : 'Đã từ chối lời mời của ${request.sender.displayName}'),
+      ));
+    } catch (error) {
+      // Gồm cả "lời mời đã được xử lý" (trả lời ở máy khác) — tải lại để thấy danh sách thật.
+      messenger.showSnackBar(SnackBar(content: Text(userMessage(error))));
+    } finally {
+      ref.invalidate(friendRequestsProvider);
+      if (mounted) setState(() => _busy.remove(request.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final requests = ref.watch(friendRequestsProvider).value ?? const <FriendRequest>[];
+    if (requests.isEmpty) return const SizedBox.shrink();
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Lời mời kết bạn (${requests.length})',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
+          ),
+          const SizedBox(height: 8),
+          // Nhiều lời mời thì cuộn trong khung, không đẩy mất danh sách bạn bè bên dưới.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.35),
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: requests.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, i) {
+                final r = requests[i];
+                return Container(
+                  key: ValueKey('friend-request-${r.id}'),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundImage: r.sender.avatarUrl == null ? null : NetworkImage(r.sender.avatarUrl!),
+                        child: r.sender.avatarUrl == null && r.sender.displayName.isNotEmpty
+                            ? Text(r.sender.displayName.characters.first.toUpperCase())
+                            : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '${r.sender.displayName} muốn kết bạn',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w600, color: colorScheme.onPrimaryContainer),
+                        ),
+                      ),
+                      if (_busy.contains(r.id))
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+                        )
+                      else ...[
+                        IconButton(
+                          tooltip: 'Từ chối',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => _respond(r, accept: false),
+                        ),
+                        FilledButton(
+                          // Theme đặt nút Filled cao 48 và rộng hết — trong hàng phải thu lại.
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                          ),
+                          onPressed: () => _respond(r, accept: true),
+                          child: const Text('Chấp nhận'),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

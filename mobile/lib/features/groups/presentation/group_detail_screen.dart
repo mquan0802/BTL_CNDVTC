@@ -31,6 +31,7 @@ import '../../search/presentation/expense_filter_sheet.dart';
 import '../../sync/presentation/conflict_screen.dart';
 import '../../sync/presentation/pending_change_sheet.dart';
 import '../data/groups_service.dart';
+import 'group_members_sheet.dart';
 import 'group_settings_sheet.dart';
 import 'join_requests_banner.dart';
 import 'ledger_tab.dart';
@@ -95,38 +96,38 @@ class GroupDetailScreen extends ConsumerWidget {
           ? _GroupDetailBody(group: group, openExpenseId: openExpenseId)
           : !storeLoaded
               ? const _GroupDetailSkeleton()
-          : deviceOffline
-              ? const EmptyStateView(
-                  message: 'Chưa có dữ liệu ngoại tuyến cho nhóm này. Cần kết nối mạng một lần để tải.',
-                  icon: Icons.cloud_off_rounded,
-                )
-              : serverDown
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('Không kết nối được máy chủ. Vui lòng thử lại sau.'),
-                          TextButton(
-                            onPressed: () => engine.refresh(groupId, verify: true, force: true),
-                            child: const Text('Thử lại'),
-                          ),
-                        ],
-                      ),
+              : deviceOffline
+                  ? const EmptyStateView(
+                      message: 'Chưa có dữ liệu ngoại tuyến cho nhóm này. Cần kết nối mạng một lần để tải.',
+                      icon: Icons.cloud_off_rounded,
                     )
-              : syncFailed
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('Không tải được dữ liệu nhóm'),
-                          TextButton(
-                            onPressed: () => engine.refresh(groupId, verify: true, force: true),
-                            child: const Text('Thử lại'),
+                  : serverDown
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('Không kết nối được máy chủ. Vui lòng thử lại sau.'),
+                              TextButton(
+                                onPressed: () => engine.refresh(groupId, verify: true, force: true),
+                                child: const Text('Thử lại'),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    )
-                  : const _GroupDetailSkeleton(),
+                        )
+                      : syncFailed
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text('Không tải được dữ liệu nhóm'),
+                                  TextButton(
+                                    onPressed: () => engine.refresh(groupId, verify: true, force: true),
+                                    child: const Text('Thử lại'),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : const _GroupDetailSkeleton(),
     );
   }
 }
@@ -358,45 +359,52 @@ class _MembersRow extends StatelessWidget {
     final shown = group.members.take(4).toList();
     final isArchived = group.status == 'ARCHIVED';
 
-    return Row(
-      children: [
-        SizedBox(
-          width: shown.isEmpty ? 0 : 24.0 * (shown.length - 1) + 28,
-          height: 28,
-          child: Stack(
-            children: [
-              for (var i = 0; i < shown.length; i++)
-                Positioned(
-                  left: i * 24.0,
-                  child: _MemberAvatar(member: shown[i], color: _avatarColors[i % _avatarColors.length]),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            '${group.members.length} thành viên',
-            style: TextStyle(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: isArchived ? colorScheme.surfaceContainerHighest : colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Text(
-            isArchived ? 'Đã lưu trữ' : 'Đang diễn ra',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: isArchived ? colorScheme.onSurfaceVariant : colorScheme.onPrimaryContainer,
+    // Bấm cả hàng (avatar + số thành viên) để xem đủ danh sách; trưởng nhóm xoá thành viên ở đó.
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => showGroupMembersSheet(context, group),
+      child: Row(
+        children: [
+          SizedBox(
+            width: shown.isEmpty ? 0 : 24.0 * (shown.length - 1) + 28,
+            height: 28,
+            child: Stack(
+              children: [
+                for (var i = 0; i < shown.length; i++)
+                  Positioned(
+                    left: i * 24.0,
+                    child: _MemberAvatar(member: shown[i], color: _avatarColors[i % _avatarColors.length]),
+                  ),
+              ],
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              '${group.members.length} thành viên',
+              style: TextStyle(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, size: 20, color: colorScheme.onSurfaceVariant),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: isArchived ? colorScheme.surfaceContainerHighest : colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              isArchived ? 'Đã lưu trữ' : 'Đang diễn ra',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: isArchived ? colorScheme.onSurfaceVariant : colorScheme.onPrimaryContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -570,8 +578,7 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
     super.dispose();
   }
 
-  Stream<FilteredExpenses> _watch() =>
-      ref.read(groupFinanceRepositoryProvider).watchExpenses(widget.group.id, _filter);
+  Stream<FilteredExpenses> _watch() => ref.read(groupFinanceRepositoryProvider).watchExpenses(widget.group.id, _filter);
 
   void _setFilter(ExpenseSearchFilter next) => setState(() {
         _filter = next;
@@ -801,7 +808,8 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
                       'Đang lọc: ${data?.totalCount ?? 0} khoản',
                       style: TextStyle(color: colorScheme.onSurfaceVariant),
                     ),
-                    MoneyText(data?.totalAmount ?? '0', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    MoneyText(data?.totalAmount ?? '0',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   ],
                 ),
               ),
@@ -830,8 +838,7 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
     }
 
     final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
-    final myMemberId =
-        widget.group.members.where((m) => m.userId == myUserId).map((m) => m.id).firstOrNullSafe();
+    final myMemberId = widget.group.members.where((m) => m.userId == myUserId).map((m) => m.id).firstOrNullSafe();
 
     // Mở từ thông báo: khoản chi có thể chưa về máy (lượt đồng bộ khi mở nhóm còn đang chạy) — đợi tới khi
     // nó xuất hiện trong danh sách thì mở đúng một lần, cùng đường đi như khi chạm vào dòng đó.
@@ -842,7 +849,8 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
         _openedFromNotification = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          _expenseTapAction(context, group: widget.group, expense: target, myMemberId: myMemberId, myUserId: myUserId)();
+          _expenseTapAction(context,
+              group: widget.group, expense: target, myMemberId: myMemberId, myUserId: myUserId)();
         });
       }
     }
@@ -958,7 +966,8 @@ class _ExpenseRow extends ConsumerWidget {
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+              decoration:
+                  BoxDecoration(color: colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
               child: Icon(Icons.receipt_long_rounded, color: colorScheme.primary),
             ),
             const SizedBox(width: 12),
@@ -979,7 +988,8 @@ class _ExpenseRow extends ConsumerWidget {
                       // Có hóa đơn: chỉ báo nhỏ cạnh tên — ảnh xem trong bảng chi tiết.
                       if (expense.receiptUrl != null) ...[
                         const SizedBox(width: 4),
-                        Icon(Icons.image_outlined, size: 14, color: colorScheme.onSurfaceVariant, semanticLabel: 'Có hóa đơn'),
+                        Icon(Icons.image_outlined,
+                            size: 14, color: colorScheme.onSurfaceVariant, semanticLabel: 'Có hóa đơn'),
                       ],
                       // "Đang mở" là trạng thái bình thường của mọi khoản — chỉ hiện chip khi khác thường.
                       if (state != SyncState.synced) ...[
