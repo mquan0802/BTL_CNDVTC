@@ -18,7 +18,8 @@ sealed class AppFailure implements Exception {
         return NetworkFailure(apiError.message);
       }
       if (apiError.isUnauthorized) {
-        return const AuthFailure();
+        // 401 ở chính API đăng nhập là sai email/mật khẩu (câu của server), không phải "phiên hết hạn".
+        return error.requestOptions.path.contains('/auth/') ? AuthFailure(apiError.message) : const AuthFailure();
       }
       if (apiError.statusCode >= 400 && apiError.statusCode < 500) {
         return ValidationFailure(

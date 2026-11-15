@@ -2,6 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/core/offline/cache/group_sync_engine.dart';
+import 'package:group_expense/core/offline/cache/offline_providers.dart';
+import 'package:group_expense/core/offline/cache/sync_api.dart';
 import 'package:group_expense/features/balances/data/balances_service.dart';
 import 'package:group_expense/features/balances/domain/settlement_detail.dart';
 import 'package:group_expense/features/balances/presentation/settlement_detail_screen.dart';
@@ -10,6 +13,7 @@ import 'package:group_expense/features/groups/data/groups_service.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/features/profile/presentation/user_profile_notifier.dart';
 
+import '../../support/in_memory_local_store.dart';
 import '../../support/offline_fakes.dart';
 
 const _groupId = 'g1';
@@ -23,8 +27,10 @@ GroupDetail _group() => GroupDetail(
       myRole: 'OWNER',
       joinApproval: 'AUTO',
       members: [
-        GroupMember(id: 'me', userId: 'u-me', displayName: 'Tôi', avatarUrl: null, role: 'OWNER', joinedAt: DateTime(2026)),
-        GroupMember(id: 'b', userId: 'u-b', displayName: 'Bình', avatarUrl: null, role: 'MEMBER', joinedAt: DateTime(2026)),
+        GroupMember(
+            id: 'me', userId: 'u-me', displayName: 'Tôi', avatarUrl: null, role: 'OWNER', joinedAt: DateTime(2026)),
+        GroupMember(
+            id: 'b', userId: 'u-b', displayName: 'Bình', avatarUrl: null, role: 'MEMBER', joinedAt: DateTime(2026)),
       ],
     );
 
@@ -48,6 +54,17 @@ SettlementDetail _detail({
       createdAt: DateTime(2026, 1, 1),
       actualAmount: actualAmount,
     );
+
+/// Ghi lại các lượt kéo dữ liệu nhóm thay vì gọi mạng.
+class _CountingSyncEngine extends GroupSyncEngine {
+  _CountingSyncEngine()
+      : super(store: InMemoryLocalStore(), syncApi: SyncApi(dio: Dio()), groups: GroupsService(dio: Dio()));
+
+  final refreshed = <String>[];
+
+  @override
+  Future<void> refresh(String groupId, {bool verify = false, bool force = false}) async => refreshed.add(groupId);
+}
 
 class _FakeProfile extends UserProfileNotifier {
   @override
@@ -89,6 +106,7 @@ Future<void> _pump(
   WidgetTester tester, {
   required SettlementDetail detail,
   required _RecordingBalancesService service,
+  _CountingSyncEngine? engine,
 }) async {
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1.0;
@@ -100,6 +118,7 @@ Future<void> _pump(
         userProfileNotifierProvider.overrideWith(() => _FakeProfile()),
         balancesServiceProvider.overrideWithValue(service),
         settlementDetailProvider(_settlementId).overrideWith((ref) async => detail),
+        groupSyncEngineProvider.overrideWithValue(engine ?? _CountingSyncEngine()),
       ],
       child: MaterialApp(home: SettlementDetailScreen(group: _group(), settlementId: _settlementId)),
     ),
@@ -125,13 +144,19 @@ void main() {
 
     testWidgets('AWAITING_CONFIRMATION, mình là người nhận: bấm "Xác nhận đã nhận" gọi confirm', (tester) async {
       final service = _RecordingBalancesService();
-      await _pump(tester, detail: _detail(status: 'AWAITING_CONFIRMATION', payeeMemberId: 'me', payerMemberId: 'b'), service: service);
+      final engine = _CountingSyncEngine();
+      await _pump(tester,
+          detail: _detail(status: 'AWAITING_CONFIRMATION', payeeMemberId: 'me', payerMemberId: 'b'),
+          service: service,
+          engine: engine);
 
       expect(find.text('Xác nhận đã nhận'), findsOneWidget);
       await tester.tap(find.text('Xác nhận đã nhận'));
       await tester.pumpAndSettle();
 
       expect(service.calls, contains('confirm $_settlementId'));
+      // Kéo lại dữ liệu nhóm ngay: màn nhóm / kế hoạch / banner chờ xác nhận cập nhật mà không phải thoát ra vào lại.
+      expect(engine.refreshed, [_groupId]);
     });
 
     testWidgets('COMPLETED: không còn nút hành động nào', (tester) async {

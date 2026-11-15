@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/offline/cache/offline_providers.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/balances_service.dart';
@@ -94,7 +95,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await action();
-      ref.invalidate(settlementDetailProvider(widget.detail.id));
+      _afterChange();
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(settlementErrorMessage(_errorCodeText(e)))));
     } finally {
@@ -112,7 +113,15 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
         ),
       ),
     );
-    if (changed == true) ref.invalidate(settlementDetailProvider(widget.detail.id));
+    if (changed == true) _afterChange();
+  }
+
+  /// Sau khi đổi trạng thái thanh toán: tải lại chính màn này VÀ kéo lại dữ liệu nhóm — danh sách thanh toán,
+  /// số dư, banner chờ xác nhận ở màn nhóm/kế hoạch đọc từ kho trên máy, không kéo thì phải thoát ra vào lại mới thấy.
+  void _afterChange() {
+    ref.invalidate(settlementDetailProvider(widget.detail.id));
+    ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
+    ref.invalidate(suggestionsProvider(widget.group.id));
   }
 
   @override
@@ -141,7 +150,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text(widget.nameOf(detail.payerMemberId), style: const TextStyle(fontWeight: FontWeight.w600))),
+                    Expanded(
+                        child: Text(widget.nameOf(detail.payerMemberId),
+                            style: const TextStyle(fontWeight: FontWeight.w600))),
                     Icon(Icons.arrow_forward_rounded, size: 18, color: scheme.onSurfaceVariant),
                     Expanded(
                       child: Text(
@@ -153,7 +164,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text(formatVndForDisplay(detail.amount), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+                Text(formatVndForDisplay(detail.amount),
+                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
                 Text(widget.statusLabel, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 12),

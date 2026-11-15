@@ -8,22 +8,40 @@ import 'package:group_expense/features/notifications/presentation/unread_count_p
 import '../../support/screen_sizes.dart';
 
 class _FakeFriends implements FriendsService {
-  _FakeFriends([this.friends = const []]);
+  _FakeFriends([this.friends = const [], List<FriendRequest> requests = const []]) : requests = [...requests];
   final List<Friend> friends;
+  final List<FriendRequest> requests;
+  final accepted = <String>[];
+  final declined = <String>[];
 
   @override
   Future<List<Friend>> getFriends() async => friends;
+
+  @override
+  Future<List<FriendRequest>> getIncomingRequests() async => List.of(requests);
+
+  @override
+  Future<void> acceptRequest(String requestId) async {
+    accepted.add(requestId);
+    requests.removeWhere((r) => r.id == requestId);
+  }
+
+  @override
+  Future<void> declineRequest(String requestId) async {
+    declined.add(requestId);
+    requests.removeWhere((r) => r.id == requestId);
+  }
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
-  Future<void> openFriends(WidgetTester tester, List<Friend> friends) async {
+  Future<void> openFriends(WidgetTester tester, List<Friend> friends, {_FakeFriends? fake}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          friendsServiceProvider.overrideWithValue(_FakeFriends(friends)),
+          friendsServiceProvider.overrideWithValue(fake ?? _FakeFriends(friends)),
           unreadCountProvider.overrideWith((ref) async => 0),
         ],
         child: const MaterialApp(home: FriendsScreen()),
@@ -43,6 +61,36 @@ void main() {
     expect(y('An'), lessThan(y('Đức')));
     expect(y('Đức'), lessThan(y('Zoe')));
     expect(find.text('Bạn bè từ 12/10/2026'), findsOneWidget);
+  });
+
+  FriendRequest request(String id, String name) =>
+      FriendRequest(id: id, sender: Friend(id: 's-$id', displayName: name, avatarUrl: null));
+
+  testWidgets('có lời mời kết bạn: chấp nhận thì rời danh sách lời mời', (tester) async {
+    final fake = _FakeFriends(const [], [request('r1', 'An'), request('r2', 'Bình')]);
+    await openFriends(tester, const [], fake: fake);
+
+    expect(find.text('Lời mời kết bạn (2)'), findsOneWidget);
+    expect(find.text('An muốn kết bạn'), findsOneWidget);
+
+    await tester
+        .tap(find.descendant(of: find.byKey(const ValueKey('friend-request-r1')), matching: find.text('Chấp nhận')));
+    await tester.pumpAndSettle();
+
+    expect(fake.accepted, ['r1']);
+    expect(find.text('An muốn kết bạn'), findsNothing);
+    expect(find.text('Lời mời kết bạn (1)'), findsOneWidget);
+  });
+
+  testWidgets('từ chối lời mời cuối cùng thì ẩn cả phần lời mời', (tester) async {
+    final fake = _FakeFriends(const [], [request('r1', 'An')]);
+    await openFriends(tester, const [], fake: fake);
+
+    await tester.tap(find.byTooltip('Từ chối'));
+    await tester.pumpAndSettle();
+
+    expect(fake.declined, ['r1']);
+    expect(find.textContaining('Lời mời kết bạn'), findsNothing);
   });
 
   testWidgets('chưa có bạn thì mời gửi link kết bạn', (tester) async {

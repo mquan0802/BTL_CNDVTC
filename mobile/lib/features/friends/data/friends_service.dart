@@ -57,7 +57,42 @@ class FriendsService {
   Future<void> sendFriendRequest(String receiverId) {
     return _dio.post<void>('/friends/requests', data: {'receiverId': receiverId});
   }
+
+  /// Lời mời kết bạn người khác gửi tới mình, đang chờ trả lời (mới nhất trước).
+  Future<List<FriendRequest>> getIncomingRequests() async {
+    final response = await _dio.get<Map<String, dynamic>>('/friends/requests');
+    final data = response.data?['data'];
+    if (data is! List) return const [];
+    return data
+        .whereType<Map<String, dynamic>>()
+        // Người gửi đã bị xoá thì server trả sender null — bỏ qua, không làm vỡ cả danh sách.
+        .where((json) => json['sender'] is Map<String, dynamic>)
+        .map(FriendRequest.fromJson)
+        .toList();
+  }
+
+  Future<void> acceptRequest(String requestId) => _dio.post<void>('/friends/requests/$requestId/accept');
+
+  Future<void> declineRequest(String requestId) => _dio.post<void>('/friends/requests/$requestId/decline');
 }
+
+class FriendRequest {
+  const FriendRequest({required this.id, required this.sender});
+
+  final String id;
+  final Friend sender;
+
+  factory FriendRequest.fromJson(Map<String, dynamic> json) => FriendRequest(
+        id: json['id'] as String,
+        sender: Friend.fromJson(json['sender'] as Map<String, dynamic>),
+      );
+}
+
+/// Lời mời kết bạn đang chờ mình trả lời — phần đầu tab Bạn bè.
+final friendRequestsProvider = FutureProvider.autoDispose<List<FriendRequest>>((ref) {
+  ref.refetchOnReconnect();
+  return ref.watch(friendsServiceProvider).getIncomingRequests();
+});
 
 final friendsServiceProvider = Provider<FriendsService>((ref) {
   return FriendsService(dio: ref.watch(dioProvider));
