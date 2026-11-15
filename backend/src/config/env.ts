@@ -92,7 +92,12 @@ export const env = {
   },
 
   log: {
-    level: process.env.LOG_LEVEL ?? 'log'
+    level: process.env.LOG_LEVEL ?? 'log',
+    /** Bỏ trống → không gửi log lên Better Stack, chỉ ghi console/file như cũ. */
+    betterStack: {
+      sourceToken: process.env.BETTER_STACK_SOURCE_TOKEN ?? '',
+      ingestingHost: process.env.BETTER_STACK_INGESTING_HOST ?? ''
+    }
   }
 } as const;
 

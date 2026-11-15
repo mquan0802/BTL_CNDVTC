@@ -29,6 +29,13 @@ export const envValidationSchema = Joi.object({
   DB_SSL: Joi.boolean().default(false),
 
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'log', 'debug', 'verbose').default('log'),
+  // Tuỳ chọn: có token thì phải có host, nếu không thư viện ném lỗi lúc gửi log đầu tiên.
+  BETTER_STACK_SOURCE_TOKEN: Joi.string().allow('').optional(),
+  BETTER_STACK_INGESTING_HOST: Joi.string().when('BETTER_STACK_SOURCE_TOKEN', {
+    is: Joi.string().min(1).required(),
+    then: Joi.required(),
+    otherwise: Joi.optional().allow('')
+  }),
 
   // Tuỳ chọn có chủ ý: dựng môi trường dev, chạy test hay deploy bản chỉ dùng API không nên đòi
   // tài khoản Firebase. Thiếu thì kênh PUSH tự tắt (spec cổng thông báo, QĐ-11).

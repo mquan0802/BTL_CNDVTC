@@ -1,3 +1,4 @@
+import { LogtailTransport } from '@logtail/winston';
 import { MESSAGE } from 'triple-beam';
 import type { Logger } from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
@@ -62,18 +63,34 @@ describe('AppLogger', () => {
     expect(winstonLogger.rejections.handlers.size).toBe(0);
   });
 
-  it('writes to a daily-rotating log file and captures uncaught exceptions in production', () => {
+  it('writes to a daily-rotating log file and captures uncaught exceptions (not rejections) in production', () => {
     const winstonLogger = getWinstonLogger(new AppLogger('log', APP_ENV.PRODUCTION));
 
     try {
       expect(winstonLogger.transports.some((t) => t instanceof DailyRotateFile)).toBe(true);
       expect(winstonLogger.exceptions.handlers.size).toBeGreaterThan(0);
-      expect(winstonLogger.rejections.handlers.size).toBeGreaterThan(0);
+      // main.ts tự ghi unhandledRejection mà không giết tiến trình — winston không được chen vào và exit(1).
+      expect(winstonLogger.rejections.handlers.size).toBe(0);
     } finally {
       // Winston đăng ký listener process.on('uncaughtException'/'unhandledRejection') —
       // phải gỡ để không rò rỉ listener sang các test khác trong cùng process.
       winstonLogger.exceptions.unhandle();
       winstonLogger.rejections.unhandle();
     }
+  });
+
+  it('ships logs to Better Stack only in production and only with both source token and ingesting host', () => {
+    const full = { sourceToken: 'tok', ingestingHost: 's1.betterstackdata.com' };
+    const hasLogtail = (...args: ConstructorParameters<typeof AppLogger>) => {
+      const winstonLogger = getWinstonLogger(new AppLogger(...args));
+      winstonLogger.exceptions.unhandle(); // production gắn listener uncaughtException — gỡ để không rò sang test khác
+      return winstonLogger.transports.some((t) => t instanceof LogtailTransport);
+    };
+
+    expect(hasLogtail('log', APP_ENV.PRODUCTION, full)).toBe(true);
+    expect(hasLogtail('log', APP_ENV.DEVELOPMENT, full)).toBe(false);
+    expect(hasLogtail('log', APP_ENV.TEST, full)).toBe(false);
+    expect(hasLogtail('log', APP_ENV.PRODUCTION, { ...full, ingestingHost: '' })).toBe(false);
+    expect(hasLogtail('log', APP_ENV.PRODUCTION)).toBe(false);
   });
 });

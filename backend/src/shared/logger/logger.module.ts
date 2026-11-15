@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_ENV, type AppEnvironment } from '../../common/constants';
-import { AppLogger } from '../../common/logger/app-logger.service';
+import { AppLogger, type BetterStackOptions } from '../../common/logger/app-logger.service';
 
 @Module({
   imports: [ConfigModule],
@@ -9,9 +9,10 @@ import { AppLogger } from '../../common/logger/app-logger.service';
     {
       provide: AppLogger,
       useFactory: (config: ConfigService) => {
-        const env = config.get<AppEnvironment>('app.env') ?? APP_ENV.DEVELOPMENT;
+        const env = config.get<AppEnvironment>('app.nodeEnv') ?? APP_ENV.DEVELOPMENT;
         const logLevel = config.get<string>('log.level') ?? 'log';
-        return new AppLogger(logLevel as ConstructorParameters<typeof AppLogger>[0], env);
+        const betterStack = config.get<BetterStackOptions>('log.betterStack');
+        return new AppLogger(logLevel as ConstructorParameters<typeof AppLogger>[0], env, betterStack);
       },
       inject: [ConfigService]
     }
