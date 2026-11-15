@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { SwaggerDoc } from 'src/shared/utils';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
@@ -20,6 +21,7 @@ export class AuthController {
 
   @Post('google')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
   @SwaggerDoc({ summary: 'Đăng nhập bằng Google ID Token' })
   googleSignIn(@Body() dto: GoogleSignInDto) {
     return this.authService.googleSignIn(dto.idToken);
@@ -27,6 +29,7 @@ export class AuthController {
 
   @Post('demo')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
   @SwaggerDoc({ summary: 'Đăng nhập demo bằng email/mật khẩu (chỉ cho tài khoản seed)' })
   @ResponseMessage('Đăng nhập thành công')
   demoSignIn(@Body() dto: DemoSignInDto) {
