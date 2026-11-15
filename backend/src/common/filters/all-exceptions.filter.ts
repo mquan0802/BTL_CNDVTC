@@ -79,7 +79,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else {
       const isProduction = this.config.get<AppEnvironment>('app.nodeEnv') === APP_ENV.PRODUCTION;
       const detailSuffix = isProduction ? '' : ` ${message}${details ? ` ${stringifyUnknown(details)}` : ''}`;
-      this.logger.warn(
+      // 4xx là lỗi phía gọi, không phải sự cố: mức `log` để vẫn thấy trên console nhưng không lên Better Stack (ngưỡng warn).
+      this.logger.log(
         `${request.method} ${request.url} -> ${status} ${errorCode} [${requestId ?? '-'}]${detailSuffix}`
       );
     }
