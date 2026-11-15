@@ -72,7 +72,8 @@ export class AppLogger implements LoggerService, OnApplicationShutdown {
       // Gửi theo lô mỗi giây; context, stack, timestamp đi kèm thành trường tìm kiếm được trên Better Stack.
       // ponytail: lỗi làm sập tiến trình có thể chưa kịp gửi — vẫn còn trên console của Render.
       this.logtail = new Logtail(betterStack.sourceToken, { endpoint: betterStack.ingestingHost });
-      transportsList.push(new LogtailTransport(this.logtail));
+      // Chỉ warn trở lên: tránh tốn hạn mức Better Stack cho log thường; console/file vẫn theo LOG_LEVEL.
+      transportsList.push(new LogtailTransport(this.logtail, { level: 'warn' }));
     }
 
     const exceptionHandlers: transport[] = [];
