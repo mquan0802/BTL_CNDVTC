@@ -1,4 +1,4 @@
-import { Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, PrimaryColumn } from 'typeorm';
 
 /**
  * Một dòng = chủ nợ này đã nhắc người nợ này vào ngày này (giờ VN). Khoá chính ghép là cơ chế chống nhắc
@@ -14,4 +14,10 @@ export class PersonalDebtReminderEntity {
 
   @PrimaryColumn({ name: 'sent_on', type: 'date' })
   sentOn: string;
+
+  @Column({ name: 'creditor_user_id', type: 'uuid', nullable: true })
+  creditorUserId: string | null;
+
+  @Column({ name: 'debtor_user_id', type: 'uuid', nullable: true })
+  debtorUserId: string | null;
 }

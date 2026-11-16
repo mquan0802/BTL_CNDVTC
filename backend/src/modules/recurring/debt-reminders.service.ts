@@ -27,6 +27,7 @@ type MemberProfile = { userId: string; displayName: string; avatarUrl: string | 
 export class DebtRemindersService {
   constructor(
     @InjectRepository(DebtReminderSendEntity) private readonly sendRepo: Repository<DebtReminderSendEntity>,
+    @InjectRepository(GroupMemberEntity) private readonly memberRepo: Repository<GroupMemberEntity>,
     private readonly balancesService: BalancesService,
     private readonly groupsService: GroupsService,
     private readonly usersService: UsersService,
@@ -84,8 +85,10 @@ export class DebtRemindersService {
     const owed = await this.debtsOwedTo(creditor);
     const slice = owed.slice((page - 1) * limit, page * limit);
     const memberIds = slice.map((s) => s.fromMemberId);
+    const members = memberIds.length ? await this.memberRepo.find({ where: { id: In(memberIds) } }) : [];
+    const userIdByMemberId = new Map(members.map((member) => [member.id, member.userId]));
     const [reminded, profiles] = await Promise.all([
-      this.remindedToday(creditor.id, memberIds, now),
+      this.remindedToday(creditor.userId, [...userIdByMemberId.values()], now),
       this.profilesOf(creditor.groupId, memberIds)
     ]);
     return {
@@ -94,7 +97,7 @@ export class DebtRemindersService {
         displayName: profiles.get(s.fromMemberId)?.displayName ?? 'Thành viên',
         avatarUrl: profiles.get(s.fromMemberId)?.avatarUrl ?? null,
         amount: s.amount,
-        remindedToday: reminded.has(s.fromMemberId)
+        remindedToday: reminded.has(userIdByMemberId.get(s.fromMemberId) ?? '')
       })),
       page,
       limit,
@@ -122,11 +125,24 @@ export class DebtRemindersService {
     const notOwing = requested.filter((id) => !amountOf.has(id));
     if (targets.length === 0) return { sent: [], alreadyReminded: [], notOwing };
 
+    const members = await this.memberRepo.find({ where: { id: In(targets) } });
+    const userIdByMemberId = new Map(members.map((member) => [member.id, member.userId]));
+    const missingMemberId = targets.find((memberId) => !userIdByMemberId.has(memberId));
+    if (missingMemberId) throw new BadRequestException('Thành viên đang nợ không còn tồn tại');
+
     const sentOn = vietnamDateKey(now);
     const inserted = await this.personalRepo
       .createQueryBuilder()
       .insert()
-      .values(targets.map((debtorMemberId) => ({ creditorMemberId: creditor.id, debtorMemberId, sentOn })))
+      .values(
+        targets.map((debtorMemberId) => ({
+          creditorMemberId: creditor.id,
+          debtorMemberId,
+          creditorUserId: creditor.userId,
+          debtorUserId: userIdByMemberId.get(debtorMemberId),
+          sentOn
+        }))
+      )
       .orIgnore()
       .returning('debtor_member_id')
       .execute();
@@ -171,12 +187,12 @@ export class DebtRemindersService {
       });
   }
 
-  private async remindedToday(creditorMemberId: string, debtorMemberIds: string[], now: Date): Promise<Set<string>> {
-    if (debtorMemberIds.length === 0) return new Set();
+  private async remindedToday(creditorUserId: string, debtorUserIds: string[], now: Date): Promise<Set<string>> {
+    if (debtorUserIds.length === 0) return new Set();
     const rows = await this.personalRepo.find({
-      where: { creditorMemberId, debtorMemberId: In(debtorMemberIds), sentOn: vietnamDateKey(now) }
+      where: { creditorUserId, debtorUserId: In(debtorUserIds), sentOn: vietnamDateKey(now) }
     });
-    return new Set(rows.map((row) => row.debtorMemberId));
+    return new Set(rows.map((row) => row.debtorUserId).filter((userId): userId is string => userId !== null));
   }
 
   /** memberId → tài khoản, tên, ảnh của các thành viên còn trong nhóm thuộc `memberIds`. */

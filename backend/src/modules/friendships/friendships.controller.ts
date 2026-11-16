@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -7,7 +7,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PublicUserResponseDto } from '../users/dto/user-response.dto';
 import { UsersService } from '../users/users.service';
 import { CreateFriendRequestDto } from './dto/create-friend-request.dto';
+import { FriendDebtSummaryPageDto, FriendDebtSummaryQueryDto } from './dto/friend-debt-summary.dto';
 import { FriendRequestResponseDto, FriendResponseDto } from './dto/friend-response.dto';
+import { FriendDebtService } from './friend-debt.service';
 import { FriendshipsService } from './friendships.service';
 
 @ApiTags('friends')
@@ -17,6 +19,7 @@ import { FriendshipsService } from './friendships.service';
 export class FriendshipsController {
   constructor(
     private readonly friendshipsService: FriendshipsService,
+    private readonly friendDebtService: FriendDebtService,
     private readonly usersService: UsersService
   ) {}
 
@@ -25,6 +28,38 @@ export class FriendshipsController {
   async listFriends(@CurrentUser() user: UserEntity) {
     const friends = await this.friendshipsService.listFriends(user.id);
     return friends.map(({ friend, friendDate }) => ({ ...friend, friendDate }));
+  }
+
+  @Get('debt-summary')
+  @SwaggerDoc({
+    summary: 'Tổng nợ trực tiếp với bạn bè qua các nhóm',
+    description:
+      'Cursor sắp theo friendId. Nhóm lưu trữ vẫn có trong sharedGroups nhưng không đóng góp vào netAmount. Người có netAmount bằng 0 được lược bỏ.',
+    responseType: FriendDebtSummaryPageDto,
+    queryParams: [
+      { name: 'cursor', required: false, type: 'string', format: 'uuid' },
+      { name: 'limit', required: false, type: 'integer', minimum: 1, maximum: 100, example: 20 }
+    ]
+  })
+  listDebtSummary(
+    @CurrentUser() user: UserEntity,
+    @Query() query: FriendDebtSummaryQueryDto
+  ): Promise<FriendDebtSummaryPageDto> {
+    return this.friendDebtService.list(user.id, query.limit, query.cursor);
+  }
+
+  @Post(':userId/remind-debt')
+  @SwaggerDoc({
+    summary: 'Nhắc bạn bè trả khoản nợ trực tiếp',
+    description: 'Chỉ nhắc bạn bè hiện tại đang nợ người gọi; tối đa một lần mỗi ngày cho mỗi cặp tài khoản.',
+    status: 200
+  })
+  async remindDebt(
+    @CurrentUser() user: UserEntity,
+    @Param('userId', ParseUUIDPipe) friendId: string
+  ): Promise<{ sent: true }> {
+    await this.friendDebtService.remind(user.id, friendId);
+    return { sent: true };
   }
 
   @Get('link/:userId')

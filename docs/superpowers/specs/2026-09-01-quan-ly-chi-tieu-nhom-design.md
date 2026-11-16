@@ -617,7 +617,7 @@ Dương = X đang nợ tôi ("CẦN NHẬN"); âm = tôi đang nợ X ("CẦN TR
 
 **Ngoại lệ QT-24 (xem Mục 10).** Vì truy vấn này gộp dữ liệu qua nhiều nhóm cho cả một trang bạn bè cùng lúc, kéo từng dòng `expense_share`/`settlement` về tầng service để cộng bằng `BigInt` (như QT-24 yêu cầu cho mọi phép tính tiền khác) sẽ tạo tải I/O lớn không cần thiết. Cột vẫn là `decimal(20,0)` chính xác tuyệt đối, nên `SUM()` ở SQL không gặp rủi ro làm tròn dấu-phẩy-động mà QT-24 thực sự lo ngại. Ngoại lệ này **chỉ áp dụng cho riêng truy vấn hiển thị tổng nợ song phương** — số dư nhóm, chia tiền, và mọi phép tính tiền khác vẫn bắt buộc `BigInt` ở tầng service như cũ.
 
-**Nhắc nợ.** Tái dùng đúng cơ chế đã có ở QT-15 (giới hạn 1 lần/ngày cho mỗi cặp người) — thêm một endpoint `POST /friends/:userId/remind-debt` gọi vào notification dispatcher sẵn có, không thêm bảng hay cơ chế giới hạn tần suất mới.
+**Nhắc nợ.** Tái dùng cơ chế ở QT-15, giới hạn 1 lần/ngày cho mỗi cặp tài khoản chủ nợ–người nợ, kể cả khi hai người có nhiều nhóm chung. `POST /friends/:userId/remind-debt` chỉ chấp nhận bạn hiện tại đang có `netAmount > 0`, ghi hạn mức vào bảng `personal_debt_reminders` hiện có rồi gọi notification dispatcher sau commit; không tạo bảng hay cơ chế giới hạn tần suất riêng.
 
 ---
 

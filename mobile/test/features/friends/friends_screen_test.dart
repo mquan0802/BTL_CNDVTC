@@ -8,17 +8,31 @@ import 'package:group_expense/features/notifications/presentation/unread_count_p
 import '../../support/screen_sizes.dart';
 
 class _FakeFriends implements FriendsService {
-  _FakeFriends([this.friends = const [], List<FriendRequest> requests = const []]) : requests = [...requests];
+  _FakeFriends([
+    this.friends = const [],
+    List<FriendRequest> requests = const [],
+    this.debtSummaries = const {},
+  ]) : requests = [...requests];
   final List<Friend> friends;
   final List<FriendRequest> requests;
+  final Map<String, FriendDebtSummary> debtSummaries;
   final accepted = <String>[];
   final declined = <String>[];
+  final reminded = <String>[];
 
   @override
   Future<List<Friend>> getFriends() async => friends;
 
   @override
+  Future<Map<String, FriendDebtSummary>> getDebtSummaries() async => debtSummaries;
+
+  @override
   Future<List<FriendRequest>> getIncomingRequests() async => List.of(requests);
+
+  @override
+  Future<void> remindDebt(String friendId) async {
+    reminded.add(friendId);
+  }
 
   @override
   Future<void> acceptRequest(String requestId) async {
@@ -61,6 +75,39 @@ void main() {
     expect(y('An'), lessThan(y('Đức')));
     expect(y('Đức'), lessThan(y('Zoe')));
     expect(find.text('Bạn bè từ 12/10/2026'), findsOneWidget);
+  });
+
+  testWidgets('hiện nợ hai chiều và chỉ có nút nhắc khi bạn đang nợ mình', (tester) async {
+    final fake = _FakeFriends(
+      const [
+        Friend(id: 'u1', displayName: 'An', avatarUrl: null),
+        Friend(id: 'u2', displayName: 'Bình', avatarUrl: null),
+      ],
+      debtSummaries: {
+        'u1': const FriendDebtSummary(
+          friendId: 'u1',
+          netAmount: '125000',
+          sharedGroups: [SharedDebtGroup(id: 'g1', name: 'Nhóm 1')],
+        ),
+        'u2': const FriendDebtSummary(
+          friendId: 'u2',
+          netAmount: '-50000',
+          sharedGroups: [SharedDebtGroup(id: 'g1', name: 'Nhóm 1'), SharedDebtGroup(id: 'g2', name: 'Nhóm 2')],
+        ),
+      },
+    );
+    await openFriends(tester, fake.friends, fake: fake);
+
+    expect(find.text('Bạn ấy nợ bạn 125.000 đ'), findsOneWidget);
+    expect(find.text('Bạn nợ bạn ấy 50.000 đ'), findsOneWidget);
+    expect(find.text('Qua 2 nhóm chung'), findsOneWidget);
+    expect(find.byTooltip('Nhắc nợ'), findsOneWidget);
+    await tester.tap(find.byTooltip('Nhắc nợ'));
+    await tester.pumpAndSettle();
+
+    expect(fake.reminded, ['u1']);
+    expect(find.text('Đã gửi lời nhắc trả nợ'), findsOneWidget);
+    expect(find.byTooltip('Đã nhắc hôm nay'), findsOneWidget);
   });
 
   FriendRequest request(String id, String name) =>

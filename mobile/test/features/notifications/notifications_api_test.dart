@@ -167,6 +167,7 @@ void main() {
       expect(routeForNotification({'groupId': ''}), isNull);
       expect(routeForNotification({'senderId': 'u1'}), isNull);
       expect(routeForNotification({'type': 'FRIEND_REQUEST', 'senderId': 'u1'}), '/friends');
+      expect(routeForNotification({'type': 'DEBT_REMINDER', 'friendId': 'u1'}), '/friends');
     });
 
     test('nhãn loại: đủ 12 loại của backend; loại lạ thì hiện nguyên mã', () {
