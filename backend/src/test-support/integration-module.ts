@@ -18,6 +18,7 @@ import { CreateExpenseDto, ExpenseResponseDto } from 'src/modules/expenses/dto/e
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupEntity } from 'src/modules/groups/entities/group.entity';
+import { FriendshipEntity } from 'src/modules/friendships/entities/friendship.entity';
 import { GroupLabelEntity } from 'src/modules/groups/entities/group-label.entity';
 import { GroupLabelMapEntity } from 'src/modules/groups/entities/group-label-map.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
@@ -72,6 +73,7 @@ const ENTITIES = [
   ExpenseCategoryEntity,
   GroupMemberEntity,
   GroupEntity,
+  FriendshipEntity,
   GroupLabelEntity,
   GroupLabelMapEntity,
   LedgerEntryEntity,

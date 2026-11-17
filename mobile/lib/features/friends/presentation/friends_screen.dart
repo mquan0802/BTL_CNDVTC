@@ -75,6 +75,7 @@ class _FriendRequestsSectionState extends ConsumerState<_FriendRequestsSection> 
       accept ? await service.acceptRequest(request.id) : await service.declineRequest(request.id);
       if (accept) {
         ref.invalidate(_friendsProvider);
+        ref.invalidate(friendDebtSummariesProvider);
         ref.invalidate(friendsCountProvider);
       }
       messenger.showSnackBar(SnackBar(
@@ -189,17 +190,33 @@ class _FriendsTab extends ConsumerWidget {
       ),
       data: (friends) {
         if (friends.isEmpty) return const _NoFriends();
+        final debts = ref.watch(friendDebtSummariesProvider);
+        final debtError = debts.hasError;
+        final debtByFriend = debts.value ?? const <String, FriendDebtSummary>{};
         return RefreshIndicator(
-          onRefresh: () => ref.refresh(_friendsProvider.future),
+          onRefresh: () async {
+            await Future.wait([
+              ref.refresh(_friendsProvider.future),
+              ref.refresh(friendDebtSummariesProvider.future),
+            ]);
+          },
           child: ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-            itemCount: friends.length,
+            itemCount: friends.length + (debtError ? 1 : 0),
             separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, i) => _FriendCard(
-              friend: friends[i],
-              palette: avatarPalette[i % avatarPalette.length],
-            ),
+            itemBuilder: (context, i) {
+              if (debtError && i == 0) {
+                return _DebtSummaryError(onRetry: () => ref.invalidate(friendDebtSummariesProvider));
+              }
+              final friendIndex = i - (debtError ? 1 : 0);
+              final friend = friends[friendIndex];
+              return _FriendCard(
+                friend: friend,
+                summary: debtByFriend[friend.id],
+                palette: avatarPalette[friendIndex % avatarPalette.length],
+              );
+            },
           ),
         );
       },
@@ -207,24 +224,68 @@ class _FriendsTab extends ConsumerWidget {
   }
 }
 
-class _FriendCard extends StatelessWidget {
-  const _FriendCard({required this.friend, required this.palette});
+class _DebtSummaryError extends StatelessWidget {
+  const _DebtSummaryError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: ListTile(
+          leading: const Icon(Icons.info_outline),
+          title: const Text('Chưa tải được tổng nợ bạn bè'),
+          trailing: IconButton(
+            tooltip: 'Thử lại',
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+          ),
+        ),
+      );
+}
+
+class _FriendCard extends ConsumerStatefulWidget {
+  const _FriendCard({required this.friend, required this.palette, this.summary});
 
   final Friend friend;
   final (Color, Color) palette;
+  final FriendDebtSummary? summary;
+
+  @override
+  ConsumerState<_FriendCard> createState() => _FriendCardState();
+}
+
+class _FriendCardState extends ConsumerState<_FriendCard> {
+  bool _reminding = false;
+  bool _reminded = false;
+
+  Future<void> _remind() async {
+    setState(() => _reminding = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(friendsServiceProvider).remindDebt(widget.friend.id);
+      if (mounted) setState(() => _reminded = true);
+      messenger.showSnackBar(const SnackBar(content: Text('Đã gửi lời nhắc trả nợ')));
+    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(userMessage(error))));
+    } finally {
+      if (mounted) setState(() => _reminding = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final friend = widget.friend;
+    final summary = widget.summary;
     final since = friend.friendDate;
     final initialBox = Container(
       width: 48,
       height: 48,
-      color: palette.$1,
+      color: widget.palette.$1,
       alignment: Alignment.center,
       child: Text(
         friend.displayName.isEmpty ? '?' : friend.displayName[0].toUpperCase(),
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: palette.$2),
+        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: widget.palette.$2),
       ),
     );
 
@@ -273,9 +334,46 @@ class _FriendCard extends StatelessWidget {
                     ],
                   ),
                 ],
+                if (summary != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    summary.friendOwesMe
+                        ? 'Bạn ấy nợ bạn ${formatVndForDisplay(summary.netAmount)}'
+                        : 'Bạn nợ bạn ấy ${formatVndForDisplay(BigInt.parse(summary.netAmount).abs().toString())}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: summary.friendOwesMe ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Text(
+                    'Qua ${summary.sharedGroups.length} nhóm chung',
+                    style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  ),
+                ],
               ],
             ),
           ),
+          if (summary?.friendOwesMe == true)
+            _reminding
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                : _reminded
+                    ? const Tooltip(
+                        message: 'Đã nhắc hôm nay',
+                        child: Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Icon(Icons.check_circle_outline),
+                        ),
+                      )
+                    : IconButton(
+                        tooltip: 'Nhắc nợ',
+                        onPressed: _remind,
+                        icon: const Icon(Icons.notifications_active_outlined),
+                        color: colorScheme.primary,
+                      ),
         ],
       ),
     );

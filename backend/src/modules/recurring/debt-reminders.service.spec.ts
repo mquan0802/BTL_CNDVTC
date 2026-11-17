@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { BalancesService } from 'src/modules/balances/balances.service';
+import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { EnqueueInput, NotificationsService } from 'src/modules/notifications/notifications.service';
 import { UsersService } from 'src/modules/users/users.service';
@@ -22,6 +23,7 @@ function makeHarness(
     execute: jest.fn().mockResolvedValue({ raw: freshUserIds.map((user_id) => ({ user_id })) })
   };
   const sendRepo = { createQueryBuilder: jest.fn(() => insertQuery) };
+  const memberRepo = { find: jest.fn().mockResolvedValue([]) };
   const balancesService = { getSettlementSuggestions: jest.fn().mockResolvedValue({ suggestions }) };
   const groupsService = {
     assertGroupWritable: jest.fn().mockResolvedValue(undefined),
@@ -42,6 +44,7 @@ function makeHarness(
   const notificationsService = { notifyAfterCommit: jest.fn<void, [() => Promise<EnqueueInput[]>]>() };
   const service = new DebtRemindersService(
     sendRepo as unknown as Repository<DebtReminderSendEntity>,
+    memberRepo as unknown as Repository<GroupMemberEntity>,
     balancesService as unknown as BalancesService,
     groupsService as unknown as GroupsService,
     usersService as unknown as UsersService,
@@ -129,8 +132,16 @@ function makePersonalHarness(
     execute: jest.fn().mockResolvedValue({ raw: (opts.fresh ?? []).map((debtor_member_id) => ({ debtor_member_id })) })
   };
   const personalRepo = {
-    find: jest.fn().mockResolvedValue((opts.remindedToday ?? []).map((debtorMemberId) => ({ debtorMemberId }))),
+    find: jest.fn().mockResolvedValue((opts.remindedToday ?? []).map((debtorUserId) => ({ debtorUserId }))),
     createQueryBuilder: jest.fn(() => insertQuery)
+  };
+  const memberRepo = {
+    find: jest.fn().mockResolvedValue([
+      { id: 'm-an', userId: 'u-an' },
+      { id: 'm-binh', userId: 'u-binh' },
+      { id: 'm-chi', userId: 'u-chi' },
+      { id: 'm-dung', userId: 'u-dung' }
+    ])
   };
   const balancesService = { getSettlementSuggestions: jest.fn().mockResolvedValue({ suggestions }) };
   const groupsService = {
@@ -158,6 +169,7 @@ function makePersonalHarness(
   const notificationsService = { notifyAfterCommit: jest.fn<void, [() => Promise<EnqueueInput[]>]>() };
   const service = new DebtRemindersService(
     {} as Repository<DebtReminderSendEntity>,
+    memberRepo as unknown as Repository<GroupMemberEntity>,
     balancesService as unknown as BalancesService,
     groupsService as unknown as GroupsService,
     usersService as unknown as UsersService,
@@ -195,7 +207,7 @@ describe('DebtRemindersService.listDebtors', () => {
   });
 
   it('đánh cờ remindedToday theo các dòng hôm nay của chính mình', async () => {
-    const { service, personalRepo } = makePersonalHarness(SUGGESTIONS, { remindedToday: ['m-chi'] });
+    const { service, personalRepo } = makePersonalHarness(SUGGESTIONS, { remindedToday: ['u-chi'] });
 
     const page = await service.listDebtors(AN, 1, 20, NOW);
 
@@ -205,7 +217,7 @@ describe('DebtRemindersService.listDebtors', () => {
       ['m-dung', false]
     ]);
     const [[query]] = personalRepo.find.mock.calls as [[{ where: Record<string, unknown> }]];
-    expect(query.where).toMatchObject({ creditorMemberId: 'm-an', sentOn: '2026-11-13' });
+    expect(query.where).toMatchObject({ creditorUserId: 'u-an', sentOn: '2026-11-13' });
   });
 
   it('không ai nợ mình: trang rỗng, không truy vấn bảng nhắc', async () => {
@@ -224,8 +236,20 @@ describe('DebtRemindersService.remindDebtors', () => {
 
     expect(result).toEqual({ sent: ['m-chi'], alreadyReminded: ['m-binh'], notOwing: ['m-an', 'm-x'] });
     expect(insertQuery.values).toHaveBeenCalledWith([
-      { creditorMemberId: 'm-an', debtorMemberId: 'm-chi', sentOn: '2026-11-13' },
-      { creditorMemberId: 'm-an', debtorMemberId: 'm-binh', sentOn: '2026-11-13' }
+      {
+        creditorMemberId: 'm-an',
+        debtorMemberId: 'm-chi',
+        creditorUserId: 'u-an',
+        debtorUserId: 'u-chi',
+        sentOn: '2026-11-13'
+      },
+      {
+        creditorMemberId: 'm-an',
+        debtorMemberId: 'm-binh',
+        creditorUserId: 'u-an',
+        debtorUserId: 'u-binh',
+        sentOn: '2026-11-13'
+      }
     ]);
   });
 

@@ -33,6 +33,40 @@ class Friend {
   }
 }
 
+class SharedDebtGroup {
+  const SharedDebtGroup({required this.id, required this.name});
+
+  final String id;
+  final String name;
+
+  factory SharedDebtGroup.fromJson(Map<String, dynamic> json) =>
+      SharedDebtGroup(id: json['id'] as String, name: json['name'] as String);
+}
+
+class FriendDebtSummary {
+  const FriendDebtSummary({
+    required this.friendId,
+    required this.netAmount,
+    required this.sharedGroups,
+  });
+
+  final String friendId;
+
+  /// Dương: bạn nợ mình; âm: mình nợ bạn. Giữ nguyên chuỗi để tránh mất độ chính xác.
+  final String netAmount;
+  final List<SharedDebtGroup> sharedGroups;
+
+  bool get friendOwesMe => BigInt.parse(netAmount) > BigInt.zero;
+
+  factory FriendDebtSummary.fromJson(Map<String, dynamic> json) => FriendDebtSummary(
+        friendId: json['friendId'] as String,
+        netAmount: json['netAmount'] as String,
+        sharedGroups: (json['sharedGroups'] as List<dynamic>)
+            .map((group) => SharedDebtGroup.fromJson(group as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
 /// Gọi API bạn bè (`/friends`).
 class FriendsService {
   FriendsService({required Dio dio}) : _dio = dio;
@@ -47,6 +81,45 @@ class FriendsService {
     if (data is! List) return const [];
     return data.whereType<Map<String, dynamic>>().map(Friend.fromJson).toList();
   }
+
+  /// Tổng nợ trực tiếp với bạn bè; đọc tiếp mọi trang vì màn bạn bè cần ghép số dư theo từng người.
+  Future<Map<String, FriendDebtSummary>> getDebtSummaries() async {
+    final summaries = <String, FriendDebtSummary>{};
+    final seenCursors = <String>{};
+    String? cursor;
+
+    do {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/friends/debt-summary',
+        queryParameters: {'limit': 100, if (cursor != null) 'cursor': cursor},
+      );
+      final page = response.data?['data'];
+      if (page is! Map<String, dynamic> || page['items'] is! List) {
+        throw const FormatException('Phản hồi tổng nợ bạn bè không hợp lệ');
+      }
+
+      for (final item in page['items'] as List<dynamic>) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('Một dòng tổng nợ bạn bè không hợp lệ');
+        }
+        final summary = FriendDebtSummary.fromJson(item);
+        summaries[summary.friendId] = summary;
+      }
+
+      final nextCursor = page['nextCursor'];
+      if (nextCursor != null && nextCursor is! String) {
+        throw const FormatException('Cursor tổng nợ bạn bè không hợp lệ');
+      }
+      cursor = nextCursor as String?;
+      if (cursor != null && !seenCursors.add(cursor)) {
+        throw const FormatException('Cursor tổng nợ bạn bè bị lặp');
+      }
+    } while (cursor != null);
+
+    return summaries;
+  }
+
+  Future<void> remindDebt(String friendId) => _dio.post<void>('/friends/$friendId/remind-debt');
 
   /// Xem trước tài khoản từ link kết bạn, trước khi gửi lời mời.
   Future<Friend> previewFriendLink(String userId) async {
@@ -92,6 +165,11 @@ class FriendRequest {
 final friendRequestsProvider = FutureProvider.autoDispose<List<FriendRequest>>((ref) {
   ref.refetchOnReconnect();
   return ref.watch(friendsServiceProvider).getIncomingRequests();
+});
+
+final friendDebtSummariesProvider = FutureProvider.autoDispose<Map<String, FriendDebtSummary>>((ref) {
+  ref.refetchOnReconnect();
+  return ref.watch(friendsServiceProvider).getDebtSummaries();
 });
 
 final friendsServiceProvider = Provider<FriendsService>((ref) {

@@ -138,9 +138,9 @@ String notificationTypeLabel(String type) => notificationTypeLabels[type] ?? typ
 
 /// Màn mở khi bấm vào một thông báo; `null` = không có màn đích (thông báo hệ thống).
 /// Thông báo khoản chi (có `expenseId`) mở nhóm rồi mở luôn bảng chi tiết khoản đó;
-/// lời mời kết bạn mở tab Bạn bè, nơi chấp nhận / từ chối.
+/// lời mời kết bạn và nhắc nợ xuyên nhóm mở tab Bạn bè.
 String? routeForNotification(Map<String, String> data) {
-  if (data['type'] == 'FRIEND_REQUEST') return AppRoute.friends;
+  if (data['type'] == 'FRIEND_REQUEST' || data['friendId']?.isNotEmpty == true) return AppRoute.friends;
   final groupId = data['groupId'];
   if (groupId == null || groupId.isEmpty) return null;
   final expenseId = data['expenseId'];
