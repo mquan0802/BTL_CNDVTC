@@ -12,6 +12,8 @@ import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/cache/sync_api.dart';
 import 'package:group_expense/core/offline/cache/sync_models.dart';
 import 'package:group_expense/features/balances/data/balances_service.dart';
+import 'package:group_expense/features/balances/domain/settlement_detail.dart';
+import 'package:group_expense/features/balances/presentation/payment_qr_screen.dart';
 import 'package:group_expense/features/balances/presentation/settlement_plan_screen.dart';
 import 'package:group_expense/features/balances/presentation/settlement_providers.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
@@ -89,6 +91,19 @@ class _QrActiveBalancesService extends BalancesService {
       Future.error(DioException(
         requestOptions: RequestOptions(path: '/'),
         error: const ApiException(statusCode: 409, errorCode: 'PAYMENT_QR_ACTIVE', message: message),
+      ));
+}
+
+/// Máy chủ từ chối mở dòng QR vì người nhận chưa thiết lập tài khoản nhận tiền.
+class _NoPayoutBalancesService extends BalancesService {
+  _NoPayoutBalancesService() : super(dio: Dio());
+
+  @override
+  Future<SettlementDetail> createSelfPay(String groupId, {required String toMemberId, required String amount}) =>
+      Future.error(DioException(
+        requestOptions: RequestOptions(path: '/'),
+        error: const ApiException(
+            statusCode: 400, errorCode: 'PAYEE_PAYOUT_ACCOUNT_MISSING', message: 'Người nhận chưa thiết lập tài khoản nhận tiền'),
       ));
 }
 
@@ -295,6 +310,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(_QrActiveBalancesService.message), findsOneWidget);
+    });
+
+    testWidgets('người nhận chưa có tài khoản ngân hàng: báo lý do, không mở màn QR', (tester) async {
+      await pump(tester, staleReverse, service: _NoPayoutBalancesService());
+      await tester.tap(find.text('Thanh toán'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Người nhận chưa thiết lập tài khoản nhận tiền trong Hồ sơ.'), findsOneWidget);
+      expect(find.byType(PaymentQrScreen), findsNothing);
     });
   });
 

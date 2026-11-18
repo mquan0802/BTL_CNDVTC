@@ -1,3 +1,7 @@
+import { BusinessException } from 'src/common/exceptions/business.exception';
+import { VIETQR_BANKS } from 'src/modules/users/constants/vietqr-banks.constant';
+import type { PayoutAccount } from 'src/modules/users/interfaces';
+import { PaymentErrorCode } from './constants/payment-error-code.constant';
 /**
  * Dựng chuỗi VietQR chuẩn EMVCo (Merchant Presented QR), quét được bằng app
  * ngân hàng thật — spec Mục 4.7: "bắt buộc quét thật được, vì tiền là tiền
@@ -66,4 +70,22 @@ export function buildVietQrPayload(p: BuildVietQrParams): string {
     '6304'; // tag + length của chính trường CRC, giá trị tính ngay dưới
 
   return payloadWithoutCrc + crc16CcittFalse(payloadWithoutCrc);
+}
+
+/**
+ * Tài khoản người nhận đủ để dựng VietQR, hoặc ném lỗi nghiệp vụ nói rõ vì sao không. Dùng chung cho lúc mở dòng
+ * thanh toán QR (`createSelfPay`, chặn trước khi ghi) và lúc sinh mã (`PaymentIntentsService`).
+ */
+export function qrPayeeAccount(payout: PayoutAccount | null): Omit<BuildVietQrParams, 'amount' | 'referenceCode'> {
+  if (!payout) {
+    throw new BusinessException(
+      PaymentErrorCode.PAYEE_PAYOUT_ACCOUNT_MISSING,
+      'Người nhận chưa thiết lập tài khoản nhận tiền'
+    );
+  }
+  const bank = VIETQR_BANKS.find((b) => b.code === payout.bankCode);
+  if (!bank) {
+    throw new BusinessException(PaymentErrorCode.UNSUPPORTED_BANK, 'Ngân hàng của người nhận chưa được hỗ trợ VietQR');
+  }
+  return { bankBin: bank.bin, accountNumber: payout.accountNumber, accountName: payout.accountName };
 }

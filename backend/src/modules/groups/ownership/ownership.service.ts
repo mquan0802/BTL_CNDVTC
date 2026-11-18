@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
@@ -6,6 +6,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { LedgerTargetType } from '../../ledger/constants/ledger-target-type.constant';
 import { LedgerEntryType } from '../../ledger/enums/ledger-entry-type.enum';
 import { LedgerService } from '../../ledger/ledger.service';
+import { GroupErrorCode } from '../constants/group-error-code.constant';
 import { GroupMemberRole } from '../constants/group-member-role.constant';
 import { GroupMemberEntity } from '../entities/group-member.entity';
 import { GroupsService } from '../groups.service';
@@ -55,6 +56,12 @@ export class OwnershipService {
 
   @Transactional()
   async leaveGroup(groupId: string, membership: GroupMemberEntity): Promise<void> {
+    // Tập thành viên của nhóm ẩn là khoá `member_key` — rời nhóm sẽ làm khoá nói sai sự thật.
+    const group = await this.groupsService.findGroupOrThrow(groupId);
+    if (group.kind === 'HIDDEN') {
+      throw new BusinessException(GroupErrorCode.GROUP_HIDDEN, 'Không thể rời sổ nợ riêng', HttpStatus.CONFLICT);
+    }
+
     await this.balanceChecker.assertMemberZero(groupId, membership.id);
 
     if (membership.role === GroupMemberRole.OWNER) {

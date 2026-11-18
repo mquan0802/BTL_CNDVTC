@@ -6,6 +6,7 @@ import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/balances/presentation/payables_screen.dart';
 import '../../features/bank_listener/presentation/bank_listener_screen.dart';
+import '../../features/debt_book/presentation/debt_book_screen.dart';
 import '../../features/friends/presentation/friends_screen.dart';
 import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
@@ -59,8 +60,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             currentIndex = 1;
           } else if (location.startsWith(AppRoute.friends)) {
             currentIndex = 2;
-          } else if (location.startsWith(AppRoute.profile)) {
+          } else if (location.startsWith(AppRoute.debtBook)) {
             currentIndex = 3;
+          } else if (location.startsWith(AppRoute.profile)) {
+            currentIndex = 4;
           }
 
           return MainShell(
@@ -74,6 +77,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                 case 2:
                   GoRouter.of(context).go(AppRoute.friends);
                 case 3:
+                  GoRouter.of(context).go(AppRoute.debtBook);
+                case 4:
                   GoRouter.of(context).go(AppRoute.profile);
               }
             },
@@ -95,6 +100,17 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: AppRoute.friends,
             name: 'friends',
             builder: (context, state) => const FriendsScreen(),
+          ),
+          GoRoute(
+            path: AppRoute.debtBook,
+            name: 'debt-book',
+            builder: (context, state) => const DebtBookScreen(),
+          ),
+          // Sổ nợ riêng mở bằng màn chi tiết nhóm sẵn có; nằm dưới /debt-book để tab "Sổ nợ" vẫn sáng.
+          GoRoute(
+            path: '${AppRoute.debtBook}/:id',
+            name: 'debt-book-group',
+            builder: (context, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: AppRoute.profile,
@@ -223,4 +239,5 @@ class AppRoute {
   static const String syncStatus = '/sync-status';
   static const String notificationSettings = '/notification-settings';
   static const String payables = '/payables';
+  static const String debtBook = '/debt-book';
 }

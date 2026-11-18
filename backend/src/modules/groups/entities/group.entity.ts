@@ -18,6 +18,14 @@ export class GroupEntity {
   @Column({ name: 'currency_code', type: 'varchar', length: 3, default: 'VND' })
   currencyCode: string;
 
+  /** GROUP = nhóm thường; HIDDEN = nhóm ẩn của tab "Sổ nợ" (không có chủ nhóm, không hiện trong danh sách nhóm). */
+  @Column({ type: 'varchar', length: 10, default: 'GROUP' })
+  kind: 'GROUP' | 'HIDDEN';
+
+  /** Chỉ nhóm ẩn: user_id các thành viên sắp tăng, nối dấu phẩy — khoá duy nhất của nhóm ẩn. */
+  @Column({ name: 'member_key', type: 'text', nullable: true })
+  memberKey: string | null;
+
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy: string;
 

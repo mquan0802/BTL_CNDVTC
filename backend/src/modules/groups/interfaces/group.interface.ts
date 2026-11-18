@@ -34,5 +34,6 @@ export interface MyGroupSummary extends GroupSummary {
 }
 
 export interface GroupDetail extends GroupSummary {
+  kind: 'GROUP' | 'HIDDEN';
   members: GroupMemberSummary[];
 }

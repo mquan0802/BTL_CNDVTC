@@ -5,19 +5,16 @@ import { BalancesService } from './balances.service';
 
 const GROUPS = [
   { myMemberId: 'me-a', groupId: 'g-a', groupName: 'Đà Lạt' },
-  { myMemberId: 'me-b', groupId: 'g-b', groupName: 'Phòng trọ' }
+  { myMemberId: 'me-b', groupId: 'g-b', groupName: 'Phòng trọ' },
+  { myMemberId: 'me-c', groupId: 'g-c', groupName: 'Cà phê' }
 ];
 
-const SUGGESTIONS: Record<string, { fromMemberId: string; toMemberId: string; amount: string }[]> = {
-  'g-a': [
-    { fromMemberId: 'me-a', toMemberId: 'm-ha', amount: '200000' },
-    // Người khác nợ mình — không được hiện.
-    { fromMemberId: 'm-x', toMemberId: 'me-a', amount: '999000' }
-  ],
-  'g-b': [
-    { fromMemberId: 'me-b', toMemberId: 'm-minh', amount: '150000' },
-    { fromMemberId: 'me-b', toMemberId: 'm-lan', amount: '200000' }
-  ]
+/** Số dư từng nhóm; thuật toán gợi ý thật chạy trên đây. */
+const BALANCES: Record<string, Record<string, string>> = {
+  'g-a': { 'me-a': '-200000', 'm-ha': '200000' },
+  'g-b': { 'me-b': '-350000', 'm-lan': '200000', 'm-minh': '150000' },
+  // Người khác nợ mình — không được hiện trong "Bạn cần trả".
+  'g-c': { 'me-c': '999000', 'm-x': '-999000' }
 };
 
 const PROFILES = [
@@ -27,7 +24,7 @@ const PROFILES = [
 ];
 
 /** `memberRepo.query` giả: câu lấy nhóm trả GROUPS, câu lấy tên trả các hồ sơ được hỏi. */
-function makeService(groups = GROUPS) {
+function makeService(groups = GROUPS, balances = BALANCES) {
   const query = jest.fn((sql: string, params: unknown[]): Promise<unknown[]> => {
     if (sql.includes('JOIN groups')) return Promise.resolve(groups);
     if (sql.includes('JOIN users')) {
@@ -38,8 +35,8 @@ function makeService(groups = GROUPS) {
   });
   const service = new BalancesService({ query } as unknown as Repository<GroupMemberEntity>, {} as UsersService);
   jest
-    .spyOn(service, 'getSettlementSuggestions')
-    .mockImplementation((groupId: string) => Promise.resolve({ suggestions: SUGGESTIONS[groupId] ?? [] }));
+    .spyOn(service, 'getBalancesForGroups')
+    .mockImplementation((ids: string[]) => Promise.resolve(new Map(ids.map((id) => [id, balances[id] ?? {}]))));
   return { service, query };
 }
 
@@ -108,17 +105,50 @@ describe('BalancesService.listMyPayables', () => {
     });
   });
 
-  it('bất biến: totalAmount bằng đúng số dư âm của mình (thuật toán gợi ý thật)', async () => {
-    const { service } = makeService([{ myMemberId: 'me-a', groupId: 'g-a', groupName: 'Đà Lạt' }]);
-    (service.getSettlementSuggestions as jest.Mock).mockRestore();
-    jest.spyOn(service, 'getBalances').mockResolvedValue({ 'me-a': '-300000', 'm-ha': '200000', 'm-lan': '100000' });
+  it('bất biến: totalAmount bằng đúng số dư âm của mình', async () => {
+    const { service } = makeService([GROUPS[1]]);
 
     const page = await service.listMyPayables('u-me', 1, 20);
 
-    expect(page.totalAmount).toBe('300000');
-    expect(page.items.map((i) => [i.memberId, i.amount])).toEqual([
-      ['m-ha', '200000'],
-      ['m-lan', '100000']
+    expect(page.totalAmount).toBe('350000');
+  });
+});
+
+describe('BalancesService.computeFriendDebts', () => {
+  it('cộng nợ theo gợi ý qua mọi nhóm; nhóm mình cân bằng thì người khác nợ nhau không tính cho mình', async () => {
+    const members = [
+      { id: 'me-a', groupId: 'g-a', userId: 'u-me' },
+      { id: 'x-a', groupId: 'g-a', userId: 'u-x' },
+      { id: 'me-b', groupId: 'g-b', userId: 'u-me' },
+      { id: 'x-b', groupId: 'g-b', userId: 'u-x' },
+      { id: 'y-b', groupId: 'g-b', userId: 'u-y' }
+    ];
+    const find = jest.fn().mockResolvedValue(members);
+    const service = new BalancesService({ find } as unknown as Repository<GroupMemberEntity>, {} as UsersService);
+    jest.spyOn(service, 'getBalancesForGroups').mockResolvedValue(
+      new Map([
+        ['g-a', { 'me-a': '300', 'x-a': '-300' }],
+        // Mình cân bằng; Y nợ X — không phải việc của mình.
+        ['g-b', { 'me-b': '0', 'x-b': '500', 'y-b': '-500' }]
+      ])
+    );
+
+    const totals = await service.computeFriendDebts('u-me', [
+      { groupId: 'g-a', groupName: 'A', myMemberId: 'me-a' },
+      { groupId: 'g-b', groupName: 'B', myMemberId: 'me-b' }
     ]);
+
+    expect(totals.map((t) => [t.friendId, t.netAmount, t.groups.map((g) => g.id)])).toEqual([
+      ['u-x', '300', ['g-a', 'g-b']],
+      ['u-y', '0', ['g-b']]
+    ]);
+  });
+
+  it('không ở nhóm nào: rỗng, không truy vấn', async () => {
+    const find = jest.fn();
+    const service = new BalancesService({ find } as unknown as Repository<GroupMemberEntity>, {} as UsersService);
+
+    await expect(service.computeFriendDebts('u-me', [])).resolves.toEqual([]);
+    expect(find).not.toHaveBeenCalled();
   });
 });

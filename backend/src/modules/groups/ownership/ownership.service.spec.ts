@@ -27,13 +27,17 @@ function makeMember(overrides: Partial<GroupMemberEntity> = {}): GroupMemberEnti
 describe('OwnershipService', () => {
   let service: OwnershipService;
   let memberRepo: jest.Mocked<Pick<Repository<GroupMemberEntity>, 'findOne' | 'save' | 'count'>>;
-  let groupsService: jest.Mocked<Pick<GroupsService, 'getGroupDetail' | 'archiveGroup'>>;
+  let groupsService: jest.Mocked<Pick<GroupsService, 'getGroupDetail' | 'archiveGroup' | 'findGroupOrThrow'>>;
   let ledgerService: jest.Mocked<Pick<LedgerService, 'append'>>;
   let balanceChecker: jest.Mocked<BalanceChecker>;
 
   beforeEach(() => {
     memberRepo = { findOne: jest.fn(), save: jest.fn(), count: jest.fn() };
-    groupsService = { getGroupDetail: jest.fn(), archiveGroup: jest.fn() };
+    groupsService = {
+      getGroupDetail: jest.fn(),
+      archiveGroup: jest.fn(),
+      findGroupOrThrow: jest.fn().mockResolvedValue({ id: 'group-1', kind: 'GROUP' })
+    };
     ledgerService = { append: jest.fn() };
     balanceChecker = {
       assertAllZero: jest.fn(),
@@ -76,6 +80,7 @@ describe('OwnershipService', () => {
         status: 'ACTIVE',
         myRole: 'MEMBER',
         joinApproval: 'REQUIRED',
+        kind: 'GROUP',
         members: [],
         labels: []
       });
@@ -98,6 +103,15 @@ describe('OwnershipService', () => {
   });
 
   describe('leaveGroup', () => {
+    it('từ chối rời nhóm ẩn: rời sẽ phá khoá member_key của sổ nợ', async () => {
+      groupsService.findGroupOrThrow.mockResolvedValue({ id: 'group-1', kind: 'HIDDEN' } as never);
+
+      await expect(service.leaveGroup('group-1', makeMember({ role: 'MEMBER' }))).rejects.toMatchObject({
+        errorCode: 'GROUP_HIDDEN'
+      });
+      expect(memberRepo.save).not.toHaveBeenCalled();
+    });
+
     it('rejects leaving when the balance is not zero', async () => {
       balanceChecker.assertMemberZero.mockRejectedValue(new BusinessException('MEMBER_HAS_BALANCE', 'còn nợ'));
 

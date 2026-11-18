@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/features/balances/data/balances_service.dart';
 import 'package:group_expense/features/balances/domain/settlement_detail.dart';
 import 'package:group_expense/features/balances/presentation/payment_qr_screen.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../support/offline_fakes.dart';
 
@@ -165,18 +166,15 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.text('Mã đã hết hạn'), findsAtLeastNWidgets(1));
+      expect(find.text('Mã QR đã hết hạn'), findsOneWidget);
+      expect(find.byType(QrImageView), findsNothing); // không để lộ QR cũ dưới lớp phủ
       expect(find.textContaining('BTL7K3M4X'), findsNothing); // mã cũ không còn hiện
 
-      // Trước khi mở dialog, chỉ có một "Tạo mã mới" (nút trong lớp phủ QR).
+      // Mã đã hết hạn: bấm là tạo luôn, không hỏi lại qua dialog.
       await tester.tap(find.text('Tạo mã mới'));
       await tester.pump();
-
-      // Dialog xác nhận mở — giờ có hai "Tạo mã mới" (nút phủ QR + nút trong dialog).
-      // Lấy đúng nút trong AlertDialog.
-      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Tạo mã mới')));
       await tester.pump();
-      await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing);
 
       expect(service.calls, contains('createPaymentIntent s1 refresh=true'));
       expect(find.textContaining('BTL999999'), findsOneWidget);

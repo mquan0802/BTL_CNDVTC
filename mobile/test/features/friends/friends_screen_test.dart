@@ -83,7 +83,8 @@ void main() {
         Friend(id: 'u1', displayName: 'An', avatarUrl: null),
         Friend(id: 'u2', displayName: 'Bình', avatarUrl: null),
       ],
-      debtSummaries: {
+      const [],
+      {
         'u1': const FriendDebtSummary(
           friendId: 'u1',
           netAmount: '125000',
@@ -108,6 +109,25 @@ void main() {
     expect(fake.reminded, ['u1']);
     expect(find.text('Đã gửi lời nhắc trả nợ'), findsOneWidget);
     expect(find.byTooltip('Đã nhắc hôm nay'), findsOneWidget);
+  });
+
+  testWidgets('máy chủ báo đã nhắc hôm nay: mở lại màn vẫn hiện đã nhắc, không còn nút nhắc', (tester) async {
+    final fake = _FakeFriends(
+      const [Friend(id: 'u1', displayName: 'An', avatarUrl: null)],
+      const [],
+      {
+        'u1': const FriendDebtSummary(
+          friendId: 'u1',
+          netAmount: '125000',
+          sharedGroups: [SharedDebtGroup(id: 'g1', name: 'Nhóm 1')],
+          remindedToday: true,
+        ),
+      },
+    );
+    await openFriends(tester, fake.friends, fake: fake);
+
+    expect(find.byTooltip('Đã nhắc hôm nay'), findsOneWidget);
+    expect(find.byTooltip('Nhắc nợ'), findsNothing);
   });
 
   FriendRequest request(String id, String name) =>

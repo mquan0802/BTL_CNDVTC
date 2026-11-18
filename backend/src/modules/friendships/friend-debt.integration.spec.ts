@@ -3,6 +3,8 @@ import { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { FriendDebtService } from 'src/modules/friendships/friend-debt.service';
+import { FriendshipsService } from 'src/modules/friendships/friendships.service';
+import { FRIEND_NOTIFICATION_DISPATCHER } from 'src/modules/friendships/interfaces/friend-notification-dispatcher.interface';
 import {
   createIntegrationModule,
   eventually,
@@ -19,7 +21,9 @@ describe('FriendDebtService — tích hợp Postgres thật', () => {
   const seeded = { groupIds: [] as string[], userIds: [] as string[] };
 
   beforeAll(async () => {
-    moduleRef = await createIntegrationModule({ providers: [FriendDebtService] });
+    moduleRef = await createIntegrationModule({
+      providers: [FriendDebtService, FriendshipsService, { provide: FRIEND_NOTIFICATION_DISPATCHER, useValue: {} }]
+    });
     ds = moduleRef.get(DataSource);
     expenses = moduleRef.get(ExpensesService);
     debt = moduleRef.get(FriendDebtService);
@@ -33,6 +37,10 @@ describe('FriendDebtService — tích hợp Postgres thật', () => {
     if (seeded.groupIds.length > 0) {
       await ds.query(`DELETE FROM settlements WHERE group_id = ANY($1::uuid[])`, [seeded.groupIds]);
     }
+    // friendships khoá ngoại RESTRICT tới users: không xoá trước thì purgeSeeded hỏng và để lại rác trên DB dùng chung.
+    await ds.query(`DELETE FROM friendships WHERE user_low_id = ANY($1::uuid[]) OR user_high_id = ANY($1::uuid[])`, [
+      seeded.userIds
+    ]);
     await purgeSeeded(ds, seeded);
     seeded.groupIds.length = 0;
     seeded.userIds.length = 0;
@@ -69,10 +77,10 @@ describe('FriendDebtService — tích hợp Postgres thật', () => {
     );
   }
 
-  it('cộng đúng hai chiều, chỉ settlement COMPLETED dùng actualAmount; nhóm lưu trữ chỉ còn trong sharedGroups', async () => {
+  it('cộng đúng hai chiều, chỉ settlement COMPLETED dùng actualAmount; nhóm lưu trữ có trong sharedGroups', async () => {
     const active = await group(3);
     const [me, friend, other] = active.userIds;
-    const [meMember, friendMember] = active.memberIds;
+    const [meMember, friendMember, otherMember] = active.memberIds;
     await addFriend(me, friend);
 
     await seedExpense(expenses, {
@@ -91,8 +99,9 @@ describe('FriendDebtService — tích hợp Postgres thật', () => {
     });
     await addSettlement(active.groupId, friendMember, meMember, '30', 'COMPLETED', '25');
     await addSettlement(active.groupId, meMember, friendMember, '5', 'COMPLETED');
+    // Chưa COMPLETED thì không tính. Mỗi cặp chỉ được một thanh toán đang mở (UQ_settlements_pending_pair).
     await addSettlement(active.groupId, friendMember, meMember, '500', 'PENDING');
-    await addSettlement(active.groupId, meMember, friendMember, '500', 'AWAITING_CONFIRMATION');
+    await addSettlement(active.groupId, meMember, otherMember, '500', 'AWAITING_CONFIRMATION');
 
     const archived = await ds.query<{ id: string }[]>(
       `INSERT INTO groups (name, created_by, status) VALUES ('Nhóm lưu trữ', $1, 'ARCHIVED') RETURNING id`,
@@ -100,21 +109,12 @@ describe('FriendDebtService — tích hợp Postgres thật', () => {
     );
     const archivedGroupId = archived[0].id;
     seeded.groupIds.push(archivedGroupId);
-    const archivedMembers = await ds.query<{ id: string; userId: string }[]>(
-      `INSERT INTO group_members (group_id, user_id, role)
-       VALUES ($1, $2, 'OWNER'), ($1, $3, 'MEMBER')
-       RETURNING id, user_id AS "userId"`,
-      [archivedGroupId, me, friend]
-    );
-    const archivedMe = archivedMembers.find((member) => member.userId === me);
-    const archivedFriend = archivedMembers.find((member) => member.userId === friend);
-    await seedExpense(expenses, {
-      groupId: archivedGroupId,
-      payerUserId: me,
-      payerMemberId: archivedMe.id,
-      participantMemberIds: [archivedMe.id, archivedFriend.id],
-      amount: '2000'
-    });
+    // QT-09: nhóm chỉ lưu trữ được khi mọi số dư bằng 0, nên gợi ý ở đây rỗng — chỉ góp mặt trong sharedGroups.
+    await ds.query(`INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'OWNER'), ($1, $3, 'MEMBER')`, [
+      archivedGroupId,
+      me,
+      friend
+    ]);
 
     const page = await debt.list(me, 20);
     expect(page.items).toHaveLength(1);
@@ -135,18 +135,19 @@ describe('FriendDebtService — tích hợp Postgres thật', () => {
     const [me, friendA, friendB, zeroFriend] = g.userIds;
     const [meMember, memberA, memberB] = g.memberIds;
     await Promise.all([addFriend(me, friendA), addFriend(me, friendB), addFriend(me, zeroFriend)]);
+    // Tôi trả hộ A 200 và B 100 → gợi ý: A trả tôi 200, B trả tôi 100; zeroFriend không dính gì.
     await seedExpense(expenses, {
       groupId: g.groupId,
       payerUserId: me,
       payerMemberId: meMember,
-      participantMemberIds: [meMember, memberA],
+      participantMemberIds: [memberA],
       amount: '200'
     });
     await seedExpense(expenses, {
       groupId: g.groupId,
-      payerUserId: friendB,
-      payerMemberId: memberB,
-      participantMemberIds: [meMember, memberB],
+      payerUserId: me,
+      payerMemberId: meMember,
+      participantMemberIds: [memberB],
       amount: '100'
     });
 
@@ -158,7 +159,41 @@ describe('FriendDebtService — tích hợp Postgres thật', () => {
 
     expect(allItems.map((item) => item.friendId).sort()).toEqual([friendA, friendB].sort());
     expect(new Set(allItems.map((item) => item.friendId)).size).toBe(2);
+    expect(Object.fromEntries(allItems.map((item) => [item.friendId, item.netAmount]))).toEqual({
+      [friendA]: '200',
+      [friendB]: '100'
+    });
     expect(page2.nextCursor).toBeNull();
+  });
+
+  it('không còn nợ ảo: nợ đi theo gợi ý thanh toán, trả theo gợi ý xong thì về 0 ở mọi người', async () => {
+    // Tôi (B) trả hộ A 100; C trả hộ tôi 100 → số dư A −100, tôi 0, C +100 → gợi ý: A trả thẳng C 100.
+    const g = await group(3);
+    const [me, a, c] = g.userIds;
+    const [meMember, memberA, memberC] = g.memberIds;
+    await Promise.all([addFriend(me, a), addFriend(me, c), addFriend(c, a)]);
+    await seedExpense(expenses, {
+      groupId: g.groupId,
+      payerUserId: me,
+      payerMemberId: meMember,
+      participantMemberIds: [memberA],
+      amount: '100'
+    });
+    await seedExpense(expenses, {
+      groupId: g.groupId,
+      payerUserId: c,
+      payerMemberId: memberC,
+      participantMemberIds: [meMember],
+      amount: '100'
+    });
+
+    // Cách cộng song phương cũ sẽ hiện "A nợ tôi 100" và "tôi nợ C 100" — giờ tôi không dính khoản nào.
+    expect((await debt.list(me, 20)).items).toEqual([]);
+    expect((await debt.list(c, 20)).items.map((i) => [i.friendId, i.netAmount])).toEqual([[a, '100']]);
+
+    await addSettlement(g.groupId, memberA, memberC, '100', 'COMPLETED');
+    expect((await debt.list(c, 20)).items).toEqual([]);
+    expect((await debt.list(a, 20)).items).toEqual([]);
   });
 
   it('nhắc được bạn hiện nợ; nhắc lần hai trong ngày trả 429', async () => {

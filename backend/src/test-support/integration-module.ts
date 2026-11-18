@@ -19,6 +19,8 @@ import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupEntity } from 'src/modules/groups/entities/group.entity';
 import { FriendshipEntity } from 'src/modules/friendships/entities/friendship.entity';
+import { FriendRequestEntity } from 'src/modules/friendships/entities/friend-request.entity';
+import { GroupSettingsEntity } from 'src/modules/groups/entities/group-settings.entity';
 import { GroupLabelEntity } from 'src/modules/groups/entities/group-label.entity';
 import { GroupLabelMapEntity } from 'src/modules/groups/entities/group-label-map.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
@@ -74,6 +76,8 @@ const ENTITIES = [
   GroupMemberEntity,
   GroupEntity,
   FriendshipEntity,
+  GroupSettingsEntity,
+  FriendRequestEntity,
   GroupLabelEntity,
   GroupLabelMapEntity,
   LedgerEntryEntity,

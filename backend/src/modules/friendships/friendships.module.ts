@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BalancesModule } from '../balances/balances.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PersonalDebtReminderEntity } from '../recurring/entities/personal-debt-reminder.entity';
 import { UsersModule } from '../users/users.module';
@@ -15,7 +16,8 @@ import { NotificationsFriendNotificationDispatcher } from './providers/notificat
   imports: [
     TypeOrmModule.forFeature([FriendshipEntity, FriendRequestEntity, PersonalDebtReminderEntity]),
     UsersModule,
-    NotificationsModule
+    NotificationsModule,
+    BalancesModule
   ],
   controllers: [FriendshipsController],
   providers: [

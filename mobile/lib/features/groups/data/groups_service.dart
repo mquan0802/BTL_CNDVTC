@@ -91,6 +91,7 @@ class GroupDetail {
     required this.myRole,
     required this.joinApproval,
     required this.members,
+    this.kind = 'GROUP',
   });
 
   final String id;
@@ -101,8 +102,12 @@ class GroupDetail {
   final String joinApproval;
   final List<GroupMember> members;
 
+  /// 'GROUP' = nhóm thường; 'HIDDEN' = sổ nợ riêng của tab "Sổ nợ" (ẩn mọi thao tác quản trị).
+  final String kind;
+
   bool get isOwner => myRole == 'OWNER';
   bool get requiresJoinApproval => joinApproval != 'AUTO';
+  bool get isHidden => kind == 'HIDDEN';
 
   GroupDetail copyWith({String? joinApproval}) {
     return GroupDetail(
@@ -113,6 +118,7 @@ class GroupDetail {
       myRole: myRole,
       joinApproval: joinApproval ?? this.joinApproval,
       members: members,
+      kind: kind,
     );
   }
 
@@ -128,6 +134,8 @@ class GroupDetail {
           .whereType<Map<String, dynamic>>()
           .map(GroupMember.fromJson)
           .toList(),
+      // Bản lưu ngoại tuyến từ trước khi có trường này không có `kind` — coi là nhóm thường.
+      kind: json['kind'] as String? ?? 'GROUP',
     );
   }
 
@@ -139,6 +147,7 @@ class GroupDetail {
         'myRole': myRole,
         'joinApproval': joinApproval,
         'members': [for (final m in members) m.toJson()],
+        'kind': kind,
       };
 }
 

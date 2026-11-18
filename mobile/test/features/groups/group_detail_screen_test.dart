@@ -306,6 +306,13 @@ void main() {
     expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
   });
 
+  testWidgets('nhóm ẩn (Sổ nợ) không có nút Cấu hình nhóm', (tester) async {
+    final hidden = GroupDetail.fromJson({...groupDetail().toJson(), 'myRole': 'MEMBER', 'kind': 'HIDDEN'});
+    await _pumpScreen(tester, detail: hidden);
+
+    expect(find.byTooltip('Cấu hình nhóm'), findsNothing);
+  });
+
   testWidgets('bấm cấu hình rồi Link nhóm mở bảng deep link', (tester) async {
     await _pumpScreen(tester, detail: groupDetail());
 
