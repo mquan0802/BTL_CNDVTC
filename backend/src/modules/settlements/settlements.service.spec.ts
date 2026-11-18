@@ -9,6 +9,7 @@ import { GroupsService } from 'src/modules/groups/groups.service';
 import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
 import { EnqueueInput, NotificationsService } from 'src/modules/notifications/notifications.service';
+import { UsersService } from 'src/modules/users/users.service';
 import { SettlementEntity } from './entities/settlement.entity';
 import { SettlementsService } from './settlements.service';
 
@@ -66,6 +67,9 @@ export async function buildService() {
   const expenses = { lockAllActiveExpenses: jest.fn().mockResolvedValue(2) };
   const ledger = { appendAfterCommit: jest.fn() };
   const notifications = { notifyAfterCommit: jest.fn() };
+  const users = {
+    getPayoutAccount: jest.fn().mockResolvedValue({ bankCode: 'MB', accountNumber: '0123456789', accountName: 'A' })
+  };
 
   const moduleRef = await Test.createTestingModule({
     providers: [
@@ -75,11 +79,12 @@ export async function buildService() {
       { provide: BalancesService, useValue: balances },
       { provide: ExpensesService, useValue: expenses },
       { provide: LedgerService, useValue: ledger },
-      { provide: NotificationsService, useValue: notifications }
+      { provide: NotificationsService, useValue: notifications },
+      { provide: UsersService, useValue: users }
     ]
   }).compile();
 
-  return { service: moduleRef.get(SettlementsService), repo, groups, balances, expenses, ledger, notifications };
+  return { service: moduleRef.get(SettlementsService), repo, groups, balances, expenses, ledger, notifications, users };
 }
 
 describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
@@ -163,6 +168,40 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
         [A.memberId, B.memberId]
       ]);
       expect(where[0].status).toEqual(In(['PENDING', 'AWAITING_CONFIRMATION']));
+    });
+  });
+
+  describe('createSelfPay — người nhận phải nhận được tiền qua QR trước khi mở dòng PENDING', () => {
+    it('người nhận chưa thiết lập tài khoản → báo PAYEE_PAYOUT_ACCOUNT_MISSING, không tạo dòng nào', async () => {
+      const { service, balances, repo, users } = await buildService();
+      balances.getBalances.mockResolvedValue(balancesOf);
+      users.getPayoutAccount.mockResolvedValue(null);
+
+      await expect(
+        service.createSelfPay(memberOf(B), { toMemberId: A.memberId, amount: '30000' })
+      ).rejects.toMatchObject({ errorCode: 'PAYEE_PAYOUT_ACCOUNT_MISSING' });
+      expect(users.getPayoutAccount).toHaveBeenCalledWith(A.userId);
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('ngân hàng của người nhận không tạo được VietQR → báo UNSUPPORTED_BANK, không tạo dòng nào', async () => {
+      const { service, balances, repo, users } = await buildService();
+      balances.getBalances.mockResolvedValue(balancesOf);
+      users.getPayoutAccount.mockResolvedValue({ bankCode: 'KHONG_TON_TAI', accountNumber: '1', accountName: 'A' });
+
+      await expect(
+        service.createSelfPay(memberOf(B), { toMemberId: A.memberId, amount: '30000' })
+      ).rejects.toMatchObject({ errorCode: 'UNSUPPORTED_BANK' });
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('trả ngoài hệ thống (createManual) không cần tài khoản nhận tiền', async () => {
+      const { service, balances, repo, users } = await buildService();
+      balances.getBalances.mockResolvedValue(balancesOf);
+      users.getPayoutAccount.mockResolvedValue(null);
+
+      await service.createManual(memberOf(B), { toMemberId: A.memberId, amount: '30000' });
+      expect(repo.save).toHaveBeenCalled();
     });
   });
 

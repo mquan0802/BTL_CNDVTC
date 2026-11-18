@@ -13,6 +13,8 @@ import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum
 import { LedgerService } from 'src/modules/ledger/ledger.service';
 import { formatVnd } from 'src/modules/notifications/notification-text';
 import { NotificationsService } from 'src/modules/notifications/notifications.service';
+import { qrPayeeAccount } from 'src/modules/payments/vietqr';
+import { UsersService } from 'src/modules/users/users.service';
 import { SettlementErrorCode } from './constants/settlement-error-code.constant';
 import { CreateSettlementDto } from './dto/create-settlement.dto';
 import { SettlementEntity } from './entities/settlement.entity';
@@ -44,7 +46,8 @@ export class SettlementsService {
     private readonly balancesService: BalancesService,
     private readonly expensesService: ExpensesService,
     private readonly ledgerService: LedgerService,
-    private readonly notificationsService: NotificationsService
+    private readonly notificationsService: NotificationsService,
+    private readonly usersService: UsersService
   ) {}
 
   /** Người trả bấm "Tôi đã chuyển" — tạo thẳng dòng AWAITING_CONFIRMATION. */
@@ -87,6 +90,7 @@ export class SettlementsService {
 
     await this.assertNoOpenSettlement(groupId, payerMemberId, payeeMemberId);
     await this.assertWithinLimit(groupId, payerMemberId, payeeMemberId, amount);
+    if (kind === 'pay') await this.assertPayeeCanReceiveQr(groupId, payeeMemberId);
 
     const saved = await this.saveNewSettlement(
       this.settlementRepo.create({
@@ -377,6 +381,16 @@ export class SettlementsService {
       throw new BusinessException(SettlementErrorCode.INVALID_SETTLEMENT_AMOUNT, 'Số tiền phải lớn hơn 0');
     }
     return amount;
+  }
+
+  /**
+   * Dòng PENDING của luồng QR chỉ có nghĩa khi sinh được mã. Không chặn ở đây thì dòng vẫn được tạo, màn QR mới
+   * báo lỗi, và dòng mồ côi đó giữ chỗ "một thanh toán đang mở mỗi cặp" (QT-18) cho tới khi có người hủy tay.
+   */
+  private async assertPayeeCanReceiveQr(groupId: string, payeeMemberId: string): Promise<void> {
+    const payee = (await this.groupsService.getActiveMembers(groupId)).find((m) => m.id === payeeMemberId);
+    if (!payee) return; // assertCounterparty đã kiểm người nhận còn trong nhóm
+    qrPayeeAccount(await this.usersService.getPayoutAccount(payee.userId));
   }
 
   private async assertCounterparty(membership: GroupMemberEntity, toMemberId: string): Promise<void> {

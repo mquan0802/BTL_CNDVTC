@@ -1,6 +1,15 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/core/network/dio_client.dart';
+// ImagePickerPlatform không được image_picker xuất lại; gói này đã có sẵn qua image_picker.
+// ignore: depend_on_referenced_packages
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:group_expense/core/offline/cache/group_sync_engine.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
@@ -49,6 +58,28 @@ class _NoopEngine implements GroupSyncEngine {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FakePicker extends ImagePickerPlatform {
+  _FakePicker([Uint8List? bytes])
+      : bytes = bytes ??
+            base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+
+  final Uint8List bytes;
+
+  @override
+  Future<XFile?> getImageFromSource({required ImageSource source, ImagePickerOptions options = const ImagePickerOptions()}) async =>
+      XFile.fromData(bytes, name: 'hoa-don.png');
+}
+
+/// Mạng rớt đúng lúc tải ảnh lên.
+class _NoNetworkAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) =>
+      throw DioException(requestOptions: options, type: DioExceptionType.connectionError);
+
+  @override
+  void close({bool force = false}) {}
+}
+
 final _members = [
   GroupMember(id: 'm1', userId: 'u1', displayName: 'An', avatarUrl: null, role: 'OWNER', joinedAt: DateTime.utc(2026)),
   GroupMember(id: 'm2', userId: 'u2', displayName: 'Bình', avatarUrl: null, role: 'MEMBER', joinedAt: DateTime.utc(2026)),
@@ -76,6 +107,7 @@ void main() {
     String? conflictLocalId,
     String? compensateLocalId,
     String? groupId = 'g1',
+    List<Override> extra = const [],
   }) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1.0;
@@ -91,6 +123,7 @@ void main() {
           networkStatusProvider.overrideWith((offline || serverDown) ? _Offline.new : _Online.new),
           deviceOnlineProvider.overrideWith(offline ? _DeviceOffline.new : _DeviceOnline.new),
           clockOffsetProvider.overrideWithValue(ClockOffset(deviceNow: () => DateTime.utc(2026, 11, 11))),
+          ...extra,
         ],
         child: MaterialApp(
           home: Builder(
@@ -193,6 +226,35 @@ void main() {
     final button = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Chọn ảnh'));
     expect(button.onPressed, isNull);
     expect(find.text('Cần mạng để đính kèm ảnh — có thể thêm sau khi đồng bộ'), findsOneWidget);
+  });
+
+  testWidgets('chọn ảnh lúc có mạng, tải ảnh thất bại khi lưu → báo gỡ ảnh, không xếp hàng, giữ màn', (tester) async {
+    ImagePickerPlatform.instance = _FakePicker();
+    final dio = Dio(BaseOptions(baseUrl: 'http://test.local'))..httpClientAdapter = _NoNetworkAdapter();
+    await pump(tester, offline: false, extra: [dioProvider.overrideWithValue(dio)]);
+
+    await tester.ensureVisible(find.text('Chọn ảnh'));
+    await tester.tap(find.text('Chọn ảnh'));
+    await tester.pumpAndSettle();
+    await fillAndSave(tester);
+
+    expect(find.textContaining('Không tải được ảnh hóa đơn'), findsOneWidget);
+    expect(find.textContaining('Gỡ ảnh'), findsOneWidget);
+    expect(await outbox.pending('u1'), isEmpty);
+    expect(sender.flushes, 0);
+    expect(find.text('Lưu khoản chi'), findsOneWidget);
+  });
+
+  testWidgets('chọn ảnh quá 5MB → báo ngay lúc chọn, không giữ ảnh', (tester) async {
+    ImagePickerPlatform.instance = _FakePicker(Uint8List(5 * 1024 * 1024 + 1));
+    await pump(tester, offline: false);
+
+    await tester.ensureVisible(find.text('Chọn ảnh'));
+    await tester.tap(find.text('Chọn ảnh'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ảnh vượt quá giới hạn 5MB, chọn ảnh khác'), findsOneWidget);
+    expect(find.text('Chọn ảnh'), findsOneWidget);
   });
 
   testWidgets('ngoại tuyến, nhóm chưa từng tải về máy → báo cần mạng thay vì quay mãi', (tester) async {

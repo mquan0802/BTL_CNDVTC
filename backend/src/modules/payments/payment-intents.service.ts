@@ -4,12 +4,11 @@ import { IsNull, QueryFailedError, Repository } from 'typeorm';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { SettlementsService } from 'src/modules/settlements/settlements.service';
-import { VIETQR_BANKS } from 'src/modules/users/constants/vietqr-banks.constant';
 import { UsersService } from 'src/modules/users/users.service';
 import { PaymentErrorCode } from './constants/payment-error-code.constant';
 import { PaymentIntentEntity } from './entities/payment-intent.entity';
 import { generateReferenceCode } from './reference-code';
-import { buildVietQrPayload } from './vietqr';
+import { buildVietQrPayload, qrPayeeAccount } from './vietqr';
 
 const MAX_REFCODE_ATTEMPTS = 5;
 
@@ -90,22 +89,7 @@ export class PaymentIntentsService {
     const payeeMember = members.find((m) => m.id === payeeMemberId);
     if (!payeeMember) throw new NotFoundException('Không tìm thấy người nhận');
 
-    const payout = await this.usersService.getPayoutAccount(payeeMember.userId);
-    if (!payout) {
-      throw new BusinessException(
-        PaymentErrorCode.PAYEE_PAYOUT_ACCOUNT_MISSING,
-        'Người nhận chưa thiết lập tài khoản nhận tiền'
-      );
-    }
-
-    const bank = VIETQR_BANKS.find((b) => b.code === payout.bankCode);
-    if (!bank) {
-      throw new BusinessException(
-        PaymentErrorCode.UNSUPPORTED_BANK,
-        'Ngân hàng của người nhận chưa được hỗ trợ VietQR'
-      );
-    }
-    return { bankBin: bank.bin, accountNumber: payout.accountNumber, accountName: payout.accountName };
+    return qrPayeeAccount(await this.usersService.getPayoutAccount(payeeMember.userId));
   }
 
   /**

@@ -2,7 +2,7 @@
 
 Đồ án môn Lập trình di động — Học viện Ngân hàng.
 
-Ứng dụng đã chạy được các luồng chính: đăng nhập, nhóm, khoản chi với 4 kiểu chia, số dư và kế hoạch thanh toán, VietQR kèm tự động ghi nhận chuyển khoản, thông báo đẩy, chế độ ngoại tuyến và các màn quản trị. Tiến độ chi tiết ở mục [Tiến độ dự án](#tiến-độ-dự-án).
+Ứng dụng đã chạy được các luồng chính: đăng nhập, kết bạn, nhóm (mời, duyệt, xóa thành viên), khoản chi với 4 kiểu chia và chi tiêu định kỳ, số dư và kế hoạch thanh toán, VietQR kèm tự động ghi nhận chuyển khoản, nhắc nợ, thông báo đẩy, chế độ ngoại tuyến có xử lý xung đột và các màn quản trị. Tiến độ chi tiết ở mục [Tiến độ dự án](#tiến-độ-dự-án).
 
 ---
 
@@ -14,7 +14,17 @@
 | [mobile/](mobile/) | Ứng dụng di động | Flutter 3.47 · Riverpod · go_router · Dio |
 | [backend/docker-compose.yml](backend/docker-compose.yml) | PostgreSQL 17 và Redis 7 cho môi trường phát triển | Docker |
 
-Bản đặc tả thiết kế đầy đủ nằm ở [docs/superpowers/specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md](docs/superpowers/specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md).
+### Tài liệu
+
+| Tài liệu | Nội dung |
+|---|---|
+| [docs/thiet-ke-tong-the.md](docs/thiet-ke-tong-the.md) | **Thiết kế tổng thể** — gom mọi bản thiết kế đã chốt thành một file, chia theo phân hệ |
+| [docs/superpowers/specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md](docs/superpowers/specs/2026-09-01-quan-ly-chi-tieu-nhom-design.md) | Đặc tả thiết kế hệ thống gốc (vấn đề, phạm vi, lõi tính toán, quy tắc nghiệp vụ QT-xx) |
+| [docs/superpowers/specs/](docs/superpowers/specs/) | Từng bản thiết kế chi tiết theo tính năng, lược đồ CSDL ([schema.md](docs/superpowers/specs/schema.md)) |
+| [docs/chuc-nang-he-thong.md](docs/chuc-nang-he-thong.md) | Chức năng người dùng đã dùng được, cách dùng, lưu ý |
+| [docs/kiem-thu-giao-dien.md](docs/kiem-thu-giao-dien.md) | Kịch bản kiểm thử bằng tay trên ứng dụng |
+| [docs/luong-dong-bo-ngoai-tuyen.md](docs/luong-dong-bo-ngoai-tuyen.md) | Luồng đồng bộ ngoại tuyến |
+| [route-authorization-matrix.md](route-authorization-matrix.md), [security-review.md](security-review.md) | Ma trận phân quyền API, báo cáo rà soát bảo mật |
 
 ---
 
@@ -52,6 +62,10 @@ npm run start:dev
 
 Nếu thiếu biến môi trường, ứng dụng sẽ **không khởi động** và in ra đúng biến nào đang thiếu. Đây là cố ý, để lỗi cấu hình lộ ra ngay chứ không ẩn nấp tới lúc chạy thật.
 
+Tạo tài khoản thử nghiệm (đăng nhập bằng email/mật khẩu, không cần Google) bằng `npm run seed:user`.
+
+> **Log tập trung (tùy chọn).** Điền `BETTER_STACK_SOURCE_TOKEN` và `BETTER_STACK_INGESTING_HOST` thì log từ mức cảnh báo trở lên được gửi lên Better Stack — chỉ khi `NODE_ENV=production`. Bỏ trống thì chỉ ghi ra console như thường.
+
 ### 4. Chạy ứng dụng di động
 
 ```bash
@@ -74,48 +88,48 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3000/api/v1
 
 ---
 
-## Bộ khung có sẵn những gì
+## Cấu trúc mã nguồn
 
 ### Backend
 
 ```
 backend/src/
-├── config/
-│   ├── configuration.ts        # Gom biến môi trường thành cấu hình có kiểu
-│   └── env.validation.ts       # Kiểm tra biến môi trường lúc khởi động (Joi)
-├── database/
-│   ├── database.module.ts      # Kết nối PostgreSQL, tự nạp entity của các module
-│   ├── data-source.ts          # DataSource cho TypeORM CLI (migration)
-│   └── migrations/             # Nơi chứa migration
-├── common/
-│   ├── exceptions/
-│   │   └── business.exception.ts   # Ngoại lệ nghiệp vụ kèm mã lỗi ổn định
-│   ├── filters/
-│   │   └── all-exceptions.filter.ts # Chuẩn hóa mọi phản hồi lỗi
-│   ├── interceptors/
-│   │   └── logging.interceptor.ts   # Ghi log request kèm thời gian xử lý
-│   ├── logger/
-│   │   └── app-logger.service.ts    # Logger JSON ở production, dễ đọc ở dev
-│   └── middleware/
-│       └── request-id.middleware.ts # Gắn mã truy vết cho mỗi request
-├── health/                     # Endpoint kiểm tra sức khỏe
-├── app.module.ts               # Nơi đăng ký các module nghiệp vụ
-└── main.ts                     # Khởi động, CORS, ValidationPipe, Swagger
+├── config/          # Biến môi trường có kiểu + kiểm tra lúc khởi động (Joi)
+├── database/        # Kết nối PostgreSQL, data-source cho CLI, 49 migration, seed
+├── common/          # Ngoại lệ nghiệp vụ, filter lỗi, logger (kèm Better Stack), guard,
+│                    # interceptor, middleware mã truy vết, tiền tệ BigInt, phân trang
+├── shared/          # Module dùng chung: Cloudinary, logger (Winston + Better Stack), tiện ích Swagger
+├── health/          # Endpoint kiểm tra sức khỏe
+├── modules/         # 17 module nghiệp vụ:
+│   ├── auth         #   đăng nhập Google/email, JWT, làm mới phiên, giới hạn 10 lần/phút
+│   ├── users        #   hồ sơ, tài khoản nhận tiền, danh sách ngân hàng, "Bạn cần trả"
+│   ├── friendships  #   kết bạn, lời mời
+│   ├── groups       #   nhóm, thành viên, link/QR mời, duyệt yêu cầu vào nhóm, nhãn nhóm
+│   ├── expenses     #   khoản chi, 4 kiểu chia, khóa lạc quan, Idempotency-Key
+│   ├── balances     #   số dư, gợi ý thanh toán ít lần chuyển nhất
+│   ├── settlements  #   thanh toán hai bước
+│   ├── payments     #   VietQR, cổng lắng nghe thông báo ngân hàng, cấu hình ngân hàng
+│   ├── recurring    #   chi tiêu định kỳ, nhắc nợ theo lịch và nhắc nợ cá nhân
+│   ├── notifications#   cổng thông báo: hộp thư, đẩy FCM, cài đặt, thông báo hệ thống
+│   ├── sync         #   kéo thay đổi cho chế độ ngoại tuyến
+│   ├── ledger       #   nhật ký nhóm
+│   ├── statistics   #   thống kê
+│   ├── admin        #   cài đặt ứng dụng, kênh chia sẻ
+│   ├── feedback     #   phản hồi người dùng
+│   ├── app-links    #   trang trung gian mở app từ link https
+│   └── upload       #   tải ảnh lên Cloudinary
+├── app.module.ts
+└── main.ts          # Khởi động, CORS, ValidationPipe, Swagger
 ```
 
 ### Mobile
 
 ```
 mobile/lib/
-├── core/
-│   ├── config/app_config.dart          # Địa chỉ API và các cờ cấu hình
-│   ├── logging/app_logger.dart         # Logger có phân mức, tự tắt ở bản phát hành
-│   ├── network/
-│   │   ├── dio_client.dart             # Dio dùng chung kèm interceptor
-│   │   └── api_exception.dart          # Ngoại lệ thống nhất cho lỗi API
-│   ├── router/app_router.dart          # Định tuyến go_router
-│   └── theme/app_theme.dart            # Chủ đề sáng và tối
-├── features/                           # Mỗi người một thư mục tính năng tại đây
+├── core/       # cấu hình, Dio + interceptor phiên, go_router, theme, logger,
+│               # offline/ (kho Hive, hàng đợi ghi, đồng bộ, xung đột), privacy/ (ẩn số tiền), widgets dùng chung
+├── features/   # admin, app_settings, auth, balances, bank_listener, expenses, feedback, friends,
+│               # groups, home, notifications, profile, recurring, search, share_channels, sync
 └── main.dart
 ```
 
@@ -123,39 +137,40 @@ mobile/lib/
 
 ## Tiến độ dự án
 
-*Cập nhật 2026-11-10.* Đối chiếu mã nguồn với 18 phân hệ trong [docs/tasks/phan-viec-day-du.csv](docs/tasks/phan-viec-day-du.csv). Mô tả từng chức năng đã dùng được nằm ở [docs/chuc-nang-he-thong.md](docs/chuc-nang-he-thong.md); kịch bản kiểm thử giao diện ở [docs/kiem-thu-giao-dien.md](docs/kiem-thu-giao-dien.md).
+*Cập nhật 2026-11-16.* Đối chiếu mã nguồn với 18 phân hệ trong [docs/tasks/phan-viec-day-du.csv](docs/tasks/phan-viec-day-du.csv). Mô tả từng chức năng đã dùng được nằm ở [docs/chuc-nang-he-thong.md](docs/chuc-nang-he-thong.md); kịch bản kiểm thử giao diện ở [docs/kiem-thu-giao-dien.md](docs/kiem-thu-giao-dien.md).
 
-> Cột *Trạng thái* trong sheet phân việc đang lệch với mã nguồn (vd. 11, 12.8–12.11, 14.11–14.14 ghi *Chưa bắt đầu* dù đã chạy được). Bảng dưới đây lấy theo mã nguồn.
+> Cột *Trạng thái* trong sheet phân việc đang lệch với mã nguồn (vd. 12.8–12.11, 14.11–14.14 ghi *Chưa bắt đầu* dù đã chạy được; 06.13 ghi *Hoàn thành* dù đã tạm ngưng). Bảng dưới đây lấy theo mã nguồn.
 
 **Ký hiệu:** ✅ xong · 🟡 xong một phần · ⬜ chưa làm
 
 | Phân hệ | Backend | Mobile | Còn thiếu |
 |---|---|---|---|
 | 01. Xác thực | ✅ | ✅ | Nút đăng xuất mọi thiết bị (API đã có); quên/đổi mật khẩu |
-| 02. Hồ sơ & tài khoản nhận tiền | ✅ | ✅ | Ngôn ngữ, tiền tệ, trợ giúp, điều khoản mới có giao diện |
-| 03. Nhóm, thành viên, nhật ký | ✅ | 🟡 | Giao diện đổi tên/ảnh, lưu trữ nhóm, xóa thành viên, xem nhật ký cũ hơn; lưu *loại nhóm* |
-| 04. Quản trị | 🟡 | 🟡 | API danh sách/khóa người dùng; giao diện quản trị kênh thông báo |
-| 05. Khoản chi & 4 kiểu chia | 🟡 | 🟡 | Màn chi tiết, xóa, danh mục; **chi tiêu định kỳ** (backend có bản đầu, đang thiết kế lại — [spec](docs/superpowers/specs/2026-11-10-chi-tieu-dinh-ky-hien-trang.md)) |
-| 06. Số dư & thanh toán | ✅ | 🟡 | Lịch sử thanh toán; nhắc nợ cá nhân (yêu cầu thanh toán tay đang tạm ngưng) |
-| 07. Kết bạn & mời nhóm | ✅ | 🟡 | Gửi/nhận lời mời, mở deep link, quét QR, duyệt yêu cầu vào nhóm |
+| 02. Hồ sơ & tài khoản nhận tiền | ✅ | ✅ | Ngôn ngữ, trợ giúp, điều khoản mới có giao diện |
+| 03. Nhóm, thành viên, nhật ký | ✅ | 🟡 | Giao diện đổi tên/ảnh, lưu trữ nhóm, xem nhật ký cũ hơn; lưu *loại nhóm* |
+| 04. Quản trị | 🟡 | 🟡 | API danh sách người dùng (API khóa/mở khóa đã có); giao diện quản lý người dùng và quản trị kênh thông báo |
+| 05. Khoản chi & 4 kiểu chia | ✅ | 🟡 | Danh mục; sửa phần chữ của khoản đã khóa trên giao diện |
+| 06. Số dư & thanh toán | ✅ | 🟡 | Màn lịch sử thanh toán |
+| 07. Kết bạn & mời nhóm | ✅ | 🟡 | Quét QR ngay trong ứng dụng (camera điện thoại đã quét được) |
 | 08. Tổng nợ song phương | ⬜ | ⬜ | Toàn bộ |
 | 09. Nhãn nhóm | ✅ | ⬜ | Toàn bộ giao diện |
 | 10. Tìm kiếm & lọc | ✅ | ✅ | Lọc theo danh mục |
 | 11. Thống kê | ✅ | ⬜ | Tab Thống kê và biểu đồ |
 | 12. Cổng lắng nghe ngân hàng & VietQR | ✅ | ✅ | Hiển thị phần thiếu/thừa khi số thực nhận lệch |
-| 13. Ngoại tuyến | 🟡 | 🟡 | Màn hàng đợi tổng hợp, xử lý xung đột (đang làm) |
-| 14. Thông báo đẩy | ✅ | ✅ | Phát loại *nhắc nợ* và *nhắc chi tiêu định kỳ* |
+| 13. Ngoại tuyến | ✅ | ✅ | Đồng bộ khi ứng dụng đã tắt hẳn |
+| 14. Thông báo đẩy | ✅ | ✅ | — |
 | 15. Xuất CSV/PDF & lưu trữ | 🟡 | ⬜ | Xuất bảng kê; lưu trữ nhóm trong cài đặt nhóm (API đã có) |
-| 16. Hiệu năng & bảo mật | 🟡 | — | Kiểm thử tải, báo cáo P95; đã có [ma trận phân quyền](route-authorization-matrix.md) và [báo cáo bảo mật](security-review.md) |
+| 16. Hiệu năng & bảo mật | 🟡 | — | Kiểm thử tải, báo cáo P95. Đã có giới hạn đăng nhập, log tập trung, [ma trận phân quyền](route-authorization-matrix.md) và [báo cáo bảo mật](security-review.md) |
 | 17. Kiểm thử tích hợp | 🟡 | 🟡 | Hồi quy toàn bộ, CI xanh trước khi đóng cổng |
 | 18. Báo cáo, slide, demo | — | — | Chưa bắt đầu |
 
-Màn **Trang chủ** vẫn hiện số liệu minh họa (tổng số dư, tên, ảnh đại diện) và tab **Activity** là màn giữ chỗ.
+**Mới từ 2026-11-10:** Trang chủ số liệu thật kèm màn **Bạn cần trả**; thanh tab tiếng Việt (Trang chủ · Nhóm · Bạn bè · Hồ sơ); nhận/chấp nhận lời mời kết bạn; duyệt yêu cầu vào nhóm, xem và xóa thành viên; **nhắc nợ cá nhân** cho mọi thành viên (thay nút nhắc nợ của chủ nhóm); bảng chi tiết khoản chi và xem hóa đơn phóng to; Kế hoạch thanh toán chỉ hiện khoản có mình; giao diện *Theo hệ thống*; ẩn/hiện số tiền; thông báo hệ thống có nháp và hẹn giờ; tài khoản nhận tiền chỉ chọn ngân hàng đã cấu hình đọc thông báo; giới hạn 10 lần đăng nhập/phút; log tập trung Better Stack.
 
 ### Hạ tầng
 
-- 16 module backend trong `backend/src/modules/`, 45 migration.
+- 17 module backend trong `backend/src/modules/`, 49 migration.
 - CI GitHub Actions: backend lint → test → build, mobile analyze → test. Triển khai Render và build Android chỉ chạy khi biến `ENABLE_DEPLOY=true`.
+- Log: JSON ở production, dễ đọc ở dev; tùy chọn đẩy log từ mức cảnh báo lên Better Stack.
 
 ---
 
@@ -222,12 +237,10 @@ flutter build apk        # Đóng gói APK (cần Android SDK)
 
 Thứ tự theo mức ảnh hưởng tới người dùng; mục nào backend đã có API thì chỉ còn làm giao diện.
 
-1. **Trang chủ dùng số liệu thật** (tổng số dư, tên, ảnh đại diện) — màn đầu tiên giảng viên nhìn thấy.
-2. **Khép vòng kết bạn và vào nhóm**: mở deep link, quét QR, màn nhận lời mời, duyệt yêu cầu vào nhóm.
-3. **Tab Thống kê** — backend đã đủ API.
-4. **Màn chi tiết và xóa khoản chi.**
-5. **Lưu trữ / đổi tên nhóm, xóa thành viên.**
-6. **Nhãn nhóm.**
-7. **Nhắc nợ** thay cho yêu cầu thanh toán tay đã tạm ngưng.
-8. Chi tiêu định kỳ, tổng nợ song phương, xuất CSV/PDF — còn thiếu cả backend.
-9. Phân hệ 18: kịch bản demo, seed dữ liệu demo, báo cáo, slide.
+1. **Tab Thống kê** — backend đã đủ API.
+2. **Lưu trữ / đổi tên nhóm** — backend đã có API.
+3. **Lịch sử thanh toán.**
+4. **Nhãn nhóm.**
+5. Quét QR trong ứng dụng, nút đăng xuất mọi thiết bị.
+6. Tổng nợ song phương, xuất CSV/PDF — còn thiếu cả backend.
+7. Phân hệ 18: kịch bản demo, seed dữ liệu demo, báo cáo, slide.

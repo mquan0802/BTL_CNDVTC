@@ -738,7 +738,18 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     try {
       String? receiptUrl;
       if (_pickedReceipt != null) {
-        receiptUrl = await _uploadReceipt(_pickedReceipt!);
+        // Ảnh cần mạng ngay, khoản chi thì không (vào hàng đợi): báo riêng để người dùng
+        // biết gỡ ảnh là lưu được, thay vì một câu lỗi chung như thể cả khoản chi hỏng.
+        try {
+          receiptUrl = await _uploadReceipt(_pickedReceipt!);
+        } on Object catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('Không tải được ảnh hóa đơn: ${userMessage(e)}. '
+                    'Gỡ ảnh để lưu ngay, thêm ảnh sau khi có mạng.')));
+          }
+          return;
+        }
       }
 
       if (!_isEditing) {
@@ -965,12 +976,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   /// không gọi tạo khoản chi nếu ảnh không lên được.
   Future<String> _uploadReceipt(({String name, Uint8List bytes}) file) async {
     final dio = ref.read(dioProvider);
-    final bytes = file.bytes;
-    if (bytes.length > 5 * 1024 * 1024) {
-      throw Exception('Ảnh vượt quá giới hạn 5MB');
-    }
     final formData = FormData.fromMap({
-      'file': MultipartFile.fromBytes(bytes, filename: file.name),
+      'file': MultipartFile.fromBytes(file.bytes, filename: file.name),
     });
     final response =
         await dio.post<Map<String, dynamic>>('/upload/image', data: formData);
@@ -985,6 +992,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     return url;
   }
 
+  /// Trần của máy chủ cho `/upload/image`; kiểm ngay lúc chọn để báo đúng lý do.
+  static const _maxReceiptBytes = 5 * 1024 * 1024;
+
   /// Chỉ chọn ảnh cục bộ — KHÔNG upload ở đây. Upload trễ tới lúc bấm Lưu
   /// (Task 8), để không sinh ảnh mồ côi trên Cloudinary nếu người dùng
   /// chọn ảnh rồi không lưu khoản chi.
@@ -995,6 +1005,11 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     if (file == null) return;
     final bytes = await file.readAsBytes();
     if (!mounted) return;
+    if (bytes.length > _maxReceiptBytes) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ảnh vượt quá giới hạn 5MB, chọn ảnh khác')));
+      return;
+    }
     setState(() => _pickedReceipt = (name: file.name, bytes: bytes));
   }
 
