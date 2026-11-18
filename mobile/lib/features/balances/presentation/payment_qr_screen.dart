@@ -111,21 +111,24 @@ class _PaymentQrScreenState extends ConsumerState<PaymentQrScreen> {
   bool get _isExpired => _remaining != null && _remaining! <= Duration.zero;
 
   Future<void> _confirmRefresh() async {
-    final confirmed = await showDialog<bool>(
+    // Mã đã hết hạn thì không còn gì để "mất" — lời nhắc "đã chuyển thì đừng tạo mới" nằm sẵn trên thẻ.
+    if (!_isExpired) {
+      final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Tạo mã mới?'),
-        content: const Text(
-          'Mã QR hiện tại sẽ không còn được hệ thống coi là đang chờ thanh toán. '
-          'Nếu bạn đã chuyển tiền bằng mã này, KHÔNG cần tạo mã mới.',
+        builder: (context) => AlertDialog(
+          title: const Text('Tạo mã mới?'),
+          content: const Text(
+            'Mã QR hiện tại sẽ không còn được hệ thống coi là đang chờ thanh toán. '
+            'Nếu bạn đã chuyển tiền bằng mã này, KHÔNG cần tạo mã mới.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Tạo mã mới')),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Tạo mã mới')),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+      );
+      if (confirmed != true) return;
+    }
     setState(() => _refreshing = true);
     try {
       await _loadIntent(ref.read(balancesServiceProvider).createPaymentIntent(widget.settlementId, refresh: true));
@@ -201,68 +204,82 @@ class _PaymentQrScreenState extends ConsumerState<PaymentQrScreen> {
     );
   }
 
-  List<Widget> _qrBlock(PaymentIntent intent, ColorScheme scheme) => [
-        Stack(
-          alignment: Alignment.center,
+  /// Thay hẳn chỗ QR (không phủ mờ lên mã cũ): QR và mã tham chiếu đã hết hạn không nên lộ ra
+  /// cho người trả quét/ghi nhầm.
+  Widget _expiredPanel(ColorScheme scheme) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
           children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: scheme.outlineVariant),
-              ),
-              child: QrImageView(data: intent.qrPayload, size: 240),
+            CircleAvatar(
+              radius: 32,
+              backgroundColor: scheme.secondaryContainer,
+              child: Icon(Icons.timer_off_outlined, size: 32, color: scheme.onSecondaryContainer),
             ),
-            if (_isExpired)
-              Container(
-                width: 272,
-                height: 272,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.75),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text('Mã đã hết hạn', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: _refreshing ? null : _confirmRefresh,
-                      child: _refreshing
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Text('Tạo mã mới'),
-                    ),
-                  ],
-                ),
+            const SizedBox(height: 16),
+            const Text('Mã QR đã hết hạn', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text(
+              'Mã chỉ dùng được trong thời gian ngắn để tránh chuyển nhầm. '
+              'Tạo mã mới để tiếp tục thanh toán.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.tonalIcon(
+                onPressed: _refreshing ? null : _confirmRefresh,
+                icon: _refreshing
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.refresh_rounded),
+                label: const Text('Tạo mã mới'),
               ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Đã chuyển bằng mã cũ? Không cần tạo mã mới — bấm "Tôi đã chuyển khoản" bên dưới.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (_remaining != null)
-          _isExpired
-              ? Text('Mã đã hết hạn', style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600))
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Hết hạn sau ${_formatRemaining(_remaining!)}',
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: _refreshing ? null : _confirmRefresh,
-                      child: Text('Tạo mã mới', style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
-                    ),
-                  ],
+      );
+
+  List<Widget> _qrBlock(PaymentIntent intent, ColorScheme scheme) => _isExpired
+      ? [_expiredPanel(scheme)]
+      : [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: QrImageView(data: intent.qrPayload, size: 240),
+          ),
+          const SizedBox(height: 12),
+          if (_remaining != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Hết hạn sau ${_formatRemaining(_remaining!)}',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
-        // Mã tham chiếu của intent đã hết hạn không còn nên đưa cho người trả dùng —
-        // ẩn cùng lúc với QR để tránh vừa che QR vừa hiện mã cũ bên dưới.
-        if (!_isExpired) ...[
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: _refreshing ? null : _confirmRefresh,
+                  child: Text('Tạo mã mới', style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
           const SizedBox(height: 4),
           Text('Quét mã bằng app ngân hàng để chuyển khoản', style: TextStyle(color: scheme.onSurfaceVariant)),
           const SizedBox(height: 4),
@@ -288,8 +305,7 @@ class _PaymentQrScreenState extends ConsumerState<PaymentQrScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
-        ],
-      ];
+        ];
 
   /// Thay chỗ QR khi thanh toán đã rời PENDING — không để người trả quét lại một mã đã trả.
   Widget _statusPanel(ColorScheme scheme) {
