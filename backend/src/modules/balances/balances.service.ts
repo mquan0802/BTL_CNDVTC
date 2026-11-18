@@ -1,8 +1,14 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { formatMoney, MoneyString, parseMoney, suggestSettlements as suggestSettlementsMoney } from 'src/common/money';
+import {
+  formatMoney,
+  MoneyString,
+  parseMoney,
+  SettlementSuggestion,
+  suggestSettlements as suggestSettlementsMoney
+} from 'src/common/money';
 import { BalanceChecker } from 'src/modules/groups/interfaces/balance-checker.interface';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { UsersService } from 'src/modules/users/users.service';
@@ -12,6 +18,7 @@ import {
   PayablePageDto,
   SettlementSuggestionsResponseDto
 } from './dto/balances.dto';
+import { aggregateFriendDebts, FriendDebtGroupRow, FriendDebtTotal } from './friend-debts';
 
 const BALANCE_ERRORS = {
   NON_ZERO_BALANCES: 'NON_ZERO_BALANCES',
@@ -104,21 +111,22 @@ export class BalancesService implements BalanceChecker {
         WHERE gm.user_id = $1 AND gm.left_at IS NULL`,
       [userId]
     );
-    // ponytail: mỗi nhóm một truy vấn số dư; người ở hàng trăm nhóm thì gộp thành một câu GROUP BY group_id, member_id.
-    const perGroup = await Promise.all(
-      groups.map(async (g) => {
-        const { suggestions } = await this.getSettlementSuggestions(g.groupId);
-        return suggestions
+    const balancesByGroup = await this.getBalancesForGroups(groups.map((g) => g.groupId));
+    const rows = groups
+      .flatMap((g) => {
+        const balances = balancesByGroup.get(g.groupId) ?? {};
+        // Chỉ người có số dư âm mới đứng ở phía trả trong gợi ý — nhóm mình không âm thì khỏi chạy thuật toán.
+        if (parseMoney(balances[g.myMemberId] ?? '0', { allowNegative: true }) >= 0n) return [];
+        return suggestSettlementsMoney(balances)
           .filter((s) => s.fromMemberId === g.myMemberId)
           .map((s) => ({ groupId: g.groupId, groupName: g.groupName, memberId: s.toMemberId, amount: s.amount }));
       })
-    );
-    const rows = perGroup.flat().sort((a, b) => {
-      const diff = parseMoney(b.amount) - parseMoney(a.amount);
-      if (diff !== 0n) return diff > 0n ? 1 : -1;
-      if (a.groupId !== b.groupId) return a.groupId < b.groupId ? -1 : 1;
-      return a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0;
-    });
+      .sort((a, b) => {
+        const diff = parseMoney(b.amount) - parseMoney(a.amount);
+        if (diff !== 0n) return diff > 0n ? 1 : -1;
+        if (a.groupId !== b.groupId) return a.groupId < b.groupId ? -1 : 1;
+        return a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0;
+      });
     const totalAmount = formatMoney(rows.reduce((sum, r) => sum + parseMoney(r.amount), 0n));
     const slice = rows.slice((page - 1) * limit, page * limit);
     const profiles = await this.payeeProfiles(slice.map((r) => r.memberId));
@@ -180,5 +188,38 @@ export class BalancesService implements BalanceChecker {
       [groupId]
     );
     return Object.fromEntries(rows.map((r) => [r.memberId, r.balance]));
+  }
+
+  /**
+   * Số dư của nhiều nhóm cho các màn tổng hợp ("Sổ nợ", "Bạn cần trả"): mỗi nhóm một câu, chạy song song.
+   * ponytail: G nhóm = G câu (đo ở balances.perf.integration.spec.ts: G = 1.000 mất ~0,8 giây trên Docker). Khi lên
+   * production có nhiều người dùng thật thì cache theo (groupId, groups.revision) — đã thử nghiệm, xem spec nhóm ẩn
+   * Mục 7.6. Gộp thành một câu SQL thì KHÔNG được: planner quét toàn bảng expense_shares.
+   */
+  async getBalancesForGroups(groupIds: string[]): Promise<Map<string, Record<string, MoneyString>>> {
+    const balances = await Promise.all(groupIds.map((id) => this.getBalances(id)));
+    return new Map(groupIds.map((id, i) => [id, balances[i]]));
+  }
+
+  /**
+   * Nợ theo từng người cùng nhóm, qua các nhóm `groups` của `userId` — nghiệp vụ ở `aggregateFriendDebts`. Nơi DUY
+   * NHẤT tính số này, để tab "Sổ nợ" và tổng nợ ở màn bạn bè luôn ra cùng một số. Nhóm mà số dư của mình bằng 0
+   * không có dòng gợi ý nào dính tới mình, nên khỏi chạy thuật toán.
+   */
+  async computeFriendDebts(userId: string, groups: FriendDebtGroupRow[]): Promise<FriendDebtTotal[]> {
+    if (groups.length === 0) return [];
+    const groupIds = groups.map((g) => g.groupId);
+    const [members, balancesByGroup] = await Promise.all([
+      this.memberRepo.find({ where: { groupId: In(groupIds), leftAt: IsNull() } }),
+      this.getBalancesForGroups(groupIds)
+    ]);
+    const suggestionsByGroup = new Map<string, SettlementSuggestion[]>();
+    for (const g of groups) {
+      const balances = balancesByGroup.get(g.groupId) ?? {};
+      if (parseMoney(balances[g.myMemberId] ?? '0', { allowNegative: true }) !== 0n) {
+        suggestionsByGroup.set(g.groupId, suggestSettlementsMoney(balances));
+      }
+    }
+    return aggregateFriendDebts(userId, groups, members, suggestionsByGroup);
   }
 }
