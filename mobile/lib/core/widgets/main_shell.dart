@@ -35,33 +35,24 @@ class MainShell extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _NavItem(
-                  icon: Icons.home_rounded,
-                  label: 'Trang chủ',
-                  isActive: currentIndex == 0,
-                  onTap: () => onTabChanged(0),
-                ),
-                _NavItem(
-                  icon: Icons.groups_rounded,
-                  label: 'Nhóm',
-                  isActive: currentIndex == 1,
-                  onTap: () => onTabChanged(1),
-                ),
-                _NavItem(
+                for (final (i, icon, label) in const [
+                  (0, Icons.home_rounded, 'Trang chủ'),
+                  (1, Icons.groups_rounded, 'Nhóm'),
                   // Bắt tay — khác hẳn icon Nhóm, cùng icon với dòng "Bạn bè từ…" trong danh sách bạn.
-                  icon: Icons.handshake_rounded,
-                  label: 'Bạn bè',
-                  isActive: currentIndex == 2,
-                  onTap: () => onTabChanged(2),
-                ),
-                _NavItem(
-                  icon: Icons.person_rounded,
-                  label: 'Hồ sơ',
-                  isActive: currentIndex == 3,
-                  onTap: () => onTabChanged(3),
-                ),
+                  (2, Icons.handshake_rounded, 'Bạn bè'),
+                  (3, Icons.menu_book_rounded, 'Sổ nợ'),
+                  (4, Icons.person_rounded, 'Hồ sơ'),
+                ])
+                  // Expanded: các tab chia đều bề ngang; padding cố định cũ tràn ở máy hẹp.
+                  Expanded(
+                    child: _NavItem(
+                      icon: icon,
+                      label: label,
+                      isActive: currentIndex == i,
+                      onTap: () => onTabChanged(i),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -94,13 +85,13 @@ class _NavItem extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
                 color: isActive
                     ? activeColor.withValues(alpha: 0.12)
@@ -116,6 +107,8 @@ class _NavItem extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,

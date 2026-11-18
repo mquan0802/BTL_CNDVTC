@@ -67,7 +67,8 @@ class GroupDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(group?.name ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: [
-          if (group != null)
+          // Nhóm ẩn (Sổ nợ): không đổi tên, không rời, không lưu trữ — backend cũng chặn.
+          if (group != null && !group.isHidden)
             IconButton(
               tooltip: 'Cấu hình nhóm',
               icon: const Icon(Icons.settings_rounded),
