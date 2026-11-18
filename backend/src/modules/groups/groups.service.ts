@@ -63,7 +63,8 @@ export class GroupsService {
     // qua hàm này.
     const membershipByGroupId = new Map(memberships.map((m) => [m.groupId, m]));
     const groupIds = [...membershipByGroupId.keys()];
-    const groups = await this.groupRepo.findBy({ id: In(groupIds) });
+    // Nhóm ẩn (tab "Sổ nợ") có màn riêng; vòng dưới bỏ qua nhóm không có trong `groupsById`.
+    const groups = await this.groupRepo.findBy({ id: In(groupIds), kind: 'GROUP' });
     const groupsById = new Map(groups.map((g) => [g.id, g]));
     const settingsByGroupId = await this.getSettingsMap(groupIds);
     const labelsByGroupId = await this.getLabelsMap(groupIds, userId);
@@ -105,7 +106,7 @@ export class GroupsService {
     });
 
     const labels = (await this.getLabelsMap([groupId], userId)).get(groupId) ?? [];
-    return { ...this.toSummary(group, myRole, settings), labels, members };
+    return { ...this.toSummary(group, myRole, settings), kind: group.kind, labels, members };
   }
 
   /** Dùng bởi module khác (ví dụ luồng chấp nhận lời mời) để biết nhóm có cần duyệt hay không. */

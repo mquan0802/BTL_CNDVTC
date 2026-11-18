@@ -159,6 +159,16 @@ describe('GroupsService', () => {
       expect(result[0].myBalance).toBe('0');
     });
 
+    it('chỉ hỏi nhóm thường — nhóm ẩn của tab Sổ nợ không hiện trong danh sách nhóm', async () => {
+      memberRepo.find.mockResolvedValue([makeMember({ groupId: 'group-1', role: 'MEMBER' })]);
+      groupRepo.findBy.mockResolvedValue([]);
+
+      const result = await service.listMyGroups('user-1');
+
+      expect(groupRepo.findBy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'GROUP' }));
+      expect(result).toEqual([]);
+    });
+
     it('returns an empty list without querying groups when the user has no active membership', async () => {
       memberRepo.find.mockResolvedValue([]);
 
@@ -263,6 +273,16 @@ describe('GroupsService', () => {
           joinedAt: makeMember().joinedAt
         }
       ]);
+    });
+
+    it('trả kind để mobile nhận ra nhóm ẩn', async () => {
+      groupRepo.findOne.mockResolvedValue(makeGroup({ kind: 'HIDDEN', memberKey: 'user-1,user-2' }));
+      memberRepo.find.mockResolvedValue([makeMember({ role: 'MEMBER' })]);
+      usersService.findByIds.mockResolvedValue([{ id: 'user-1', displayName: 'An', avatarUrl: null }]);
+
+      const result = await service.getGroupDetail('group-1', 'MEMBER', 'user-1');
+
+      expect(result.kind).toBe('HIDDEN');
     });
   });
 
