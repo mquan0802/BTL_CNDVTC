@@ -48,6 +48,7 @@ class FriendDebtSummary {
     required this.friendId,
     required this.netAmount,
     required this.sharedGroups,
+    this.remindedToday = false,
   });
 
   final String friendId;
@@ -55,6 +56,9 @@ class FriendDebtSummary {
   /// Dương: bạn nợ mình; âm: mình nợ bạn. Giữ nguyên chuỗi để tránh mất độ chính xác.
   final String netAmount;
   final List<SharedDebtGroup> sharedGroups;
+
+  /// Mình đã nhắc người này hôm nay (máy chủ giới hạn 1 lần/ngày) — mở lại màn vẫn nhớ.
+  final bool remindedToday;
 
   bool get friendOwesMe => BigInt.parse(netAmount) > BigInt.zero;
 
@@ -64,6 +68,7 @@ class FriendDebtSummary {
         sharedGroups: (json['sharedGroups'] as List<dynamic>)
             .map((group) => SharedDebtGroup.fromJson(group as Map<String, dynamic>))
             .toList(),
+        remindedToday: json['remindedToday'] as bool? ?? false,
       );
 }
 

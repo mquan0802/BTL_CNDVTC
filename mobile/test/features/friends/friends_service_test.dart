@@ -18,6 +18,7 @@ void main() {
                       'sharedGroups': [
                         {'id': 'g1', 'name': 'Nhóm 1'}
                       ],
+                      'remindedToday': true,
                     }
                   ],
                   'nextCursor': 'u1',
@@ -44,6 +45,8 @@ void main() {
     expect(summaries['u1']!.netAmount, '12345678901234567890');
     expect(summaries['u1']!.sharedGroups.single.name, 'Nhóm 1');
     expect(summaries['u2']!.friendOwesMe, isFalse);
+    expect(summaries['u1']!.remindedToday, isTrue);
+    expect(summaries['u2']!.remindedToday, isFalse); // máy chủ cũ không gửi trường này
   });
 
   test('remindDebt posts to the friend-specific endpoint', () async {

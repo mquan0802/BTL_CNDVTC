@@ -40,6 +40,9 @@ export class FriendDebtSummaryItemDto {
 
   @ApiProperty({ type: SharedDebtGroupDto, isArray: true })
   sharedGroups: SharedDebtGroupDto[];
+
+  @ApiProperty({ description: 'Mình đã nhắc người này hôm nay (giờ VN) — nút "Nhắc nợ" hiện dạng đã nhắc' })
+  remindedToday: boolean;
 }
 
 export class FriendDebtSummaryPageDto {

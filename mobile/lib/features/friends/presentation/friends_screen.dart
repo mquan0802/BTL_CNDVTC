@@ -360,7 +360,7 @@ class _FriendCardState extends ConsumerState<_FriendCard> {
                     padding: EdgeInsets.all(12),
                     child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
                   )
-                : _reminded
+                : _reminded || (summary?.remindedToday ?? false)
                     ? const Tooltip(
                         message: 'Đã nhắc hôm nay',
                         child: Padding(

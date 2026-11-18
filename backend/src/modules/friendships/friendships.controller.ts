@@ -34,7 +34,7 @@ export class FriendshipsController {
   @SwaggerDoc({
     summary: 'Tổng nợ trực tiếp với bạn bè qua các nhóm',
     description:
-      'Cursor sắp theo friendId. Nhóm lưu trữ vẫn có trong sharedGroups nhưng không đóng góp vào netAmount. Người có netAmount bằng 0 được lược bỏ.',
+      'netAmount tính từ gợi ý thanh toán của mọi nhóm chung (cả nhóm ẩn của Sổ nợ), giống tab Sổ nợ — trả theo gợi ý thì về 0. Cursor sắp theo friendId. Người có netAmount bằng 0 được lược bỏ.',
     responseType: FriendDebtSummaryPageDto,
     queryParams: [
       { name: 'cursor', required: false, type: 'string', format: 'uuid' },
