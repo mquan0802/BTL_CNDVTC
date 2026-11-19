@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/error/app_failure.dart';
 import '../data/groups_service.dart';
 
@@ -44,9 +45,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
 
     setState(() => _isSubmitting = true);
     try {
-      final detail = await ref
-          .read(groupsServiceProvider)
-          .createGroup(_nameController.text.trim());
+      final detail = await ref.read(groupsServiceProvider).createGroup(_nameController.text.trim());
       if (!mounted) return;
       Navigator.of(context).pop(detail);
     } on Object catch (e) {
@@ -61,7 +60,8 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.primary;
+    final brand = BrandColors.of(context);
+    final color = brand.fill;
     final name = _nameController.text.trim();
 
     return SafeArea(
@@ -89,22 +89,24 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
               const SizedBox(height: 16),
               Text('Tạo nhóm', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 20),
-
               Center(
                 child: CircleAvatar(
                   radius: 32,
                   backgroundColor: color,
                   // Chưa gõ tên: icon nhóm thay cho dấu "?" khó hiểu; gõ rồi thì xem trước chữ cái đầu.
                   child: name.isEmpty
-                      ? const Icon(Icons.groups_rounded, size: 32, color: Colors.white)
+                      ? Icon(Icons.groups_rounded, size: 32, color: brand.onFill)
                       : Text(
                           name[0].toUpperCase(),
-                          style: const TextStyle(fontSize: 26, color: Colors.white, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 26,
+                            color: brand.onFill,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                 ),
               ),
               const SizedBox(height: 24),
-
               const Text('Tên nhóm', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               TextFormField(
@@ -118,7 +120,6 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
                 },
               ),
               const SizedBox(height: 16),
-
               const Text('Loại nhóm', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
@@ -130,14 +131,14 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
                 onChanged: (value) => setState(() => _groupType = value ?? _groupType),
               ),
               const SizedBox(height: 24),
-
               FilledButton(
                 onPressed: _isSubmitting ? null : _submit,
                 child: _isSubmitting
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        // Nút đang khóa (nền xám): vòng xoay giữ màu chủ đạo mặc định cho dễ thấy.
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Text('Tạo nhóm'),
               ),

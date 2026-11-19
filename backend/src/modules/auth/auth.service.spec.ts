@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument */
-import { UnauthorizedException } from '@nestjs/common';
+import { Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -172,6 +172,16 @@ describe('AuthService', () => {
       mockVerifyIdToken.mockRejectedValueOnce(new Error('invalid'));
 
       await expect(service.googleSignIn('bad-token')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('ghi lý do Google từ chối ở mức warn nhưng không ghi token/payload', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      mockVerifyIdToken.mockRejectedValueOnce(new Error('Invalid token signature: eyJhbGciOi.secret.sig'));
+
+      await expect(service.googleSignIn('eyJhbGciOi.secret.sig')).rejects.toThrow(UnauthorizedException);
+
+      expect(warn).toHaveBeenCalledWith('Google ID Token bị từ chối: Invalid token signature');
+      warn.mockRestore();
     });
 
     it('ném UnauthorizedException khi tài khoản bị khóa', async () => {

@@ -41,7 +41,7 @@ class MainShell extends StatelessWidget {
                   (1, Icons.groups_rounded, 'Nhóm'),
                   // Bắt tay — khác hẳn icon Nhóm, cùng icon với dòng "Bạn bè từ…" trong danh sách bạn.
                   (2, Icons.handshake_rounded, 'Bạn bè'),
-                  (3, Icons.menu_book_rounded, 'Sổ nợ'),
+                  (3, Icons.menu_book_rounded, 'Chi riêng'),
                   (4, Icons.person_rounded, 'Hồ sơ'),
                 ])
                   // Expanded: các tab chia đều bề ngang; padding cố định cũ tràn ở máy hẹp.

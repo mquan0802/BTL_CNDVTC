@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/features/friends/data/friends_service.dart';
+import 'package:group_expense/features/friends/presentation/friend_debt_screen.dart';
 import 'package:group_expense/features/friends/presentation/friends_screen.dart';
 import 'package:group_expense/features/notifications/presentation/unread_count_provider.dart';
 
@@ -19,12 +20,30 @@ class _FakeFriends implements FriendsService {
   final accepted = <String>[];
   final declined = <String>[];
   final reminded = <String>[];
+  final paymentPages = <String?, FriendPaymentPage>{};
+  final paymentCursors = <String?>[];
+
+  @override
+  Future<FriendPaymentPage> listPayments({String? cursor, int limit = 20}) async {
+    paymentCursors.add(cursor);
+    return paymentPages[cursor] ?? const FriendPaymentPage(items: [], nextCursor: null);
+  }
 
   @override
   Future<List<Friend>> getFriends() async => friends;
 
   @override
   Future<Map<String, FriendDebtSummary>> getDebtSummaries() async => debtSummaries;
+
+  @override
+  Future<FriendDebtDetail> getDebtDetail(String friendId) async => FriendDebtDetail(
+        friendId: friendId,
+        displayName: 'An',
+        avatarUrl: null,
+        netAmount: '0',
+        remindedToday: false,
+        sources: const [],
+      );
 
   @override
   Future<List<FriendRequest>> getIncomingRequests() async => List.of(requests);
@@ -93,22 +112,44 @@ void main() {
         'u2': const FriendDebtSummary(
           friendId: 'u2',
           netAmount: '-50000',
-          sharedGroups: [SharedDebtGroup(id: 'g1', name: 'Nhóm 1'), SharedDebtGroup(id: 'g2', name: 'Nhóm 2')],
+          sharedGroups: [
+            SharedDebtGroup(id: 'g1', name: 'Nhóm 1'),
+            SharedDebtGroup(id: 'g2', name: 'Bình, Tôi', hidden: true),
+          ],
         ),
       },
     );
     await openFriends(tester, fake.friends, fake: fake);
 
-    expect(find.text('Bạn ấy nợ bạn 125.000 đ'), findsOneWidget);
-    expect(find.text('Bạn nợ bạn ấy 50.000 đ'), findsOneWidget);
-    expect(find.text('Qua 2 nhóm chung'), findsOneWidget);
-    expect(find.byTooltip('Nhắc nợ'), findsOneWidget);
-    await tester.tap(find.byTooltip('Nhắc nợ'));
+    // Thẻ tổng: số dư ròng tính trên máy = 125.000 − 50.000.
+    expect(find.text('BẠN BÈ NỢ BẠN'), findsOneWidget);
+    expect(find.text('+75.000 đ'), findsOneWidget);
+    expect(find.text('Tất cả thanh toán đã xác nhận'), findsOneWidget);
+    expect(find.text('2 bạn đang có số dư'), findsOneWidget);
+    expect(find.text('Bạn ấy nợ bạn'), findsOneWidget);
+    expect(find.text('125.000 đ'), findsOneWidget);
+    expect(find.text('Bạn nợ bạn ấy'), findsOneWidget);
+    expect(find.text('Gồm Chi riêng + 1 nhóm'), findsOneWidget);
+
+    // Nhắc nợ nằm trong phần xổ, chỉ có ở người đang nợ mình.
+    await tester.tap(find.byTooltip('Xem từng khoản nợ').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nhắc nợ'));
     await tester.pumpAndSettle();
 
     expect(fake.reminded, ['u1']);
     expect(find.text('Đã gửi lời nhắc trả nợ'), findsOneWidget);
-    expect(find.byTooltip('Đã nhắc hôm nay'), findsOneWidget);
+    expect(find.text('Đã nhắc hôm nay'), findsOneWidget);
+  });
+
+  testWidgets('bấm thẻ bạn mở màn "Nợ với X"', (tester) async {
+    await openFriends(tester, const [Friend(id: 'u1', displayName: 'An', avatarUrl: null)]);
+
+    await tester.tap(find.text('An'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FriendDebtScreen), findsOneWidget);
+    expect(find.text('Đã cân bằng'), findsOneWidget);
   });
 
   testWidgets('máy chủ báo đã nhắc hôm nay: mở lại màn vẫn hiện đã nhắc, không còn nút nhắc', (tester) async {
@@ -125,9 +166,117 @@ void main() {
       },
     );
     await openFriends(tester, fake.friends, fake: fake);
+    await tester.tap(find.byTooltip('Xem từng khoản nợ'));
+    await tester.pumpAndSettle();
 
-    expect(find.byTooltip('Đã nhắc hôm nay'), findsOneWidget);
-    expect(find.byTooltip('Nhắc nợ'), findsNothing);
+    expect(find.text('Đã nhắc hôm nay'), findsOneWidget);
+    expect(find.text('Nhắc nợ'), findsNothing);
+  });
+
+  testWidgets('mình đang nợ: thẻ tổng âm; có thanh toán chờ xác nhận thì bấm được và mở đúng người', (tester) async {
+    final fake = _FakeFriends(
+      const [
+        Friend(id: 'u1', displayName: 'An', avatarUrl: null),
+        Friend(id: 'u2', displayName: 'Bình', avatarUrl: null),
+      ],
+      const [],
+      {
+        'u1': const FriendDebtSummary(
+          friendId: 'u1',
+          netAmount: '20000',
+          sharedGroups: [SharedDebtGroup(id: 'g1', name: 'Nhóm 1')],
+          awaitingMyConfirmation: 2,
+        ),
+        'u2': const FriendDebtSummary(
+          friendId: 'u2',
+          netAmount: '-50000',
+          sharedGroups: [SharedDebtGroup(id: 'g1', name: 'Nhóm 1')],
+        ),
+      },
+    );
+    await openFriends(tester, fake.friends, fake: fake);
+
+    expect(find.text('BẠN ĐANG NỢ BẠN BÈ'), findsOneWidget);
+    expect(find.text('−30.000 đ'), findsOneWidget);
+    await tester.tap(find.text('Có 2 thanh toán chờ bạn xác nhận'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 thanh toán chờ bạn xác nhận'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'An'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FriendDebtScreen), findsOneWidget);
+  });
+
+  testWidgets('tìm theo tên bỏ dấu và lọc theo chiều nợ', (tester) async {
+    final fake = _FakeFriends(
+      const [
+        Friend(id: 'u1', displayName: 'An', avatarUrl: null),
+        Friend(id: 'u2', displayName: 'Đức', avatarUrl: null),
+        Friend(id: 'u3', displayName: 'Chi', avatarUrl: null),
+      ],
+      const [],
+      {
+        'u1': const FriendDebtSummary(friendId: 'u1', netAmount: '10000', sharedGroups: []),
+        'u2': const FriendDebtSummary(friendId: 'u2', netAmount: '-10000', sharedGroups: []),
+      },
+    );
+    await openFriends(tester, fake.friends, fake: fake);
+
+    await tester.enterText(find.byType(TextField), 'duc');
+    await tester.pumpAndSettle();
+    expect(find.text('Đức'), findsOneWidget);
+    expect(find.text('An'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.byTooltip('Lọc: Tất cả'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cân bằng'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chi'), findsOneWidget);
+    expect(find.text('An'), findsNothing);
+    expect(find.text('Đức'), findsNothing);
+  });
+
+  testWidgets('nút Lịch sử mở lịch sử thanh toán, tải trang sau theo con trỏ', (tester) async {
+    final fake = _FakeFriends(const [Friend(id: 'u1', displayName: 'An', avatarUrl: null)]);
+    fake.paymentPages[null] = FriendPaymentPage(
+      items: [
+        for (var i = 0; i < 20; i++)
+          FriendPayment(
+            id: 'p$i',
+            hidden: i.isEven,
+            groupName: 'Nhóm Đà Lạt',
+            occurredAt: DateTime(2026, 11, 18),
+            amount: '10000',
+            paidByMe: i == 0,
+            counterpartName: 'An',
+          ),
+      ],
+      nextCursor: 'c1',
+    );
+    fake.paymentPages['c1'] = FriendPaymentPage(
+      items: [
+        FriendPayment(
+          id: 'p-last',
+          hidden: false,
+          groupName: 'Nhóm cuối',
+          occurredAt: DateTime(2026, 11, 1),
+          amount: '5000',
+          paidByMe: false,
+          counterpartName: 'Bình',
+        ),
+      ],
+      nextCursor: null,
+    );
+    await openFriends(tester, fake.friends, fake: fake);
+
+    await tester.tap(find.text('Lịch sử →'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn đã trả An'), findsOneWidget);
+    expect(find.textContaining('Chi riêng ·'), findsWidgets);
+    await tester.dragUntilVisible(find.text('Bình đã trả bạn'), find.byType(ListView).last, const Offset(0, -300));
+
+    expect(fake.paymentCursors, [null, 'c1']);
   });
 
   FriendRequest request(String id, String name) =>

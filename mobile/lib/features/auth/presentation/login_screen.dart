@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/coming_soon.dart';
 import '../../../core/error/app_failure.dart';
@@ -399,8 +400,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ElevatedButton(
                           onPressed: _isLoading ? null : () => _handleEmailSignIn(ref),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: primaryGreen,
-                            foregroundColor: colorScheme.onPrimary,
+                            backgroundColor: BrandColors.of(context).fill,
+                            foregroundColor: BrandColors.of(context).onFill,
                             elevation: 0,
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(
@@ -413,7 +414,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   height: 22,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2.5,
-                                    valueColor: AlwaysStoppedAnimation<Color>(colorScheme.onPrimary),
+                                    valueColor: AlwaysStoppedAnimation<Color>(BrandColors.of(context).onFill),
                                   ),
                                 )
                               : const Row(

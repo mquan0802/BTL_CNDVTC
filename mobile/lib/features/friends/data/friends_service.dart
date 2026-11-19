@@ -5,6 +5,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/cache/offline_providers.dart';
 
 /// Link kết bạn của một tài khoản — tĩnh, dùng lại được, không hết hạn
 /// (xem `FriendshipsService.getFriendLinkPreview` ở backend). Là link https tới
@@ -34,13 +35,172 @@ class Friend {
 }
 
 class SharedDebtGroup {
-  const SharedDebtGroup({required this.id, required this.name});
+  const SharedDebtGroup({required this.id, required this.name, this.hidden = false});
 
   final String id;
   final String name;
 
-  factory SharedDebtGroup.fromJson(Map<String, dynamic> json) =>
-      SharedDebtGroup(id: json['id'] as String, name: json['name'] as String);
+  /// Nhóm ẩn = khoản ghi ở tab Sổ nợ.
+  final bool hidden;
+
+  factory SharedDebtGroup.fromJson(Map<String, dynamic> json) => SharedDebtGroup(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        hidden: json['kind'] == 'HIDDEN',
+      );
+}
+
+/// "Gồm Sổ nợ + 2 nhóm" — nguồn nợ với một người bạn, gọi tên theo cách người dùng thấy.
+String describeDebtSources(List<SharedDebtGroup> groups) {
+  final hasBook = groups.any((g) => g.hidden);
+  final normal = groups.where((g) => !g.hidden).length;
+  final parts = [if (hasBook) 'Chi riêng', if (normal > 0) '$normal nhóm'];
+  return parts.isEmpty ? '' : 'Gồm ${parts.join(' + ')}';
+}
+
+/// Một thanh toán đã hoàn tất của mình — màn Lịch sử thanh toán.
+class FriendPayment {
+  const FriendPayment({
+    required this.id,
+    required this.hidden,
+    required this.groupName,
+    required this.occurredAt,
+    required this.amount,
+    required this.paidByMe,
+    required this.counterpartName,
+  });
+
+  final String id;
+  final bool hidden;
+  final String groupName;
+  final DateTime occurredAt;
+  final String amount;
+  final bool paidByMe;
+  final String counterpartName;
+
+  /// "Chi riêng" thay cho tên nhóm ẩn.
+  String get sourceLabel => hidden ? 'Chi riêng' : groupName;
+
+  factory FriendPayment.fromJson(Map<String, dynamic> json) => FriendPayment(
+        id: json['id'] as String,
+        hidden: json['kind'] == 'HIDDEN',
+        groupName: json['groupName'] as String,
+        occurredAt: DateTime.parse(json['occurredAt'] as String).toLocal(),
+        amount: json['amount'] as String,
+        paidByMe: json['paidByMe'] as bool,
+        counterpartName: json['counterpartName'] as String,
+      );
+}
+
+class FriendPaymentPage {
+  const FriendPaymentPage({required this.items, required this.nextCursor});
+
+  final List<FriendPayment> items;
+  final String? nextCursor;
+}
+
+/// Thanh toán đang mở giữa mình và người bạn trong một nguồn.
+class OpenSettlement {
+  const OpenSettlement({required this.id, required this.status, required this.amount, required this.payerIsMe});
+
+  final String id;
+
+  /// PENDING (đã mở QR, chưa báo chuyển) hoặc AWAITING_CONFIRMATION (đã báo chuyển, chờ người nhận).
+  final String status;
+  final String amount;
+  final bool payerIsMe;
+
+  bool get awaitingConfirmation => status == 'AWAITING_CONFIRMATION';
+
+  factory OpenSettlement.fromJson(Map<String, dynamic> json) => OpenSettlement(
+        id: json['id'] as String,
+        status: json['status'] as String,
+        amount: json['amount'] as String,
+        payerIsMe: json['payerIsMe'] as bool,
+      );
+}
+
+/// Một nơi có nợ giữa mình và người bạn: một khoản Sổ nợ hoặc một nhóm thường.
+class FriendDebtSource {
+  const FriendDebtSource({
+    required this.groupId,
+    required this.hidden,
+    required this.name,
+    required this.otherMemberNames,
+    required this.myMemberId,
+    required this.friendMemberId,
+    required this.amount,
+    this.openSettlement,
+  });
+
+  final String groupId;
+  final bool hidden;
+  final String name;
+  final List<String> otherMemberNames;
+  final String myMemberId;
+  final String friendMemberId;
+
+  /// Có dấu, khác 0. Dương: bạn nợ mình trong nguồn này.
+  final String amount;
+  final OpenSettlement? openSettlement;
+
+  bool get friendOwesMe => BigInt.parse(amount) > BigInt.zero;
+  String get absAmount => BigInt.parse(amount).abs().toString();
+
+  /// Nhãn không lộ khái niệm "nhóm ẩn": "Sổ nợ", "Sổ nợ · cùng Y, Z" hoặc tên nhóm.
+  String get label => !hidden
+      ? name
+      : otherMemberNames.isEmpty
+          ? 'Chi riêng'
+          : 'Chi riêng · cùng ${otherMemberNames.join(', ')}';
+
+  factory FriendDebtSource.fromJson(Map<String, dynamic> json) {
+    final open = json['openSettlement'];
+    return FriendDebtSource(
+      groupId: json['groupId'] as String,
+      hidden: json['kind'] == 'HIDDEN',
+      name: json['name'] as String,
+      otherMemberNames: (json['otherMemberNames'] as List<dynamic>).cast<String>(),
+      myMemberId: json['myMemberId'] as String,
+      friendMemberId: json['friendMemberId'] as String,
+      amount: json['amount'] as String,
+      openSettlement: open is Map<String, dynamic> ? OpenSettlement.fromJson(open) : null,
+    );
+  }
+}
+
+/// Màn "Nợ với X": tổng ròng và từng nguồn.
+class FriendDebtDetail {
+  const FriendDebtDetail({
+    required this.friendId,
+    required this.displayName,
+    required this.avatarUrl,
+    required this.netAmount,
+    required this.remindedToday,
+    required this.sources,
+  });
+
+  final String friendId;
+  final String displayName;
+  final String? avatarUrl;
+
+  /// Dương: bạn nợ mình; âm: mình nợ bạn; "0": cân bằng.
+  final String netAmount;
+  final bool remindedToday;
+  final List<FriendDebtSource> sources;
+
+  int get sign => BigInt.parse(netAmount).sign;
+
+  factory FriendDebtDetail.fromJson(Map<String, dynamic> json) => FriendDebtDetail(
+        friendId: json['friendId'] as String,
+        displayName: json['displayName'] as String,
+        avatarUrl: json['avatarUrl'] as String?,
+        netAmount: json['netAmount'] as String,
+        remindedToday: json['remindedToday'] as bool? ?? false,
+        sources: (json['sources'] as List<dynamic>)
+            .map((e) => FriendDebtSource.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
 }
 
 class FriendDebtSummary {
@@ -49,6 +209,7 @@ class FriendDebtSummary {
     required this.netAmount,
     required this.sharedGroups,
     this.remindedToday = false,
+    this.awaitingMyConfirmation = 0,
   });
 
   final String friendId;
@@ -60,6 +221,9 @@ class FriendDebtSummary {
   /// Mình đã nhắc người này hôm nay (máy chủ giới hạn 1 lần/ngày) — mở lại màn vẫn nhớ.
   final bool remindedToday;
 
+  /// Số thanh toán người này đã báo chuyển, đang chờ mình xác nhận.
+  final int awaitingMyConfirmation;
+
   bool get friendOwesMe => BigInt.parse(netAmount) > BigInt.zero;
 
   factory FriendDebtSummary.fromJson(Map<String, dynamic> json) => FriendDebtSummary(
@@ -69,6 +233,7 @@ class FriendDebtSummary {
             .map((group) => SharedDebtGroup.fromJson(group as Map<String, dynamic>))
             .toList(),
         remindedToday: json['remindedToday'] as bool? ?? false,
+        awaitingMyConfirmation: json['awaitingMyConfirmation'] as int? ?? 0,
       );
 }
 
@@ -124,6 +289,23 @@ class FriendsService {
     return summaries;
   }
 
+  Future<FriendPaymentPage> listPayments({String? cursor, int limit = 20}) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/friends/payments',
+      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
+    );
+    final data = response.data!['data'] as Map<String, dynamic>;
+    return FriendPaymentPage(
+      items: (data['items'] as List<dynamic>).whereType<Map<String, dynamic>>().map(FriendPayment.fromJson).toList(),
+      nextCursor: data['nextCursor'] as String?,
+    );
+  }
+
+  Future<FriendDebtDetail> getDebtDetail(String friendId) async {
+    final response = await _dio.get<Map<String, dynamic>>('/friends/$friendId/debt');
+    return FriendDebtDetail.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
   Future<void> remindDebt(String friendId) => _dio.post<void>('/friends/$friendId/remind-debt');
 
   /// Xem trước tài khoản từ link kết bạn, trước khi gửi lời mời.
@@ -174,7 +356,14 @@ final friendRequestsProvider = FutureProvider.autoDispose<List<FriendRequest>>((
 
 final friendDebtSummariesProvider = FutureProvider.autoDispose<Map<String, FriendDebtSummary>>((ref) {
   ref.refetchOnReconnect();
+  ref.watch(serverWriteTickProvider);
   return ref.watch(friendsServiceProvider).getDebtSummaries();
+});
+
+final friendDebtDetailProvider = FutureProvider.autoDispose.family<FriendDebtDetail, String>((ref, friendId) {
+  ref.refetchOnReconnect();
+  ref.watch(serverWriteTickProvider);
+  return ref.watch(friendsServiceProvider).getDebtDetail(friendId);
 });
 
 final friendsServiceProvider = Provider<FriendsService>((ref) {

@@ -92,7 +92,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // null = danh sách nhóm chưa tải xong (khung shimmer); '—' = có nhóm chưa có số dư, không đoán số.
     String? show(BigInt Function(BalanceSummary s) pick) =>
         groups == null ? null : summary == null ? '—' : formatVndSigned(pick(summary).toString());
-    const green = Color(0xFF2E7D32);
+    final green = colorScheme.primary;
     const red = Color(0xFFEF4444);
     final net = summary?.net;
     final netColor = net == null || net == BigInt.zero
@@ -166,7 +166,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     context,
                     icon: Icons.arrow_downward_rounded,
                     iconColor: green,
-                    iconBgColor: const Color(0xFFE8F5E9),
+                    iconBgColor: colorScheme.primaryContainer,
                     label: 'Cần nhận',
                     amount: show((s) => s.receivable),
                     // Bằng 0 thì màu trung tính — xanh/đỏ chỉ dành cho số thật sự cần chú ý.
@@ -636,7 +636,7 @@ class _SyncBadge extends ConsumerWidget {
             ? (Icons.sync_problem_rounded, '$urgent cần xử lý', const Color(0xFFB91C1C), const Color(0xFFFEE2E2))
             : waiting > 0
                 ? (Icons.sync_rounded, '$waiting chờ đồng bộ', const Color(0xFFB45309), const Color(0xFFFEF3C7))
-                : (Icons.check_circle, 'Đã đồng bộ', const Color(0xFF2E7D32), const Color(0xFFE8F5E9));
+                : (Icons.check_circle, 'Đã đồng bộ', scheme.primary, scheme.primaryContainer);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => context.push(AppRoute.syncStatus),

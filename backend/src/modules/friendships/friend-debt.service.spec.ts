@@ -16,13 +16,14 @@ const STRANGER = '00000000-0000-0000-0000-000000000050';
 const total = (friendId: string, netAmount: string): FriendDebtTotal => ({
   friendId,
   netAmount,
-  groups: [{ id: 'g-1', name: 'Nhóm 1', memberCount: 4 }]
+  groups: [{ id: 'g-1', name: 'Nhóm 1', memberCount: 4, kind: 'GROUP', amount: netAmount }]
 });
 
 function makeHarness(
   opts: { totals?: FriendDebtTotal[]; friends?: string[]; remindedToday?: string[]; inserted?: boolean } = {}
 ) {
   const query = jest.fn((sql: string, params: unknown[]) => {
+    if (sql.includes('AWAITING_CONFIRMATION')) return Promise.resolve([{ friendId: A, n: 2 }]);
     if (sql.includes('JOIN groups g'))
       return Promise.resolve([{ groupId: 'g-1', groupName: 'Nhóm 1', myMemberId: 'm-me' }]);
     if (sql.includes('avatar_url')) {
@@ -81,8 +82,9 @@ describe('FriendDebtService.list', () => {
         displayName: 'Tên 20',
         avatarUrl: null,
         netAmount: '75',
-        sharedGroups: [{ id: 'g-1', name: 'Nhóm 1' }],
-        remindedToday: true
+        sharedGroups: [{ id: 'g-1', name: 'Nhóm 1', kind: 'GROUP' }],
+        remindedToday: true,
+        awaitingMyConfirmation: 2
       }
     ]);
     expect(page1.nextCursor).toBe(A);

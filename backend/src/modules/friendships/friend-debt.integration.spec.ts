@@ -122,8 +122,8 @@ describe('FriendDebtService — tích hợp Postgres thật', () => {
     expect(page.items[0].netAmount).toBe('30');
     expect(page.items[0].sharedGroups).toEqual(
       expect.arrayContaining([
-        { id: active.groupId, name: 'Nhóm test' },
-        { id: archivedGroupId, name: 'Nhóm lưu trữ' }
+        { id: active.groupId, name: 'Nhóm test', kind: 'GROUP' },
+        { id: archivedGroupId, name: 'Nhóm lưu trữ', kind: 'GROUP' }
       ])
     );
     expect(page.nextCursor).toBeNull();

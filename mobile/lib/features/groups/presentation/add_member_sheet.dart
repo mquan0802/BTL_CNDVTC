@@ -92,11 +92,13 @@ class _AddMemberSheetState extends ConsumerState<_AddMemberSheet> {
                     ListTile(
                       leading: CircleAvatar(
                         backgroundImage: friend.avatarUrl != null ? NetworkImage(friend.avatarUrl!) : null,
-                        child: friend.avatarUrl == null ? Text(friend.displayName.isEmpty ? '?' : friend.displayName[0].toUpperCase()) : null,
+                        child: friend.avatarUrl == null
+                            ? Text(friend.displayName.isEmpty ? '?' : friend.displayName[0].toUpperCase())
+                            : null,
                       ),
                       title: Text(friend.displayName),
                       trailing: _added.contains(friend.id)
-                          ? const Icon(Icons.check_circle_rounded, color: Colors.green)
+                          ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary)
                           : _adding.contains(friend.id)
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                               : TextButton(onPressed: () => _add(friend), child: const Text('Thêm')),

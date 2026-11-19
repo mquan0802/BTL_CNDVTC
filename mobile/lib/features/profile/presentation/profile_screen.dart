@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
@@ -398,12 +399,11 @@ class ProfileScreen extends ConsumerWidget {
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: primaryGreen,
+                      color: BrandColors.of(context).fill,
                       shape: BoxShape.circle,
                       border: Border.all(color: cardBg, width: 2),
                     ),
-                    child:
-                        const Icon(Icons.edit, size: 14, color: Colors.white),
+                    child: Icon(Icons.edit, size: 14, color: BrandColors.of(context).onFill),
                   ),
                 ),
               ],
@@ -1014,16 +1014,16 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
         ElevatedButton(
           onPressed: _isUploadingImage || _isSaving || _nameEmpty ? null : _handleSave,
           style: ElevatedButton.styleFrom(
-            backgroundColor: primaryGreen,
-            disabledBackgroundColor: primaryGreen.withValues(alpha: 0.35),
-            disabledForegroundColor: Colors.white70,
-            foregroundColor: Colors.white,
+            backgroundColor: BrandColors.of(context).fill,
+            disabledBackgroundColor: BrandColors.of(context).fill.withValues(alpha: 0.35),
+            disabledForegroundColor: BrandColors.of(context).onFill.withValues(alpha: 0.7),
+            foregroundColor: BrandColors.of(context).onFill,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
           child: _isUploadingImage
-              ? const Row(
+              ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
@@ -1031,7 +1031,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                       height: 14,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white70,
+                        color: BrandColors.of(context).onFill.withValues(alpha: 0.7),
                       ),
                     ),
                     SizedBox(width: 8),
@@ -1039,7 +1039,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                   ],
                 )
               : _isSaving
-                  ? const Row(
+                  ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         SizedBox(
@@ -1047,7 +1047,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                           height: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white70,
+                            color: BrandColors.of(context).onFill.withValues(alpha: 0.7),
                           ),
                         ),
                         SizedBox(width: 8),
@@ -1207,12 +1207,8 @@ class _EditPayoutAccountDialogState
         FilledButton(
           onPressed: _isSaving || !_canSave ? null : _handleSave,
           child: _isSaving
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2, color: Colors.white),
-                )
+              // Nút đang khóa (nền xám): vòng xoay giữ màu chủ đạo mặc định cho dễ thấy.
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Text('Lưu'),
         ),
       ],

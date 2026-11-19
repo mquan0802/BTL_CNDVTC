@@ -57,6 +57,9 @@ class GroupSummary {
   final String status;
   final String myRole;
 
+  /// Nhóm đã lưu trữ — tab "Đã chốt sổ" ở danh sách nhóm.
+  bool get isArchived => status == 'ARCHIVED';
+
   /// MoneyString có dấu: dương = nhóm đang nợ mình, âm = mình đang nợ nhóm, '0' = cân bằng.
   /// null = backend chưa trả trường này (VD server chưa chạy bản có myBalance) — không được coi là cân bằng.
   final String? myBalance;

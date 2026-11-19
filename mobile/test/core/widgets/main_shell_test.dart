@@ -13,10 +13,10 @@ void main() {
     return taps;
   }
 
-  testWidgets('có 5 tab, "Sổ nợ" là tab số 3, "Hồ sơ" là số 4', (tester) async {
+  testWidgets('có 5 tab, "Chi riêng" là tab số 3, "Hồ sơ" là số 4', (tester) async {
     final taps = await pump(tester);
 
-    await tester.tap(find.text('Sổ nợ'));
+    await tester.tap(find.text('Chi riêng'));
     await tester.tap(find.text('Hồ sơ'));
 
     expect(taps, [3, 4]);

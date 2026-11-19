@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/cache/repositories.dart';
@@ -39,7 +40,6 @@ import 'queued_expense_sheet.dart';
 
 /// Màu vòng lặp cho avatar chữ cái đầu — không có ảnh đại diện thật cho mọi
 /// thành viên nên tô màu ổn định theo vị trí trong danh sách.
-const _avatarColors = [Color(0xFFEC407A), Color(0xFF5C6BC0), Color(0xFFFFA726), Color(0xFF26A69A), Color(0xFF8D6E63)];
 
 class GroupDetailScreen extends ConsumerWidget {
   const GroupDetailScreen({required this.groupId, this.openExpenseId, super.key});
@@ -261,7 +261,7 @@ class _GroupDetailBody extends ConsumerWidget {
                 labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                 labelColor: colorScheme.primary,
                 unselectedLabelColor: colorScheme.onSurfaceVariant,
-                indicatorColor: colorScheme.primary,
+                indicatorColor: BrandColors.of(context).fill,
                 tabs: [
                   Tab(text: finance != null ? 'Khoản chi (${finance.expenseCount})' : 'Khoản chi'),
                   const Tab(text: 'Số dư'),
@@ -308,7 +308,7 @@ class _ActionTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     final (Color background, Color foreground, Color border) = switch (style) {
-      _ActionTileStyle.filled => (colorScheme.primary, colorScheme.onPrimary, colorScheme.primary),
+      _ActionTileStyle.filled => (BrandColors.of(context).fill, BrandColors.of(context).onFill, BrandColors.of(context).fill),
       _ActionTileStyle.tinted => (
           colorScheme.primary.withValues(alpha: 0.08),
           colorScheme.primary,
@@ -374,7 +374,7 @@ class _MembersRow extends StatelessWidget {
                 for (var i = 0; i < shown.length; i++)
                   Positioned(
                     left: i * 24.0,
-                    child: _MemberAvatar(member: shown[i], color: _avatarColors[i % _avatarColors.length]),
+                    child: _MemberAvatar(member: shown[i], index: i),
                   ),
               ],
             ),
@@ -411,14 +411,21 @@ class _MembersRow extends StatelessWidget {
 }
 
 class _MemberAvatar extends StatelessWidget {
-  const _MemberAvatar({required this.member, required this.color});
+  const _MemberAvatar({required this.member, required this.index});
 
   final GroupMember member;
-  final Color color;
+  final int index;
 
   @override
   Widget build(BuildContext context) {
     final initial = member.displayName.isEmpty ? '?' : member.displayName[0].toUpperCase();
+    // Tông đậm của theme để đổi theo màu chủ đạo; chữ dùng màu "on" tương ứng cho đủ tương phản.
+    final scheme = Theme.of(context).colorScheme;
+    final (color, onColor) = switch (index % 3) {
+      0 => (BrandColors.of(context).fill, BrandColors.of(context).onFill),
+      1 => (scheme.secondary, scheme.onSecondary),
+      _ => (scheme.tertiary, scheme.onTertiary),
+    };
     return Container(
       width: 28,
       height: 28,
@@ -428,7 +435,7 @@ class _MemberAvatar extends StatelessWidget {
         border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2),
       ),
       alignment: Alignment.center,
-      child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+      child: Text(initial, style: TextStyle(color: onColor, fontSize: 12, fontWeight: FontWeight.bold)),
     );
   }
 }
@@ -464,7 +471,9 @@ class _SummaryCard extends ConsumerWidget {
     final balance = myBalance == null ? null : BigInt.parse(myBalance!);
     final hidden = ref.watch(amountsHiddenProvider);
 
-    final onPrimary = colorScheme.onPrimary;
+    // Khối tô màu dùng đúng màu admin chọn (BrandColors); chữ trên đó đen/trắng theo độ sáng của màu.
+    final brand = BrandColors.of(context);
+    final onPrimary = brand.onFill;
     final muted = onPrimary.withValues(alpha: 0.85);
 
     // Gọn 2 dòng: trái là tổng chi, phải là phần của tôi + lần chi gần nhất — nhường chỗ cho danh sách bên dưới.
@@ -477,7 +486,7 @@ class _SummaryCard extends ConsumerWidget {
         // nhạt dần và chữ trắng mất tương phản. Lerp về phía đen để cả hai
         // đầu gradient cùng "họ" độ đậm với primary, giữ chữ trắng luôn rõ.
         gradient: LinearGradient(
-          colors: [colorScheme.primary, Color.lerp(colorScheme.primary, Colors.black, 0.35)!],
+          colors: [brand.fill, Color.lerp(brand.fill, Colors.black, 0.2)!],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -995,7 +1004,7 @@ class _ExpenseRow extends ConsumerWidget {
                       // "Đang mở" là trạng thái bình thường của mọi khoản — chỉ hiện chip khi khác thường.
                       if (state != SyncState.synced) ...[
                         const SizedBox(width: 6),
-                        _SyncChip(state: state),
+                        SyncChip(state: state),
                       ] else if (item.status == 'LOCKED') ...[
                         const SizedBox(width: 6),
                         const _LockedChip(),
@@ -1043,8 +1052,9 @@ class _ExpenseRow extends ConsumerWidget {
   }
 }
 
-class _SyncChip extends StatelessWidget {
-  const _SyncChip({required this.state});
+/// Nhãn trạng thái đồng bộ của một khoản ("Chờ đồng bộ", "Đang gửi…", …) — dùng chung với tab Chi riêng.
+class SyncChip extends StatelessWidget {
+  const SyncChip({required this.state, super.key});
 
   final SyncState state;
 

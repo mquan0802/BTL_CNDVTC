@@ -8,10 +8,15 @@ import 'package:flutter/material.dart';
 class AppTheme {
   const AppTheme._();
 
-  /// [seedColor] là màu chủ đạo admin chọn (cài đặt ứng dụng). `fromSeed` dùng biến thể mặc định
-  /// `tonalSpot` nên bảng màu sinh ra luôn dịu, kể cả với seed đậm. Nhưng `tonalSpot` ép độ đậm về một mức cố định,
-  /// nên seed nhạt (Xanh sữa…) sẽ ra y hệt seed đậm cùng sắc — ở giao diện sáng, seed nhạt dùng `fidelity` để giữ đúng
-  /// độ nhạt cho thẻ/chip/nền (nút chính vẫn đủ đậm để đọc). Giao diện tối thì `tonalSpot` vốn đã ra tông nhạt.
+  /// [seedColor] là màu chủ đạo admin chọn (cài đặt ứng dụng).
+  ///
+  /// Material 3 không bao giờ dùng nguyên seed làm `primary`: nó hạ về tông ~40 để chữ trắng đọc được, nên seed sáng
+  /// (Xanh nõn chuối #9CCC65) ra xanh rêu #4B662C — người dùng chọn một màu, app hiện màu khác. Cách làm (đã chốt
+  /// 2026-11-19): **khối tô màu dùng đúng seed** ([BrandColors.fill] — nút đặc, nút +, công tắc, ô đánh dấu, chỉ báo
+  /// tab, thẻ tổng…), chữ trên khối tự chọn đen/trắng; **chữ/biểu tượng màu chủ đạo trên nền trắng vẫn dùng
+  /// `colorScheme.primary`** (tông đậm cùng sắc) vì seed sáng làm chữ chỉ đạt ~1,9:1 (chuẩn tối thiểu 4,5:1).
+  /// Giao diện sáng dùng biến thể `fidelity` để sắc của `primary`/container bám sát seed; giao diện tối giữ
+  /// `tonalSpot` (vốn ra tông nhạt hợp nền tối).
   static ThemeData light(Color seedColor) => _build(Brightness.light, seedColor);
   static ThemeData dark(Color seedColor) => _build(Brightness.dark, seedColor);
 
@@ -22,14 +27,17 @@ class AppTheme {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: brightness,
-      dynamicSchemeVariant: brightness == Brightness.light && isPastel(seedColor)
-          ? DynamicSchemeVariant.fidelity
-          : DynamicSchemeVariant.tonalSpot,
+      dynamicSchemeVariant:
+          brightness == Brightness.light ? DynamicSchemeVariant.fidelity : DynamicSchemeVariant.tonalSpot,
     );
+    final brand = BrandColors.fromSeed(seedColor);
+    WidgetStateProperty<Color?> whenSelected(Color selected) =>
+        WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected) ? selected : null);
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      extensions: [brand],
       scaffoldBackgroundColor: colorScheme.surface,
       appBarTheme: AppBarTheme(
         centerTitle: false,
@@ -43,12 +51,31 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: brand.fill,
+          foregroundColor: brand.onFill,
           minimumSize: const Size.fromHeight(48),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
         ),
       ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: brand.fill,
+        foregroundColor: brand.onFill,
+      ),
+      // Nút tròn của công tắc: trắng như thường thấy (đen trên rãnh xanh nhạt trông lệch). Màu pastel quá nhạt thì nút
+      // trắng chìm vào rãnh — dùng tông đậm cùng sắc.
+      switchTheme: SwitchThemeData(
+        trackColor: whenSelected(brand.fill),
+        thumbColor: whenSelected(isPastel(seedColor) ? colorScheme.primary : Colors.white),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: whenSelected(brand.fill),
+        checkColor: WidgetStatePropertyAll(brand.onFill),
+      ),
+      radioTheme: RadioThemeData(fillColor: whenSelected(brand.fill)),
+      tabBarTheme: TabBarThemeData(indicatorColor: brand.fill),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: brand.fill),
       cardTheme: CardThemeData(
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -58,4 +85,36 @@ class AppTheme {
       ),
     );
   }
+}
+
+/// Màu chủ đạo **đúng như admin chọn**, cho các khối tô màu ([fill]) và chữ đặt trên khối đó ([onFill] — đen hoặc
+/// trắng, bên nào tương phản cao hơn theo WCAG). Widget tự vẽ (thẻ tổng, avatar…) lấy qua [BrandColors.of].
+@immutable
+class BrandColors extends ThemeExtension<BrandColors> {
+  const BrandColors({required this.fill, required this.onFill});
+
+  factory BrandColors.fromSeed(Color seed) => BrandColors(fill: seed, onFill: readableOn(seed));
+
+  final Color fill;
+  final Color onFill;
+
+  static BrandColors of(BuildContext context) =>
+      Theme.of(context).extension<BrandColors>() ?? BrandColors.fromSeed(Theme.of(context).colorScheme.primary);
+
+  /// Chữ đen hay trắng trên nền [background]: chọn bên có tỉ lệ tương phản WCAG cao hơn.
+  static Color readableOn(Color background) {
+    final l = background.computeLuminance();
+    final onWhite = 1.05 / (l + 0.05);
+    final onBlack = (l + 0.05) / 0.05;
+    return onBlack > onWhite ? const Color(0xFF1B1B1B) : Colors.white;
+  }
+
+  @override
+  BrandColors copyWith({Color? fill, Color? onFill}) =>
+      BrandColors(fill: fill ?? this.fill, onFill: onFill ?? this.onFill);
+
+  @override
+  BrandColors lerp(BrandColors? other, double t) => other == null
+      ? this
+      : BrandColors(fill: Color.lerp(fill, other.fill, t)!, onFill: Color.lerp(onFill, other.onFill, t)!);
 }

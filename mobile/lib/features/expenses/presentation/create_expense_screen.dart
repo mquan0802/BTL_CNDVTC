@@ -627,7 +627,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                 Positioned(
                   right: 0,
                   child: IconButton(
-                    icon: const Icon(Icons.close, color: Colors.red),
+                    icon: Icon(Icons.close, color: Theme.of(context).colorScheme.error),
                     onPressed: () => setState(() => _pickedReceipt = null),
                   ),
                 ),
@@ -1151,7 +1151,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   Widget _buildSplitSummary(GroupDetail group,
       ({Map<String, String>? shares, String? error}) preview) {
     if (preview.error != null) {
-      return Text(preview.error!, style: const TextStyle(color: Colors.red));
+      return Text(preview.error!, style: TextStyle(color: Theme.of(context).colorScheme.error));
     }
     final shares = preview.shares;
     if (shares == null) return const SizedBox.shrink();

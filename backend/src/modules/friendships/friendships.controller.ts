@@ -7,7 +7,13 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PublicUserResponseDto } from '../users/dto/user-response.dto';
 import { UsersService } from '../users/users.service';
 import { CreateFriendRequestDto } from './dto/create-friend-request.dto';
-import { FriendDebtSummaryPageDto, FriendDebtSummaryQueryDto } from './dto/friend-debt-summary.dto';
+import {
+  FriendDebtDetailDto,
+  FriendDebtSummaryPageDto,
+  FriendDebtSummaryQueryDto,
+  FriendPaymentPageDto,
+  FriendPaymentsQueryDto
+} from './dto/friend-debt-summary.dto';
 import { FriendRequestResponseDto, FriendResponseDto } from './dto/friend-response.dto';
 import { FriendDebtService } from './friend-debt.service';
 import { FriendshipsService } from './friendships.service';
@@ -34,7 +40,7 @@ export class FriendshipsController {
   @SwaggerDoc({
     summary: 'Tổng nợ trực tiếp với bạn bè qua các nhóm',
     description:
-      'netAmount tính từ gợi ý thanh toán của mọi nhóm chung (cả nhóm ẩn của Sổ nợ), giống tab Sổ nợ — trả theo gợi ý thì về 0. Cursor sắp theo friendId. Người có netAmount bằng 0 được lược bỏ.',
+      'netAmount tính từ gợi ý thanh toán của mọi nhóm chung (cả nhóm ẩn của Chi riêng), giống tab Chi riêng — trả theo gợi ý thì về 0. Cursor sắp theo friendId. Người có netAmount bằng 0 được lược bỏ.',
     responseType: FriendDebtSummaryPageDto,
     queryParams: [
       { name: 'cursor', required: false, type: 'string', format: 'uuid' },
@@ -46,6 +52,34 @@ export class FriendshipsController {
     @Query() query: FriendDebtSummaryQueryDto
   ): Promise<FriendDebtSummaryPageDto> {
     return this.friendDebtService.list(user.id, query.limit, query.cursor);
+  }
+
+  @Get('payments')
+  @SwaggerDoc({
+    summary: 'Lịch sử thanh toán đã hoàn tất của mình (trả hoặc nhận), ở mọi nhóm và Chi riêng',
+    description: 'Mới nhất trước. Phân trang bằng con trỏ: truyền nextCursor của trang trước.',
+    responseType: FriendPaymentPageDto,
+    queryParams: [
+      { name: 'cursor', required: false, type: 'string' },
+      { name: 'limit', required: false, type: 'integer', minimum: 1, maximum: 50, example: 20 }
+    ]
+  })
+  listPayments(@CurrentUser() user: UserEntity, @Query() query: FriendPaymentsQueryDto): Promise<FriendPaymentPageDto> {
+    return this.friendDebtService.listPayments(user.id, query.limit, query.cursor);
+  }
+
+  @Get(':userId/debt')
+  @SwaggerDoc({
+    summary: 'Nợ với một người bạn, tách theo từng nhóm chung (Chi riêng và nhóm thường)',
+    description:
+      'Mỗi nguồn là một nhóm có nợ khác 0 giữa hai người, kèm thanh toán đang mở (PENDING/AWAITING_CONFIRMATION) để trả bằng các API settlements sẵn có. Không phải bạn bè thì 403.',
+    responseType: FriendDebtDetailDto
+  })
+  getDebtDetail(
+    @CurrentUser() user: UserEntity,
+    @Param('userId', ParseUUIDPipe) friendId: string
+  ): Promise<FriendDebtDetailDto> {
+    return this.friendDebtService.detail(user.id, friendId);
   }
 
   @Post(':userId/remind-debt')

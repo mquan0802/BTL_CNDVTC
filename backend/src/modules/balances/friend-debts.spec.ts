@@ -2,7 +2,12 @@ import { aggregateFriendDebts, FriendDebtGroupRow, MemberRow } from './friend-de
 
 describe('aggregateFriendDebts', () => {
   const ME = 'u-me';
-  const pair: FriendDebtGroupRow = { groupId: 'g-pair', groupName: 'Tôi, X', myMemberId: 'm-me-1' };
+  const pair: FriendDebtGroupRow = {
+    groupId: 'g-pair',
+    groupName: 'Tôi, X',
+    myMemberId: 'm-me-1',
+    groupKind: 'HIDDEN'
+  };
   const trio: FriendDebtGroupRow = { groupId: 'g-trio', groupName: 'Tôi, X, Y', myMemberId: 'm-me-2' };
   const members: MemberRow[] = [
     { id: 'm-me-1', groupId: 'g-pair', userId: ME },
@@ -34,11 +39,15 @@ describe('aggregateFriendDebts', () => {
         friendId: 'u-x',
         netAmount: '150',
         groups: [
-          { id: 'g-pair', name: 'Tôi, X', memberCount: 2 },
-          { id: 'g-trio', name: 'Tôi, X, Y', memberCount: 3 }
+          { id: 'g-pair', name: 'Tôi, X', memberCount: 2, kind: 'HIDDEN', amount: '200' },
+          { id: 'g-trio', name: 'Tôi, X, Y', memberCount: 3, kind: 'GROUP', amount: '-50' }
         ]
       },
-      { friendId: 'u-y', netAmount: '30', groups: [{ id: 'g-trio', name: 'Tôi, X, Y', memberCount: 3 }] }
+      {
+        friendId: 'u-y',
+        netAmount: '30',
+        groups: [{ id: 'g-trio', name: 'Tôi, X, Y', memberCount: 3, kind: 'GROUP', amount: '30' }]
+      }
     ]);
   });
 

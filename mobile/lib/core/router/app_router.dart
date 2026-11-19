@@ -106,12 +106,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'debt-book',
             builder: (context, state) => const DebtBookScreen(),
           ),
-          // Sổ nợ riêng mở bằng màn chi tiết nhóm sẵn có; nằm dưới /debt-book để tab "Sổ nợ" vẫn sáng.
-          GoRoute(
-            path: '${AppRoute.debtBook}/:id',
-            name: 'debt-book-group',
-            builder: (context, state) => GroupDetailScreen(groupId: state.pathParameters['id']!),
-          ),
           GoRoute(
             path: AppRoute.profile,
             name: 'profile',

@@ -74,6 +74,17 @@ final groupFinanceRepositoryProvider = Provider<GroupFinanceRepository>(
 
 final outboxApiProvider = Provider<OutboxApi>((ref) => OutboxApi(dio: ref.watch(dioProvider)));
 
+/// Tăng mỗi khi hàng đợi gửi xong thay đổi của một nhóm lên máy chủ. Màn đọc thẳng API (Sổ nợ, nợ bạn bè) theo dõi để
+/// tải lại: màn thêm khoản chi xếp khoản vào hàng đợi rồi đóng ngay, nên lúc đóng máy chủ có thể chưa có khoản đó.
+final serverWriteTickProvider = NotifierProvider<ServerWriteTick, int>(ServerWriteTick.new);
+
+class ServerWriteTick extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
 final outboxSenderProvider = Provider<OutboxSender>((ref) {
   final sender = OutboxSender(
     outbox: ref.watch(outboxStoreProvider),
@@ -82,8 +93,11 @@ final outboxSenderProvider = Provider<OutboxSender>((ref) {
     currentUserId: () => readCurrentUserId(ref),
     serverReachable: () =>
         ref.read(deviceOnlineProvider) && ref.read(networkStatusProvider) != NetworkStatus.offline,
-    // Kéo `revision` mới và mọi thay đổi khác của nhóm vừa nhận khoản chi.
-    onGroupSent: (groupId) => ref.read(groupSyncEngineProvider).refresh(groupId),
+    onGroupSent: (groupId) {
+      // Kéo `revision` mới và mọi thay đổi khác của nhóm vừa nhận khoản chi.
+      ref.read(groupSyncEngineProvider).refresh(groupId);
+      ref.read(serverWriteTickProvider.notifier).bump();
+    },
   );
   ref.onDispose(sender.cancelRetry);
   return sender;

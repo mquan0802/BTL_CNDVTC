@@ -8,6 +8,7 @@ export const APP_PRIMARY_COLORS = [
   '#EC407A',
   '#FFA726',
   '#8D6E63',
+  '#9CCC65',
   '#C8E6C9',
   '#B2DFDB',
   '#B2EBF2',

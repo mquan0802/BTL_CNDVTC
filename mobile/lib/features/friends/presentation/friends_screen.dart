@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/expense_filter.dart';
@@ -12,6 +13,8 @@ import '../../groups/presentation/my_groups_screen.dart' show avatarPalette;
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/friends_service.dart';
+import 'friend_debt_screen.dart';
+import 'payment_history_screen.dart';
 
 /// Danh sách bạn bè xếp A→Z theo tên đã bỏ dấu (Đ đứng cạnh D, không bị dồn cuối).
 final _friendsProvider = FutureProvider.autoDispose<List<Friend>>(
@@ -30,6 +33,7 @@ class FriendsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final myId = ref.watch(userProfileNotifierProvider).value?.id;
+    final friendCount = ref.watch(_friendsProvider).value?.length;
 
     return Scaffold(
       backgroundColor: colorScheme.surfaceContainerLowest,
@@ -37,8 +41,27 @@ class FriendsScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TabHeader.text(
-              'Bạn bè',
+            TabHeader(
+              title: Row(
+                children: [
+                  const Flexible(child: Text('Bạn bè')),
+                  if (friendCount != null && friendCount > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$friendCount',
+                        style:
+                            TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: colorScheme.onPrimaryContainer),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               actions: [
                 TabHeaderAction(
                   icon: Icons.person_add_alt_1_rounded,
@@ -176,11 +199,58 @@ class _FriendRequestsSectionState extends ConsumerState<_FriendRequestsSection> 
   }
 }
 
-class _FriendsTab extends ConsumerWidget {
+/// Lọc danh sách bạn theo chiều nợ.
+enum _DebtFilter {
+  all('Tất cả'),
+  owesMe('Nợ bạn'),
+  iOwe('Bạn nợ'),
+  settled('Cân bằng');
+
+  const _DebtFilter(this.label);
+  final String label;
+
+  bool matches(FriendDebtSummary? s) => switch (this) {
+        _DebtFilter.all => true,
+        _DebtFilter.owesMe => s != null && s.friendOwesMe,
+        _DebtFilter.iOwe => s != null && !s.friendOwesMe,
+        _DebtFilter.settled => s == null,
+      };
+}
+
+class _FriendsTab extends ConsumerStatefulWidget {
   const _FriendsTab();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FriendsTab> createState() => _FriendsTabState();
+}
+
+class _FriendsTabState extends ConsumerState<_FriendsTab> {
+  String _query = '';
+  _DebtFilter _filter = _DebtFilter.all;
+
+  Future<void> _pickFilter() async {
+    final picked = await showModalBottomSheet<_DebtFilter>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final f in _DebtFilter.values)
+              ListTile(
+                title: Text(f.label),
+                trailing: f == _filter ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.of(sheetContext).pop(f),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) setState(() => _filter = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return AsyncValueView<List<Friend>>(
       value: ref.watch(_friendsProvider),
       onRetry: () => ref.invalidate(_friendsProvider),
@@ -190,9 +260,16 @@ class _FriendsTab extends ConsumerWidget {
       ),
       data: (friends) {
         if (friends.isEmpty) return const _NoFriends();
+        final colorScheme = Theme.of(context).colorScheme;
         final debts = ref.watch(friendDebtSummariesProvider);
-        final debtError = debts.hasError;
         final debtByFriend = debts.value ?? const <String, FriendDebtSummary>{};
+        final q = foldVietnamese(_query.trim());
+        final visible = [
+          for (final f in friends)
+            if ((q.isEmpty || foldVietnamese(f.displayName).contains(q)) && _filter.matches(debtByFriend[f.id])) f,
+        ];
+        final withBalance = friends.where((f) => debtByFriend.containsKey(f.id)).length;
+
         return RefreshIndicator(
           onRefresh: () async {
             await Future.wait([
@@ -200,26 +277,190 @@ class _FriendsTab extends ConsumerWidget {
               ref.refresh(friendDebtSummariesProvider.future),
             ]);
           },
-          child: ListView.separated(
+          child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-            itemCount: friends.length + (debtError ? 1 : 0),
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, i) {
-              if (debtError && i == 0) {
-                return _DebtSummaryError(onRetry: () => ref.invalidate(friendDebtSummariesProvider));
-              }
-              final friendIndex = i - (debtError ? 1 : 0);
-              final friend = friends[friendIndex];
-              return _FriendCard(
-                friend: friend,
-                summary: debtByFriend[friend.id],
-                palette: avatarPalette[friendIndex % avatarPalette.length],
-              );
-            },
+            children: [
+              if (debts.hasError)
+                _DebtSummaryError(onRetry: () => ref.invalidate(friendDebtSummariesProvider))
+              else
+                _TotalCard(friends: friends, debts: debtByFriend),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v),
+                      decoration: InputDecoration(
+                        hintText: 'Tìm theo tên bạn bè',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        filled: true,
+                        fillColor: colorScheme.surface,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    tooltip: 'Lọc: ${_filter.label}',
+                    isSelected: _filter != _DebtFilter.all,
+                    onPressed: _pickFilter,
+                    icon: const Icon(Icons.tune_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'DANH SÁCH LIÊN HỆ',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                  Text(
+                    '$withBalance bạn đang có số dư',
+                    style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 24),
+                  child: Text(
+                    'Không có bạn nào khớp',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                  ),
+                ),
+              for (final friend in visible) ...[
+                _FriendCard(
+                  key: ValueKey(friend.id),
+                  friend: friend,
+                  summary: debtByFriend[friend.id],
+                  palette: avatarPalette(colorScheme, friends.indexOf(friend)),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ],
           ),
         );
       },
+    );
+  }
+}
+
+/// Thẻ tổng: số dư ròng với mọi bạn (tính trên máy từ số của từng người), dòng đối soát và lối vào Lịch sử.
+class _TotalCard extends StatelessWidget {
+  const _TotalCard({required this.friends, required this.debts});
+
+  final List<Friend> friends;
+  final Map<String, FriendDebtSummary> debts;
+
+  Future<void> _openAwaiting(BuildContext context, List<Friend> waiting) async {
+    final friendId = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final f in waiting)
+              ListTile(
+                title: Text(f.displayName, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${debts[f.id]!.awaitingMyConfirmation} thanh toán chờ bạn xác nhận'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(sheetContext).pop(f.id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (friendId != null && context.mounted) await openFriendDebt(context, friendId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final net = debts.values.fold(BigInt.zero, (sum, d) => sum + BigInt.parse(d.netAmount));
+    final waiting = [
+      for (final f in friends)
+        if ((debts[f.id]?.awaitingMyConfirmation ?? 0) > 0) f,
+    ];
+    final awaitingCount = waiting.fold(0, (sum, f) => sum + debts[f.id]!.awaitingMyConfirmation);
+    final negative = net < BigInt.zero;
+    // Đúng màu admin chọn (BrandColors), không phải primary đã bị Material 3 hạ tông; số âm giữ nền đỏ.
+    final brand = BrandColors.of(context);
+    final (Color top, Color bottom) = negative
+        ? (const Color(0xFFB3261E), const Color(0xFF7A1A14))
+        : (brand.fill, Color.lerp(brand.fill, Colors.black, 0.2)!);
+    final onCard = negative ? Colors.white : brand.onFill;
+    final dim = onCard.withValues(alpha: 0.8);
+    final amount = formatVndForDisplay(net.abs().toString());
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [top, bottom]),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            net == BigInt.zero
+                ? 'SỐ DƯ VỚI BẠN BÈ'
+                : negative
+                    ? 'BẠN ĐANG NỢ BẠN BÈ'
+                    : 'BẠN BÈ NỢ BẠN',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: dim),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            net == BigInt.zero ? 'Đã cân bằng' : '${negative ? '−' : '+'}$amount',
+            style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: onCard),
+          ),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: onCard.withValues(alpha: 0.2)),
+          Row(
+            children: [
+              Icon(
+                awaitingCount > 0 ? Icons.hourglass_top_rounded : Icons.verified_user_outlined,
+                size: 18,
+                color: dim,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: awaitingCount > 0
+                    ? InkWell(
+                        onTap: () => _openAwaiting(context, waiting),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(
+                            'Có $awaitingCount thanh toán chờ bạn xác nhận',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: onCard,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.underline,
+                              decorationColor: onCard,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Text('Tất cả thanh toán đã xác nhận', style: TextStyle(fontSize: 13, color: dim)),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: onCard),
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PaymentHistoryScreen())),
+                child: const Text('Lịch sử →'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -244,7 +485,7 @@ class _DebtSummaryError extends StatelessWidget {
 }
 
 class _FriendCard extends ConsumerStatefulWidget {
-  const _FriendCard({required this.friend, required this.palette, this.summary});
+  const _FriendCard({required this.friend, required this.palette, this.summary, super.key});
 
   final Friend friend;
   final (Color, Color) palette;
@@ -255,6 +496,7 @@ class _FriendCard extends ConsumerStatefulWidget {
 }
 
 class _FriendCardState extends ConsumerState<_FriendCard> {
+  bool _expanded = false;
   bool _reminding = false;
   bool _reminded = false;
 
@@ -289,91 +531,170 @@ class _FriendCardState extends ConsumerState<_FriendCard> {
       ),
     );
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
+    // Bấm thẻ → màn "Nợ với X"; mũi tên xổ từng nguồn nợ kèm nút ngay trên thẻ.
+    return Material(
+      color: colorScheme.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
       ),
-      child: Row(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: friend.avatarUrl == null
-                ? initialBox
-                : Image.network(
-                    friend.avatarUrl!,
-                    width: 48,
-                    height: 48,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => initialBox,
+          InkWell(
+            onTap: () => openFriendDebt(context, friend.id),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: friend.avatarUrl == null
+                        ? initialBox
+                        : Image.network(
+                            friend.avatarUrl!,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => initialBox,
+                          ),
                   ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  friend.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
-                ),
-                if (since != null) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(Icons.handshake_outlined, size: 14, color: colorScheme.onSurfaceVariant),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Bạn bè từ ${formatDateForDisplay(since)}',
-                        style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ],
-                if (summary != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    summary.friendOwesMe
-                        ? 'Bạn ấy nợ bạn ${formatVndForDisplay(summary.netAmount)}'
-                        : 'Bạn nợ bạn ấy ${formatVndForDisplay(BigInt.parse(summary.netAmount).abs().toString())}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: summary.friendOwesMe ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          friend.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
+                        ),
+                        if (since != null) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Icon(Icons.calendar_today_outlined, size: 13, color: colorScheme.onSurfaceVariant),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Bạn bè từ ${formatDateForDisplay(since)}',
+                                style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (summary != null) ...[
+                          const SizedBox(height: 6),
+                          _DebtLine(summary: summary),
+                          const SizedBox(height: 2),
+                          Text(
+                            describeDebtSources(summary.sharedGroups),
+                            style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  Text(
-                    'Qua ${summary.sharedGroups.length} nhóm chung',
-                    style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
-                  ),
+                  if (summary != null)
+                    IconButton.filledTonal(
+                      tooltip: _expanded ? 'Thu gọn' : 'Xem từng khoản nợ',
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                      icon: Icon(_expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                    ),
                 ],
-              ],
+              ),
             ),
           ),
-          if (summary?.friendOwesMe == true)
-            _reminding
-                ? const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                  )
-                : _reminded || (summary?.remindedToday ?? false)
-                    ? const Tooltip(
-                        message: 'Đã nhắc hôm nay',
-                        child: Padding(
-                          padding: EdgeInsets.all(12),
-                          child: Icon(Icons.check_circle_outline),
-                        ),
-                      )
-                    : IconButton(
-                        tooltip: 'Nhắc nợ',
-                        onPressed: _remind,
-                        icon: const Icon(Icons.notifications_active_outlined),
-                        color: colorScheme.primary,
-                      ),
+          if (_expanded && summary != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: _ExpandedSources(
+                friend: friend,
+                remindButton: !summary.friendOwesMe
+                    ? null
+                    : _reminded || summary.remindedToday
+                        ? const OutlinedButton(onPressed: null, child: Text('Đã nhắc hôm nay'))
+                        : OutlinedButton.icon(
+                            onPressed: _reminding ? null : _remind,
+                            icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                            label: const Text('Nhắc nợ'),
+                          ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Bạn ấy nợ bạn [20.000 đ]" — số tiền đặt trong chip cho dễ đọc lướt.
+class _DebtLine extends StatelessWidget {
+  const _DebtLine({required this.summary});
+
+  final FriendDebtSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final owesMe = summary.friendOwesMe;
+    final color = owesMe ? scheme.primary : scheme.error;
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            owesMe ? 'Bạn ấy nợ bạn' : 'Bạn nợ bạn ấy',
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+          child: Text(
+            formatVndForDisplay(BigInt.parse(summary.netAmount).abs().toString()),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Phần xổ của thẻ bạn: từng nguồn nợ với đúng nút trả/xác nhận (dùng chung với màn "Nợ với X"), và nút nhắc nợ.
+class _ExpandedSources extends ConsumerWidget {
+  const _ExpandedSources({required this.friend, this.remindButton});
+
+  final Friend friend;
+  final Widget? remindButton;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref.watch(friendDebtDetailProvider(friend.id));
+    return detail.when(
+      loading: () => const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
+      error: (e, _) => TextButton(
+        onPressed: () => ref.invalidate(friendDebtDetailProvider(friend.id)),
+        child: Text('${userMessage(e)} — Thử lại'),
+      ),
+      data: (d) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final s in d.sources) ...[
+            FriendDebtSourceCard(source: s, friendName: friend.displayName),
+            const SizedBox(height: 8),
+          ],
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (remindButton != null) remindButton!,
+              TextButton(
+                onPressed: () => openFriendDebt(context, friend.id),
+                child: const Text('Xem chi tiết'),
+              ),
+            ],
+          ),
         ],
       ),
     );

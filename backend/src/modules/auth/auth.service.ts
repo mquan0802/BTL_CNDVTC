@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
@@ -15,6 +15,7 @@ import { RefreshJwtPayload } from './strategies/jwt-refresh.strategy';
 @Injectable()
 export class AuthService {
   private readonly googleClient: OAuth2Client;
+  private readonly logger = new Logger(AuthService.name);
 
   constructor(
     private readonly jwtService: JwtService,
@@ -181,7 +182,12 @@ export class AuthService {
         throw new Error('Payload thiếu thông tin');
       }
       return { sub: payload.sub, email: payload.email, name: payload.name, picture: payload.picture };
-    } catch {
+    } catch (error) {
+      // Ghi lý do thật của thư viện (sai audience, hết hạn, lệch giờ…) ở mức warn để lên Better Stack — 401 của bộ lọc
+      // chung chỉ ở mức log nên không lên. Chỉ giữ phần trước dấu ":" đầu tiên: google-auth-library gắn nguyên JWT
+      // hoặc payload (email, tên) vào sau dấu đó, vd. "Invalid token signature: <jwt>".
+      const reason = (error instanceof Error ? error.message : String(error)).split(':')[0].trim();
+      this.logger.warn(`Google ID Token bị từ chối: ${reason}`);
       throw new UnauthorizedException('Google ID Token không hợp lệ hoặc đã hết hạn');
     }
   }

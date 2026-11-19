@@ -5,6 +5,8 @@ export interface FriendDebtGroupRow {
   groupId: string;
   groupName: string;
   myMemberId: string;
+  /** Không có thì coi là nhóm thường. */
+  groupKind?: 'GROUP' | 'HIDDEN';
 }
 
 export interface MemberRow {
@@ -17,6 +19,9 @@ export interface SharedGroupRef {
   id: string;
   name: string;
   memberCount: number;
+  kind: 'GROUP' | 'HIDDEN';
+  /** Nợ ròng với người bạn này trong riêng nhóm này, cùng quy ước dấu với netAmount. */
+  amount: string;
 }
 
 export interface FriendDebtTotal {
@@ -45,40 +50,55 @@ export function aggregateFriendDebts(
   const memberCount = new Map<string, number>();
   for (const m of members) memberCount.set(m.groupId, (memberCount.get(m.groupId) ?? 0) + 1);
 
-  const byFriend = new Map<string, { net: bigint; groups: SharedGroupRef[] }>();
+  // Mỗi người bạn: nợ ròng theo từng nhóm chung (groupId → số có dấu).
+  const byFriend = new Map<string, Map<string, bigint>>();
   const entry = (friendId: string) => {
     let e = byFriend.get(friendId);
-    if (!e) byFriend.set(friendId, (e = { net: 0n, groups: [] }));
+    if (!e) byFriend.set(friendId, (e = new Map<string, bigint>()));
     return e;
+  };
+  const add = (friendId: string | undefined, groupId: string, amount: bigint) => {
+    if (!friendId) return;
+    const e = entry(friendId);
+    e.set(groupId, (e.get(groupId) ?? 0n) + amount);
   };
 
   for (const g of groups) {
-    const ref: SharedGroupRef = { id: g.groupId, name: g.groupName, memberCount: memberCount.get(g.groupId) ?? 0 };
     for (const m of members) {
-      if (m.groupId === g.groupId && m.userId !== myUserId) entry(m.userId).groups.push(ref);
+      if (m.groupId === g.groupId && m.userId !== myUserId) add(m.userId, g.groupId, 0n);
     }
     for (const s of suggestionsByGroup.get(g.groupId) ?? []) {
       const amount = parseMoney(s.amount);
-      if (s.toMemberId === g.myMemberId) {
-        const friendId = userOfMember.get(s.fromMemberId);
-        if (friendId) entry(friendId).net += amount;
-      } else if (s.fromMemberId === g.myMemberId) {
-        const friendId = userOfMember.get(s.toMemberId);
-        if (friendId) entry(friendId).net -= amount;
-      }
+      if (s.toMemberId === g.myMemberId) add(userOfMember.get(s.fromMemberId), g.groupId, amount);
+      else if (s.fromMemberId === g.myMemberId) add(userOfMember.get(s.toMemberId), g.groupId, -amount);
     }
   }
+  const groupOf = new Map(groups.map((g) => [g.groupId, g]));
+  const totals = [...byFriend.entries()].map(([friendId, perGroup]) => ({
+    friendId,
+    net: [...perGroup.values()].reduce((a, b) => a + b, 0n),
+    groups: [...perGroup.entries()].map(([id, amount]): SharedGroupRef => {
+      const g = groupOf.get(id);
+      return {
+        id,
+        name: g.groupName,
+        memberCount: memberCount.get(id) ?? 0,
+        kind: g.groupKind ?? 'GROUP',
+        amount: formatMoney(amount)
+      };
+    })
+  }));
 
   const abs = (v: bigint) => (v < 0n ? -v : v);
-  return [...byFriend.entries()]
-    .sort(([idA, a], [idB, b]) => {
+  return totals
+    .sort((a, b) => {
       const diff = abs(b.net) - abs(a.net);
       if (diff !== 0n) return diff > 0n ? 1 : -1;
-      return idA < idB ? -1 : idA > idB ? 1 : 0;
+      return a.friendId < b.friendId ? -1 : a.friendId > b.friendId ? 1 : 0;
     })
-    .map(([friendId, e]) => ({
-      friendId,
+    .map((e) => ({
+      friendId: e.friendId,
       netAmount: formatMoney(e.net),
-      groups: [...e.groups].sort((a, b) => a.memberCount - b.memberCount || a.name.localeCompare(b.name))
+      groups: e.groups.sort((a, b) => a.memberCount - b.memberCount || a.name.localeCompare(b.name))
     }));
 }

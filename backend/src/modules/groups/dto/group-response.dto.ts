@@ -60,7 +60,10 @@ export class MyGroupSummaryResponseDto extends GroupSummaryResponseDto {
 }
 
 export class GroupDetailResponseDto extends GroupSummaryResponseDto {
-  @ApiProperty({ enum: ['GROUP', 'HIDDEN'], description: 'HIDDEN = nhóm ẩn của tab "Sổ nợ": ẩn mọi thao tác quản trị' })
+  @ApiProperty({
+    enum: ['GROUP', 'HIDDEN'],
+    description: 'HIDDEN = nhóm ẩn của tab "Chi riêng": ẩn mọi thao tác quản trị'
+  })
   kind: 'GROUP' | 'HIDDEN';
 
   @ApiProperty({ type: [GroupMemberResponseDto] })

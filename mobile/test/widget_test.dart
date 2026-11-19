@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:group_expense/core/theme/app_theme.dart';
 import 'package:group_expense/core/auth/auth_service.dart';
 import 'package:group_expense/core/auth/token_storage.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
@@ -131,7 +132,9 @@ void main() {
 
     expect(find.text('Chia Tiền'), findsOneWidget);
     final theme = tester.widget<MaterialApp>(find.byType(MaterialApp)).theme!;
-    expect(theme.colorScheme, ColorScheme.fromSeed(seedColor: const Color(0xFFEC407A)));
+    expect(theme.colorScheme, AppTheme.light(const Color(0xFFEC407A)).colorScheme);
+    // Khối tô màu dùng đúng màu admin cấu hình, không phải tông Material 3 đã hạ.
+    expect(theme.extension<BrandColors>()!.fill, const Color(0xFFEC407A));
   });
 }
 
