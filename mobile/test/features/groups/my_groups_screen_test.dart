@@ -73,6 +73,51 @@ void main() {
     expect(find.text('Phòng trọ'), findsNothing);
   });
 
+  test('kho lưu từ bản cũ chưa có trường labels → danh sách nhãn rỗng', () {
+    final g = GroupSummary.fromJson({'id': 'g1', 'name': 'A', 'avatarUrl': null, 'status': 'ACTIVE', 'myRole': 'MEMBER'});
+    expect(g.labels, isEmpty);
+  });
+
+  testWidgets('thẻ hiện tối đa 3 nhãn + "+N"; dropdown lọc theo nhãn chạy cả khi ngoại tuyến', (tester) async {
+    const travel = GroupLabel(id: 'l1', title: 'Du lịch', color: '#3B82F6');
+    const home = GroupLabel(id: 'l2', title: 'Nhà', color: null);
+    GroupSummary labeled(String id, String name, List<GroupLabel> labels) =>
+        GroupSummary(id: id, name: name, avatarUrl: null, status: 'ACTIVE', myRole: 'MEMBER', labels: labels);
+    await _pumpGroups(tester, [
+      labeled('g1', 'Đà Lạt', const [travel, home, GroupLabel(id: 'l3', title: 'A'), GroupLabel(id: 'l4', title: 'B')]),
+      labeled('g2', 'Phòng trọ', const [home]),
+      _group('g3', 'Không nhãn'),
+    ]);
+    expect(find.text('+1'), findsOneWidget);
+
+    Future<void> pick(String text) async {
+      await tester.tap(find.byKey(const Key('label-filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(PopupMenuItem<String>, text));
+      await tester.pumpAndSettle();
+    }
+
+    await pick('Du lịch');
+    expect(find.text('Đà Lạt'), findsOneWidget);
+    expect(find.text('Phòng trọ'), findsNothing);
+    expect(find.text('Không nhãn'), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('label-filter')), matching: find.text('Du lịch')), findsOneWidget);
+
+    await pick('Nhà');
+    expect(find.text('Đà Lạt'), findsOneWidget);
+    expect(find.text('Phòng trọ'), findsOneWidget);
+
+    await pick('Tất cả nhãn');
+    expect(find.text('Không nhãn'), findsOneWidget);
+  });
+
+  testWidgets('chưa có nhãn nào: dropdown vẫn có mục Quản lý nhãn để tạo nhãn mà không cần mở nhóm', (tester) async {
+    await _pumpGroups(tester, [_group('g1', 'Đà Lạt')]);
+    await tester.tap(find.byKey(const Key('label-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Quản lý nhãn…'), findsOneWidget);
+  });
+
   testWidgets('không tràn ở máy nhỏ', (tester) async {
     useScreen(tester, smallPhone);
     await _pumpGroups(tester, [_group('g1', 'Một nhóm có cái tên rất rất dài để thử máy nhỏ')]);

@@ -189,7 +189,7 @@ class _GroupDetailBody extends ConsumerWidget {
     // Thẻ tổng + nút thao tác cuộn đi khi kéo danh sách, thanh tab dính lại — trước đây phần đứng yên
     // chiếm gần nửa màn, danh sách chỉ còn chỗ cho ~3 khoản.
     return DefaultTabController(
-      length: 4,
+      length: 3,
       child: NestedScrollView(
         headerSliverBuilder: (context, _) => [
           SliverToBoxAdapter(
@@ -256,16 +256,19 @@ class _GroupDetailBody extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                // 3 tab chia đều cả chiều ngang; đệm nhỏ để "Khoản chi (123)" vẫn vừa máy hẹp.
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                 labelColor: colorScheme.primary,
                 unselectedLabelColor: colorScheme.onSurfaceVariant,
                 indicatorColor: BrandColors.of(context).fill,
                 tabs: [
-                  Tab(text: finance != null ? 'Khoản chi (${finance.expenseCount})' : 'Khoản chi'),
+                  Tab(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(finance != null ? 'Khoản chi (${finance.expenseCount})' : 'Khoản chi'),
+                    ),
+                  ),
                   const Tab(text: 'Số dư'),
-                  const Tab(text: 'Thống kê'),
                   const Tab(text: 'Nhật ký'),
                 ],
               ),
@@ -275,7 +278,6 @@ class _GroupDetailBody extends ConsumerWidget {
                 children: [
                   _TransactionsTab(group: group, openExpenseId: openExpenseId),
                   BalancesTab(group: group),
-                  const Center(child: Text('Sắp ra mắt')),
                   LedgerTab(group: group),
                 ],
               ),
@@ -844,6 +846,11 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
       return EmptyStateView(
         message: _filter.isEmpty ? 'Nhóm chưa có khoản chi nào' : 'Không tìm thấy khoản chi nào khớp',
         icon: _filter.isEmpty ? Icons.inbox_outlined : Icons.search_off_rounded,
+        // Cùng đường đi với nút "Thêm chi" phía trên.
+        actionLabel: _filter.isEmpty ? 'Thêm khoản chi đầu tiên' : null,
+        onAction: () => context.push('${AppRoute.createExpense}?groupId=${widget.group.id}').then((result) {
+          if (result is ExpenseChangeResult) ref.read(groupSyncEngineProvider).refresh(widget.group.id);
+        }),
       );
     }
 

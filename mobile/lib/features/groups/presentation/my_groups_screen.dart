@@ -15,6 +15,7 @@ import '../../../core/widgets/tab_header.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/groups_service.dart';
 import 'create_group_screen.dart';
+import 'group_labels_sheet.dart';
 
 /// Màu avatar chữ cái (nền, chữ) lấy từ bảng màu theme — đổi theo màu chủ đạo admin chọn. Xoay vòng 3 tông
 /// primary/secondary/tertiary để các ô cạnh nhau vẫn phân biệt được. Màn Bạn bè dùng chung.
@@ -26,15 +27,15 @@ import 'create_group_screen.dart';
 
 const _red = Color(0xFFEF4444);
 
+Future<void> _createGroup(BuildContext context, WidgetRef ref) async {
+  final result = await showCreateGroupSheet(context);
+  if (result == null) return;
+  ref.read(groupSyncEngineProvider).syncMyGroups();
+  if (context.mounted) context.push('${AppRoute.groups}/${result.id}');
+}
+
 class MyGroupsScreen extends ConsumerWidget {
   const MyGroupsScreen({super.key});
-
-  Future<void> _createGroup(BuildContext context, WidgetRef ref) async {
-    final result = await showCreateGroupSheet(context);
-    if (result == null) return;
-    ref.read(groupSyncEngineProvider).syncMyGroups();
-    if (context.mounted) context.push('${AppRoute.groups}/${result.id}');
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -110,6 +111,9 @@ class _GroupsTabState extends ConsumerState<_GroupsTab> {
   String _query = '';
   bool _archivedTab = false;
 
+  /// Id nhãn đang lọc; null = tất cả.
+  String? _labelId;
+
   @override
   Widget build(BuildContext context) {
     final deviceOffline = !ref.watch(deviceOnlineProvider);
@@ -132,31 +136,54 @@ class _GroupsTabState extends ConsumerState<_GroupsTab> {
                 );
         }
         if (groups.isEmpty) {
-          return const EmptyStateView(message: 'Bạn chưa tham gia nhóm nào', icon: Icons.group_outlined);
+          return EmptyStateView(
+            message: 'Bạn chưa tham gia nhóm nào',
+            icon: Icons.group_outlined,
+            actionLabel: 'Tạo nhóm đầu tiên',
+            onAction: () => _createGroup(context, ref),
+          );
         }
         final colorScheme = Theme.of(context).colorScheme;
         final active = groups.where((g) => !g.isArchived).toList();
         final archived = groups.where((g) => g.isArchived).toList();
         final q = foldVietnamese(_query.trim());
+        // Nhãn lấy từ chính danh sách nhóm đã lưu → hàng lọc chạy cả khi ngoại tuyến.
+        final labels = {for (final g in groups) for (final l in g.labels) l.id: l}.values.toList()
+          ..sort((a, b) => a.title.compareTo(b.title));
+        final labelId = labels.any((l) => l.id == _labelId) ? _labelId : null; // nhãn vừa bị xóa → bỏ lọc
         final visible = [
           for (final g in _archivedTab ? archived : active)
-            if (q.isEmpty || foldVietnamese(g.name).contains(q)) g,
+            if ((q.isEmpty || foldVietnamese(g.name).contains(q)) &&
+                (labelId == null || g.labels.any((l) => l.id == labelId)))
+              g,
         ];
 
         return Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: TextField(
-                onChanged: (v) => setState(() => _query = v),
-                decoration: InputDecoration(
-                  hintText: 'Tìm tên nhóm',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  isDense: true,
-                  filled: true,
-                  fillColor: colorScheme.surface,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v),
+                      decoration: InputDecoration(
+                        hintText: 'Tìm tên nhóm',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        filled: true,
+                        fillColor: colorScheme.surface,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _LabelFilterButton(
+                    labels: labels,
+                    selected: labels.where((l) => l.id == labelId).firstOrNull,
+                    onSelected: (id) => setState(() => _labelId = id),
+                  ),
+                ],
               ),
             ),
             DefaultTabController(
@@ -181,7 +208,7 @@ class _GroupsTabState extends ConsumerState<_GroupsTab> {
                           Padding(
                             padding: const EdgeInsets.only(top: 48),
                             child: Text(
-                              q.isNotEmpty
+                              q.isNotEmpty || labelId != null
                                   ? 'Không có nhóm nào khớp'
                                   : _archivedTab
                                       ? 'Chưa có nhóm nào đã chốt sổ'
@@ -207,6 +234,78 @@ class _GroupsTabState extends ConsumerState<_GroupsTab> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Nút lọc theo nhãn dạng dropdown cạnh ô tìm kiếm; mục cuối mở bảng quản lý nhãn (tạo nhãn không cần mở nhóm).
+class _LabelFilterButton extends StatelessWidget {
+  const _LabelFilterButton({required this.labels, required this.selected, required this.onSelected});
+
+  final List<GroupLabel> labels;
+  final GroupLabel? selected;
+  final ValueChanged<String?> onSelected;
+
+  static const _all = '';
+  static const _manage = '#manage';
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final active = selected != null;
+    Widget dot(String? color) =>
+        CircleAvatar(radius: 5, backgroundColor: parseLabelColor(color) ?? scheme.outline);
+    Widget check(bool on) => SizedBox(width: 24, child: on ? const Icon(Icons.check_rounded, size: 18) : null);
+
+    return PopupMenuButton<String>(
+      key: const Key('label-filter'),
+      tooltip: 'Lọc theo nhãn',
+      position: PopupMenuPosition.under,
+      onSelected: (v) => switch (v) {
+        _manage => showManageLabelsSheet(context),
+        _all => onSelected(null),
+        _ => onSelected(v),
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(value: _all, child: Row(children: [check(!active), const Text('Tất cả nhãn')])),
+        for (final l in labels)
+          PopupMenuItem(
+            value: l.id,
+            child: Row(children: [
+              check(selected?.id == l.id),
+              dot(l.color),
+              const SizedBox(width: 8),
+              Flexible(child: Text(l.title, overflow: TextOverflow.ellipsis)),
+            ]),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: _manage,
+          child: Row(children: [
+            SizedBox(width: 24, child: Icon(Icons.edit_outlined, size: 18)),
+            Text('Quản lý nhãn…'),
+          ]),
+        ),
+      ],
+      child: Container(
+        height: 48,
+        constraints: const BoxConstraints(maxWidth: 130),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: active ? scheme.primaryContainer : scheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: active ? scheme.primary : scheme.outline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            active ? dot(selected!.color) : const Icon(Icons.label_outline_rounded, size: 18),
+            const SizedBox(width: 6),
+            Flexible(child: Text(selected?.title ?? 'Nhãn', overflow: TextOverflow.ellipsis)),
+            const Icon(Icons.arrow_drop_down_rounded),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -240,6 +339,7 @@ class _GroupCard extends ConsumerWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: open,
+        onLongPress: () => showGroupLabelsSheet(context, group.id),
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
@@ -289,6 +389,18 @@ class _GroupCard extends ConsumerWidget {
                             stats == null ? role : '$role · ${stats.expenseCount} khoản chi',
                             style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
                           ),
+                          if (group.labels.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              children: [
+                                for (final l in group.labels.take(3))
+                                  GroupLabelChip(text: l.title, color: parseLabelColor(l.color)),
+                                if (group.labels.length > 3) GroupLabelChip(text: '+${group.labels.length - 3}'),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),

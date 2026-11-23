@@ -4,10 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/error/app_failure.dart';
 import '../data/groups_service.dart';
-
-/// Loại nhóm — chưa có API, chỉ hiện cho đúng UI mockup.
-/// ponytail: fix cứng vì backend chưa có bảng nhãn nhóm; bỏ hardcode khi có.
-const _groupTypes = ['Du lịch', 'Ăn uống', 'Sinh hoạt', 'Dã ngoại', 'Khác'];
+import 'group_labels_sheet.dart';
 
 /// Mở form tạo nhóm dạng bottom sheet nửa màn hình (kéo lên để xem hết nếu
 /// bàn phím che). Trả về [GroupDetail] của nhóm vừa tạo, hoặc null nếu người
@@ -31,7 +28,8 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
 
-  String _groupType = _groupTypes.first;
+  /// "Loại nhóm" = nhãn cá nhân gắn ngay sau khi tạo; null = không gắn.
+  String? _labelId;
   bool _isSubmitting = false;
 
   @override
@@ -45,7 +43,21 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
 
     setState(() => _isSubmitting = true);
     try {
-      final detail = await ref.read(groupsServiceProvider).createGroup(_nameController.text.trim());
+      final service = ref.read(groupsServiceProvider);
+      final detail = await service.createGroup(_nameController.text.trim());
+      final labelId = _labelId;
+      if (labelId != null) {
+        // Nhóm đã tạo xong — gắn nhãn hỏng thì vẫn vào nhóm, chỉ báo để gắn lại sau.
+        try {
+          await service.addLabelToGroup(detail.id, labelId);
+        } on Object {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Đã tạo nhóm nhưng chưa gắn được nhãn, hãy gắn lại trong Cài đặt nhóm')),
+            );
+          }
+        }
+      }
       if (!mounted) return;
       Navigator.of(context).pop(detail);
     } on Object catch (e) {
@@ -56,6 +68,53 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  /// Chọn "loại nhóm" từ nhãn của mình; chưa có nhãn hợp ý thì tạo ngay tại đây.
+  Widget _labelPicker() {
+    final labels = ref.watch(myLabelsProvider);
+    final items = labels.value ?? const <GroupLabel>[];
+    // Nhãn vừa bị xóa trong bảng quản lý → về "Không gắn nhãn".
+    final value = items.any((l) => l.id == _labelId) ? _labelId : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<String?>(
+          key: ValueKey(value),
+          initialValue: value,
+          isExpanded: true, // mục có Flexible (tên nhãn dài) cần bề ngang hữu hạn
+          decoration: InputDecoration(
+            border: const OutlineInputBorder(),
+            helperText: labels.isLoading
+                ? 'Đang tải nhãn…'
+                : labels.hasError
+                    ? 'Không tải được nhãn — vẫn tạo nhóm được'
+                    : 'Là nhãn riêng của bạn, dùng để lọc nhóm',
+          ),
+          items: [
+            const DropdownMenuItem(value: null, child: Text('Không gắn nhãn')),
+            for (final l in items)
+              DropdownMenuItem(
+                value: l.id,
+                child: Row(children: [
+                  CircleAvatar(
+                    radius: 6,
+                    backgroundColor: parseLabelColor(l.color) ?? Theme.of(context).colorScheme.outline,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(l.title, overflow: TextOverflow.ellipsis)),
+                ]),
+              ),
+          ],
+          onChanged: (v) => setState(() => _labelId = v),
+        ),
+        TextButton.icon(
+          onPressed: () => showManageLabelsSheet(context),
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('Tạo nhãn mới'),
+        ),
+      ],
+    );
   }
 
   @override
@@ -122,14 +181,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
               const SizedBox(height: 16),
               const Text('Loại nhóm', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: _groupType,
-                decoration: const InputDecoration(border: OutlineInputBorder()),
-                items: [
-                  for (final type in _groupTypes) DropdownMenuItem(value: type, child: Text(type)),
-                ],
-                onChanged: (value) => setState(() => _groupType = value ?? _groupType),
-              ),
+              _labelPicker(),
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: _isSubmitting ? null : _submit,

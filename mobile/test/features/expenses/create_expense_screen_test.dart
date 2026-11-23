@@ -179,6 +179,26 @@ void main() {
     expect(find.textContaining('Còn thiếu'), findsNothing);
   });
 
+  testWidgets('chia đều: bỏ chọn hết thì giữ trống (không tự tick lại), nút chọn/bỏ chọn tất cả', (tester) async {
+    await pump(tester);
+    bool checked(int i) => tester.widget<CheckboxListTile>(find.byType(CheckboxListTile).at(i)).value!;
+    expect([checked(0), checked(1)], [true, true]);
+
+    await tester.tap(find.text('Bỏ chọn tất cả'));
+    await tester.pump();
+    expect([checked(0), checked(1)], [false, false]);
+
+    await tester.tap(find.byType(CheckboxListTile).at(1));
+    await tester.pump();
+    await tester.tap(find.byType(CheckboxListTile).at(1));
+    await tester.pump();
+    expect([checked(0), checked(1)], [false, false]);
+
+    await tester.tap(find.text('Chọn tất cả'));
+    await tester.pump();
+    expect([checked(0), checked(1)], [true, true]);
+  });
+
   Future<void> fillAndSave(WidgetTester tester, {String title = 'Ăn trưa', String amount = '100000'}) async {
     await tester.enterText(find.byType(TextField).at(0), title);
     await tester.enterText(find.byKey(const Key('expense-amount-field')), amount);

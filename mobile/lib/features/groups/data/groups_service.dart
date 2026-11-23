@@ -41,6 +41,20 @@ class GroupMember {
       };
 }
 
+/// Nhãn cá nhân gắn vào nhóm — chỉ người tạo thấy. `color` dạng '#RRGGBB' hoặc null (bỏ qua `icon` của máy chủ).
+class GroupLabel {
+  const GroupLabel({required this.id, required this.title, this.color});
+
+  final String id;
+  final String title;
+  final String? color;
+
+  factory GroupLabel.fromJson(Map<String, dynamic> json) =>
+      GroupLabel(id: json['id'] as String, title: json['title'] as String, color: json['color'] as String?);
+
+  Map<String, dynamic> toJson() => {'id': id, 'title': title, 'color': color};
+}
+
 class GroupSummary {
   const GroupSummary({
     required this.id,
@@ -49,6 +63,7 @@ class GroupSummary {
     required this.status,
     required this.myRole,
     this.myBalance,
+    this.labels = const [],
   });
 
   final String id;
@@ -64,6 +79,9 @@ class GroupSummary {
   /// null = backend chưa trả trường này (VD server chưa chạy bản có myBalance) — không được coi là cân bằng.
   final String? myBalance;
 
+  /// Nhãn cá nhân của mình trên nhóm này. Kho lưu từ bản cũ không có trường này → rỗng.
+  final List<GroupLabel> labels;
+
   factory GroupSummary.fromJson(Map<String, dynamic> json) {
     return GroupSummary(
       id: json['id'] as String,
@@ -72,6 +90,10 @@ class GroupSummary {
       status: json['status'] as String,
       myRole: json['myRole'] as String,
       myBalance: json['myBalance'] as String?,
+      labels: [
+        for (final l in (json['labels'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>())
+          GroupLabel.fromJson(l),
+      ],
     );
   }
 
@@ -82,6 +104,7 @@ class GroupSummary {
         'status': status,
         'myRole': myRole,
         'myBalance': myBalance,
+        'labels': [for (final l in labels) l.toJson()],
       };
 }
 
@@ -222,6 +245,29 @@ class GroupsService {
   Future<void> leaveGroup(String groupId) {
     return _dio.post<void>('/groups/$groupId/leave');
   }
+
+  // ─── Nhãn cá nhân ─────────────────────────────────────────────────────────
+
+  Future<List<GroupLabel>> listLabels() async {
+    final response = await _dio.get<Map<String, dynamic>>('/labels');
+    final data = response.data!['data'];
+    if (data is! List) return const [];
+    return data.whereType<Map<String, dynamic>>().map(GroupLabel.fromJson).toList();
+  }
+
+  Future<GroupLabel> createLabel(String title, {String? color}) async {
+    final response = await _dio.post<Map<String, dynamic>>('/labels', data: {'title': title, 'color': color});
+    return GroupLabel.fromJson(response.data!['data'] as Map<String, dynamic>);
+  }
+
+  /// Xóa nhãn khỏi tài khoản — máy chủ gỡ luôn khỏi mọi nhóm.
+  Future<void> deleteLabel(String labelId) => _dio.delete<void>('/labels/$labelId');
+
+  Future<void> addLabelToGroup(String groupId, String labelId) =>
+      _dio.post<void>('/groups/$groupId/labels/$labelId');
+
+  Future<void> removeLabelFromGroup(String groupId, String labelId) =>
+      _dio.delete<void>('/groups/$groupId/labels/$labelId');
 }
 
 final groupsServiceProvider = Provider<GroupsService>((ref) {

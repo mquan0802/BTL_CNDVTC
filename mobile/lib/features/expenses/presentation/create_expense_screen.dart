@@ -130,6 +130,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
 
   SplitMethod _splitMethod = SplitMethod.equal;
   final Set<String> _equalParticipants = {};
+
+  /// Nhóm mà `_equalParticipants` đang thuộc về — null khi chưa điền mặc định lần nào.
+  String? _participantsGroupId;
   final Map<String, TextEditingController> _exactControllers = {};
   final Map<String, TextEditingController> _percentControllers = {};
   final Map<String, TextEditingController> _shareControllers = {};
@@ -1023,11 +1026,33 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   Widget _buildSplitInputs(GroupDetail group) {
     switch (_splitMethod) {
       case SplitMethod.equal:
-        if (_equalParticipants.isEmpty) {
-          _equalParticipants.addAll(group.members.map((m) => m.id));
+        // Mặc định "cả nhóm" đúng một lần cho mỗi nhóm: không tick lại khi người dùng bỏ chọn hết,
+        // và đổi nhóm thì thay hẳn danh sách (không để sót id thành viên nhóm cũ).
+        if (_participantsGroupId != group.id) {
+          if (_participantsGroupId != null || _equalParticipants.isEmpty) {
+            _equalParticipants
+              ..clear()
+              ..addAll(group.members.map((m) => m.id));
+          }
+          _participantsGroupId = group.id;
         }
+        final allSelected = _equalParticipants.length == group.members.length;
         return Column(
           children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const Key('toggle-all-participants'),
+                onPressed: () => setState(() {
+                  if (allSelected) {
+                    _equalParticipants.clear();
+                  } else {
+                    _equalParticipants.addAll(group.members.map((m) => m.id));
+                  }
+                }),
+                child: Text(allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'),
+              ),
+            ),
             for (final m in group.members)
               CheckboxListTile(
                 title: Text(m.displayName),

@@ -6,6 +6,7 @@ import '../../../core/offline/cache/network_status.dart';
 import '../../recurring/presentation/recurring_rules_screen.dart';
 import '../data/groups_service.dart';
 import 'add_member_sheet.dart';
+import 'group_labels_sheet.dart';
 import 'invite_management_sheet.dart';
 import 'transfer_ownership_sheet.dart';
 
@@ -156,6 +157,16 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
               onTap: () {
                 Navigator.of(context).pop();
                 showInviteManagementSheet(context, groupId: widget.group.id, isOwner: isOwner);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.label_outline_rounded),
+              enabled: canManage,
+              title: const Text('Nhãn của bạn'),
+              subtitle: const Text('Phân loại nhóm — chỉ mình bạn thấy'),
+              onTap: () {
+                Navigator.of(context).pop();
+                showGroupLabelsSheet(context, widget.group.id);
               },
             ),
             ListTile(
