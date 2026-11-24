@@ -1,11 +1,13 @@
 # Thiết kế hệ thống: Ứng dụng quản lý chi tiêu, chia tiền và theo dõi công nợ nhóm
 
-**Ngày:** 2026-09-01
+**Ngày:** 2026-09-01 · **Cập nhật:** 2026-11-24 (đối chiếu mã nguồn — xem [Phụ lục A](#phụ-lục-a--hiện-trạng-triển-khai-2026-11-24))
 **Loại tài liệu:** Đặc tả thiết kế (design spec)
 **Bối cảnh:** Đồ án môn Lập trình di động — nhóm 5 người, 12–15 tuần
-**Stack:** Flutter (mobile) · Kotlin (dịch vụ lắng nghe thông báo trên Android) · NestJS + PostgreSQL (backend) · Redis · VietQR
+**Stack:** Flutter (mobile) · Kotlin (dịch vụ lắng nghe thông báo trên Android) · NestJS + PostgreSQL (backend) · VietQR · Redis (trong thiết kế, chưa dùng — xem Mục 8)
 
-> Tài liệu này **không** bao gồm thiết kế cơ sở dữ liệu chi tiết (bảng, cột, khóa, index). Phần đó do nhóm phát triển tự thiết kế dựa trên mô hình khái niệm ở Mục 5.
+> Tài liệu này **không** bao gồm thiết kế cơ sở dữ liệu chi tiết (bảng, cột, khóa, index). Phần đó nằm ở [schema.md](schema.md), dựng từ mô hình khái niệm ở Mục 5.
+>
+> Đây là đặc tả **gốc**. Các thiết kế chi tiết theo tính năng viết sau (thanh toán, ngoại tuyến, cổng lắng nghe, cổng thông báo, định kỳ, nhắc nợ cá nhân…) được gom vào [thiết kế tổng thể](../../thiet-ke-tong-the.md). Chỗ nào mã nguồn đã làm khác đặc tả này được ghi ngay tại mục tương ứng (đoạn **Hiện trạng**) và tóm tắt ở [Phụ lục A](#phụ-lục-a--hiện-trạng-triển-khai-2026-11-24).
 
 ---
 
@@ -28,7 +30,7 @@ Mục tiêu thứ tư là ràng buộc quan trọng nhất. Một ứng dụng c
 
 ### Trong phạm vi
 
-Tạo và quản lý nhóm chi tiêu; kết bạn; ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; tổng nợ song phương với từng bạn bè cộng dồn qua mọi nhóm chung kèm nhắc nợ; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; lưu trữ/bỏ lưu trữ nhóm và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
+Tạo và quản lý nhóm chi tiêu; kết bạn; ghi khoản với bạn bè mà không cần tạo nhóm (tab "Chi riêng", Mục 7.5); ghi nhận khoản chi với nhiều kiểu chia; tìm kiếm và lọc khoản chi; tính số dư và gợi ý thanh toán tối ưu; tổng nợ với từng bạn bè cộng dồn qua mọi nhóm chung (theo gợi ý thanh toán) kèm nhắc nợ; ghi nhận thanh toán (tự động qua webhook hoặc thủ công); chi tiêu định kỳ; chuyển quyền chủ nhóm; lưu trữ/bỏ lưu trữ nhóm và xuất bảng kê CSV/PDF; hoạt động được khi mất kết nối; thông báo đẩy và email; nhật ký nhóm bất biến; thống kê và biểu đồ; trang quản trị nội bộ chỉ-đọc.
 
 **Đọc thông báo ngân hàng trên máy Android để đối soát tự động** (sửa 2026-10-16, QĐ-5): sinh mã VietQR quét được bằng app ngân hàng thật, rồi đọc thông báo biến động số dư để tự ghi nhận thanh toán. Giới hạn cứng của phạm vi này: **chỉ đọc thông báo đã hiện trên máy**, không gọi API ngân hàng, không truy cập tài khoản, không giữ tiền, không chuyển tiền.
 
@@ -60,7 +62,7 @@ Việc giới hạn quản trị viên ở mức chỉ-đọc là có chủ đí
 
 | # | Quyết định | Lý do |
 | --- | --- | --- |
-| **QĐ-1** | **Sổ nợ cấn trừ trong phạm vi từng nhóm**; ngoài ra có thêm **tổng nợ song phương cộng dồn xuyên nhóm giữa hai người bạn — chỉ để hiển thị và nhắc nợ**, không phải một sổ nợ thứ hai | Mỗi nhóm vẫn là một sổ khép kín, luôn thỏa mãn `Σ số dư = 0`: dễ chứng minh đúng, dễ kiểm thử, dễ giải thích. Mọi `SETTLEMENT` vẫn thuộc đúng một nhóm và chỉ đổi số dư của nhóm đó, nên không có chuyện một lần trả tiền phải phân bổ ngược vào nhiều nhóm. Con số xuyên nhóm ở Mục 7.15 là một view tính lại mỗi lần gọi, chỉ cộng dồn tương tác **trực tiếp** giữa đúng hai người qua các nhóm chung; nó không được lưu, không suy ra qua bên thứ ba, và không dùng để quyết định ai trả ai — kế hoạch thanh toán vẫn do Mục 6.5 sinh ra trong từng nhóm |
+| **QĐ-1** | **Sổ nợ cấn trừ trong phạm vi từng nhóm**; ngoài ra có thêm **tổng nợ xuyên nhóm giữa hai người bạn — chỉ để hiển thị và nhắc nợ**, không phải một sổ nợ thứ hai | Mỗi nhóm vẫn là một sổ khép kín, luôn thỏa mãn `Σ số dư = 0`: dễ chứng minh đúng, dễ kiểm thử, dễ giải thích. Mọi `SETTLEMENT` vẫn thuộc đúng một nhóm và chỉ đổi số dư của nhóm đó, nên không có chuyện một lần trả tiền phải phân bổ ngược vào nhiều nhóm. Con số xuyên nhóm ở Mục 7.15 là một view tính lại mỗi lần gọi, **cộng các dòng gợi ý thanh toán giữa đúng hai người** (Mục 6.5) qua các nhóm chung; nó không được lưu và luôn khớp kế hoạch thanh toán của từng nhóm (sửa 2026-11-19, trước đó cộng song phương từng khoản chi và để lại nợ ảo) |
 | **QĐ-2** | **Số dư ròng là nguồn sự thật**, không lưu quan hệ nợ theo từng cặp | Thanh toán tối ưu sinh ra giao dịch giữa hai người vốn không nợ nhau trực tiếp (A nợ B, B nợ C, A sẽ trả C dù A nợ B). Mô hình nợ theo cặp mâu thuẫn với chính tính năng này |
 | **QĐ-3** | **Khoản chi bị khóa sau khi phát sinh thanh toán**; sửa sai bằng khoản chi mới, không sửa bản ghi cũ | Nếu sửa được khoản chi sau khi người khác đã chuyển tiền dựa trên số dư cũ, hệ thống tạo ra tranh chấp mới. Ghi thêm chứ không ghi đè là cách kế toán chuẩn giải quyết việc này, và nó không cần thực thể nào mới: sai ở đâu thì tạo một **khoản chi mới** ghi rõ trong mô tả rằng nó bù cho khoản nào. Không có loại bút toán điều chỉnh riêng, không có tham chiếu ngược, và **không có số tiền âm ở bất kỳ đâu** |
 | **QĐ-4** | **Mọi thành viên nhóm phải là tài khoản đã đăng ký** | Đơn giản hóa mô hình dữ liệu và luồng xác thực. Đánh đổi: người chưa cài ứng dụng không thể tham gia nhóm — bù lại bằng luồng mời qua QR và deep link thật mượt |
@@ -236,11 +238,15 @@ Yêu cầu bắt buộc về refresh token:
 
 Bổ sung một **đường đăng nhập demo bằng email và mật khẩu**, chỉ dành cho các tài khoản seed sẵn. Mục đích: giảng viên có thể tự thử ứng dụng, và buổi bảo vệ không phụ thuộc vào việc mạng có truy cập được Google hay không.
 
+**Chống dò mật khẩu (đã triển khai 2026-11-15).** Hai endpoint đăng nhập (`POST /auth/google`, `POST /auth/demo`) giới hạn **10 lần mỗi phút theo địa chỉ IP** (lấy `cf-connecting-ip` nếu có), quá mức trả 429 *"Bạn thử đăng nhập quá nhiều lần, vui lòng đợi 1 phút rồi thử lại"*. Bộ đếm nằm trong bộ nhớ một tiến trình — chạy nhiều instance thì phải chuyển sang kho đếm dùng chung.
+
+**Hiện trạng.** Refresh token lưu trong bảng `refresh_tokens` của PostgreSQL (không dùng Redis); xoay vòng và thu hồi khi đăng xuất đã có. API "đăng xuất mọi thiết bị" đã có, ứng dụng chưa có nút.
+
 ### 7.2 Kết bạn và mời vào nhóm
 
 **Quyết định cập nhật (thay cho bản nháp token/QR ban đầu).** Gửi lời mời kết bạn **trực tiếp bằng userId**, giống Facebook: lời mời ở trạng thái PENDING và **không hết hạn**, tồn tại tới khi được chấp nhận, từ chối, hoặc một trong hai bên xóa bạn. Bỏ hẳn cơ chế token dùng chung/QR ban đầu vì hai lý do: (1) ngay cả mô hình Locket cũng không kết bạn ngay khi quét — vẫn tạo ra một lời mời chờ xác nhận, nên token không né được bước chấp nhận; (2) việc mời người **chưa cài ứng dụng** qua link công khai là một bài toán khác (chuỗi cài-đặt-trễ, App Links/Universal Links), tách riêng ở phần "Mời vào nhóm" bên dưới.
 
-**Kết bạn qua deep link cá nhân.** Mỗi tài khoản có một deep link cố định dạng `group_expense://friend/<userId>` — tĩnh, dùng lại được, không hết hạn, vì `userId` (UUID) đã đủ dài để không đoán được nên không cần mã hóa hay token riêng. Khi quét/mở link, ứng dụng hiện trước thông tin công khai của người đó (tên, ảnh đại diện) kèm nút "Thêm bạn bè"; bấm nút này gọi đúng luồng gửi lời mời kết bạn ở trên — không có API hay bảng dữ liệu riêng cho "link mời".
+**Kết bạn qua deep link cá nhân.** Mỗi tài khoản có một deep link cố định (đã triển khai dưới dạng link https `<PUBLIC_URL>/api/v1/l/friend/<userId>` — trang trung gian chuyển sang `splitmate://app/friend/<userId>` để mở ứng dụng, bấm được trong Zalo/Messenger/SMS; lời mời nhóm tương tự với `/l/invite/<token>`) — tĩnh, dùng lại được, không hết hạn, vì `userId` (UUID) đã đủ dài để không đoán được nên không cần mã hóa hay token riêng. Khi quét/mở link, ứng dụng hiện trước thông tin công khai của người đó (tên, ảnh đại diện) kèm nút "Thêm bạn bè"; bấm nút này gọi đúng luồng gửi lời mời kết bạn ở trên — không có API hay bảng dữ liệu riêng cho "link mời".
 
 **Chia sẻ liên kết kết bạn.** Nút chia sẻ mở một bảng chọn kênh (SMS, Zalo, "Khác"...) thay vì luôn dùng share sheet của hệ điều hành. Danh sách kênh và cách mở từng kênh **lấy từ dữ liệu do quản trị viên cấu hình** (Mục 7.10), không viết cứng trong ứng dụng — thêm một kênh mới không cần sửa mã nguồn hay phát hành lại ứng dụng. Ứng dụng chỉ biết sẵn ba kiểu hành vi chung:
 
@@ -249,6 +255,8 @@ Bổ sung một **đường đăng nhập demo bằng email và mật khẩu**, 
 - `system_share` — mở share sheet của hệ điều hành.
 
 Nếu mở URL thất bại (máy không cài ứng dụng tương ứng), ứng dụng lùi về share sheet của hệ điều hành. Giới hạn của cách làm này: một kênh cần kiểu hành vi thực sự mới (ví dụ bắt buộc tích hợp SDK riêng của một ứng dụng) vẫn phải sửa mã nguồn — nhưng phần lớn ứng dụng nhắn tin phổ biến đều rơi vào một trong ba kiểu trên.
+
+**Nhận lời mời (đã triển khai).** Lời mời đang chờ hiện ở đầu tab **Bạn bè** với hai nút Chấp nhận / Từ chối; thông báo `FRIEND_REQUEST` mở thẳng tab này.
 
 **Xóa bạn:** thực hiện im lặng, **không thông báo** cho người bị xóa. Mọi dữ liệu liên quan được giữ nguyên: các nhóm chung vẫn hoạt động bình thường, công nợ giữa hai người không bị ảnh hưởng, lịch sử không thay đổi. Xóa bạn chỉ gỡ quan hệ trong danh bạ.
 
@@ -264,7 +272,9 @@ Nếu mở URL thất bại (máy không cài ứng dụng tương ứng), ứng
 
 Lý do tách như vậy: deep link là kênh mở — ai cầm được cũng chuyển tiếp được cho người khác, kể cả người không liên quan — nên cần trưởng nhóm duyệt từng người. Mã QR do trưởng nhóm tự tạo, đặt hạn và thu hồi được, nên hành động tạo mã đã là sự đồng ý của trưởng nhóm.
 
-Cả hai đều mang một **token ngẫu nhiên** trong URL (`group_expense://group-invite/<token>`), không mang `groupId` trần: nếu dùng `groupId`, ai cầm được id nhóm (từ log, ảnh chụp màn hình...) cũng xem được thông tin nhóm và trưởng nhóm không có cách nào tắt đi. Token cho phép vô hiệu hóa bất cứ lúc nào.
+**Hiện trạng (2026-11-15) — bước vào nhóm theo cấu hình nhóm, không theo loại lời mời.** Mã nguồn đã bỏ cách tách ở bảng trên: nhóm có cấu hình `joinApproval` (`REQUIRED` / `AUTO`, công tắc *"Cần duyệt yêu cầu vào nhóm"* của trưởng nhóm) áp dụng cho **cả** deep link lẫn mã QR. `REQUIRED` thì mọi người mở lời mời đều tạo **yêu cầu vào nhóm**; `AUTO` thì vào thẳng. Khi có yêu cầu mới, trưởng nhóm nhận thông báo `GROUP_JOIN_REQUEST` và duyệt/từ chối ngay trong màn chi tiết nhóm. Người đã có yêu cầu chờ mà vào thẳng bằng đường khác thì yêu cầu tự được dọn. Hạn dùng, tạo lại link và thu hồi mã QR vẫn đúng như bảng.
+
+Cả hai đều mang một **token ngẫu nhiên** trong URL, không mang `groupId` trần: nếu dùng `groupId`, ai cầm được id nhóm (từ log, ảnh chụp màn hình...) cũng xem được thông tin nhóm và trưởng nhóm không có cách nào tắt đi. Token cho phép vô hiệu hóa bất cứ lúc nào.
 
 **Xem trước không cần đăng nhập, vào nhóm thì bắt buộc.** Mở link hay quét QR khi chưa đăng nhập vẫn thấy được tên, ảnh và số thành viên của nhóm (không thấy danh sách thành viên), để người dùng biết mình đang được mời vào đâu trước khi quyết định đăng nhập. Bấm "Gửi yêu cầu vào nhóm" (deep link) hoặc "Vào nhóm" (QR) mà chưa đăng nhập thì ứng dụng chuyển tới màn đăng nhập, đăng nhập xong **quay lại đúng lời mời đó** để hoàn tất thao tác.
 
@@ -275,6 +285,15 @@ Vì mọi thành viên bắt buộc phải có tài khoản (QĐ-4), luồng m�
 Người dùng tự tạo nhãn với tên, biểu tượng và màu để gom nhóm theo mục đích cá nhân — ví dụ nhãn "Du lịch" chứa nhóm "Đà Lạt tháng 3" và "Phú Quốc tháng 7".
 
 Nhãn **thuộc sở hữu riêng và chỉ chủ sở hữu nhìn thấy**. Cùng một nhóm có thể được mỗi người gắn nhãn khác nhau mà không ảnh hưởng lẫn nhau.
+
+**Hiện trạng (2026-11-24, đã triển khai).** Backend: `GET/POST /labels`, `PATCH/DELETE /labels/:id`, `POST/DELETE /groups/:id/labels/:labelId`; trùng tên trong nhãn của cùng một người trả 409 *"Bạn đã có nhãn cùng tên"*; `GET /groups` trả kèm `labels` của mình trên từng nhóm. Ứng dụng:
+
+- **Tạo nhóm:** ô *Loại nhóm* chọn từ nhãn của mình (mặc định *Không gắn nhãn*, có nút *Tạo nhãn mới*); tạo nhóm xong thì gắn luôn. Gắn hỏng thì nhóm vẫn được tạo, ứng dụng báo gắn lại sau. Danh sách loại cố định trước đây (*Du lịch, Ăn uống…*) chỉ để hiển thị và không lưu, đã bỏ.
+- **Gắn/gỡ trên một nhóm** (Cài đặt nhóm → *Nhãn của bạn*, hoặc nhấn giữ thẻ nhóm): tick/bỏ tick rồi bấm **Lưu** mới gọi máy chủ; bỏ tick + Lưu chỉ gỡ nhãn **khỏi nhóm đó**. Bảng này không có nút xóa.
+- **Quản lý nhãn** (danh sách nhóm → nút *Nhãn ▾* → *Quản lý nhãn…*): tạo nhãn không cần nhóm nào, và là nơi duy nhất **xóa hẳn** nhãn (gỡ khỏi mọi nhóm, có hộp xác nhận).
+- **Lọc:** nút dropdown *Nhãn ▾* cạnh ô tìm kiếm, chọn một nhãn mỗi lần. Danh sách nhãn trong dropdown gom từ nhãn trên các nhóm **đã lưu ở máy**, nên lọc được cả khi ngoại tuyến; nhãn chưa gắn nhóm nào thì không có trong dropdown. Thẻ nhóm hiện tối đa 3 nhãn và "+N".
+- Mỗi nhãn có tên (≤ 50 ký tự) và một trong 6 màu; **chưa dùng biểu tượng** (cột `icon` có nhưng ứng dụng bỏ qua), chưa đổi tên/đổi màu. Sửa nhãn cần mạng.
+- Không phân trang (`GET /labels`, `GET /groups` trả đủ) và **chưa giới hạn số nhãn mỗi người**.
 
 ### 7.4 Khoản chi
 
@@ -300,6 +319,10 @@ stateDiagram-v2
 **Khóa những trường nào.** `LOCKED` chỉ chặn các trường **làm đổi số dư**: số tiền, kiểu chia, người đã trả, danh sách người phải chịu, và việc xóa. Những trường không ảnh hưởng một đồng nào — **mô tả, danh mục, ảnh hóa đơn** — vẫn sửa được, và mọi lần sửa đều vào nhật ký nhóm. Khóa cả những trường này không bảo vệ thêm được gì mà chỉ khiến một lỗi chính tả sống mãi; giữ chúng mở còn cho phép người dùng sửa mô tả của khoản chi sai để trỏ sang khoản chi bù nó.
 
 Khoản chi bị xóa được đánh dấu xóa mềm và vẫn hiện trong nhật ký; nó chỉ ngừng tham gia vào tính toán số dư.
+
+**Hiện trạng giao diện (2026-11-14).** Chạm một khoản chi mở bảng chi tiết (phần chia từng người, mô tả, ảnh hóa đơn phóng to được). Nút **Sửa khoản chi** chỉ hiện cho người tạo và chỉ khi khoản còn `ACTIVE`; khoản `LOCKED` ghi *"Đã khóa — không sửa được nữa"*. Máy chủ vẫn cho sửa mô tả/danh mục/ảnh của khoản `LOCKED` đúng QT-16, nhưng giao diện chưa mở lối vào — đây là chỗ lệch cần sửa ở phía ứng dụng, không phải đổi quy tắc.
+
+**Chia đều (2026-11-24).** Mặc định chọn cả nhóm, có nút *Chọn tất cả / Bỏ chọn tất cả*; bỏ chọn hết thì giữ trống (lưu sẽ báo lỗi phần chia) thay vì tự chọn lại cả nhóm như trước. Ở form mở từ Trang chủ, đổi nhóm thì danh sách người chia đổi theo nhóm mới.
 
 **Sửa sai số tiền của một khoản chi đã `LOCKED`.** Không có đường nào sửa được con số cũ, kể cả chủ nhóm. Nhóm có hai lựa chọn, và tài liệu này cố ý không ép lựa chọn nào:
 
@@ -369,7 +392,28 @@ Phiên bản trước cho phép một thành viên đang được nhóm nợ (ch
 
 ---
 
-#### Định hướng tương lai: Tách module riêng "Đòi nợ / Nhắc nợ cá nhân" (Personal Debts)
+#### Đã triển khai thay thế: Nhắc nợ cá nhân trong nhóm (2026-11-13)
+
+Thay vì module `PersonalDebts` ở dưới, bản đã làm là **nhắc nợ cá nhân** — gọn hơn và không đụng số dư (đặc tả: [2026-11-13-nhac-no-ca-nhan-design.md](2026-11-13-nhac-no-ca-nhan-design.md)):
+
+- **Mọi thành viên** bấm **Nhắc nợ** trong nhóm thì thấy những người đang nợ **chính mình**, định nghĩa là các dòng `toMemberId = tôi` trong gợi ý thanh toán của cả nhóm (Mục 6.5) — số tiền nhắc khớp đúng màn Kế hoạch thanh toán. `GET /groups/:id/debtors` phân trang theo số trang (mặc định 20).
+- Chọn một, vài, hoặc **Nhắc tất cả** (`POST /groups/:id/debt-reminders` với `{ all: true }` để máy chủ tự tính lại danh sách). Kết quả trả từng người `sent` / `alreadyReminded` / `notOwing`, không báo "đã gửi" chung chung.
+- Giới hạn **một lần mỗi ngày (giờ Việt Nam) cho mỗi cặp chủ nợ – người nợ**, bảo đảm bằng khóa chính `(creditor_member_id, debtor_member_id, sent_on)` của bảng `personal_debt_reminders` — đây là cách hiện thực QT-15.
+- Bỏ nút "nhắc nợ cả nhóm" chỉ dành cho chủ nhóm. Lịch nhắc nợ tự động của chi tiêu định kỳ (Mục 7.6) giữ nguyên, với hạn mức riêng (một tin/người/nhóm/ngày); hai hạn mức không trừ vào nhau.
+
+Không tạo bản ghi `SETTLEMENT` nào, nên không thể lặp lại lỗi đảo chiều nợ của yêu cầu thanh toán tay.
+
+#### Đã triển khai: Ghi khoản ngoài nhóm bằng nhóm ẩn — tab "Chi riêng" (2026-11-18 → 11-19)
+
+Nhu cầu ghi khoản với bạn bè mà không tạo nhóm (cho mượn, ăn chung lặt vặt) đã làm bằng **nhóm ẩn**, không theo module `PersonalDebts` bên dưới (đặc tả: [2026-11-18-nhom-an-no-ca-nhan-design.md](2026-11-18-nhom-an-no-ca-nhan-design.md), giao diện: [2026-11-19-ban-be-so-no-design.md](2026-11-19-ban-be-so-no-design.md)):
+
+- Mỗi **tập người tham gia** là một nhóm `groups.kind = 'HIDDEN'`, khóa duy nhất `member_key` (các `user_id` sắp tăng dần); tạo ở lần ghi đầu, dùng lại về sau; tập thành viên cố định. Nhóm ẩn **không có chủ nhóm** (mọi người là `MEMBER`), nên các route `@RequireRole(OWNER)` tự trả 403; không rời được, không hiện trong danh sách nhóm.
+- Vì về dữ liệu nó là một nhóm thường, mọi luồng tiền dùng lại nguyên vẹn: 4 kiểu chia, VietQR, cổng lắng nghe, xác nhận 2 bước, nhắc nợ, nhật ký, `LOCKED`, đồng bộ ngoại tuyến; số dư vẫn khép kín theo nhóm (QĐ-1).
+- API `POST /hidden-groups` (tìm hoặc tạo nhóm ẩn cho một tập bạn bè), `GET /hidden-groups/expenses`, `GET /hidden-groups/debts`. Tab hiển thị tên **"Chi riêng"** (trong code là `debtBook`): thẻ tổng + danh sách khoản chi; trả nợ đi qua màn *Nợ với X* dùng chung với tab Bạn bè (Mục 7.15), trả theo từng nguồn (mỗi nhóm một dòng).
+
+#### Không làm (thay bằng nhóm ẩn ở trên): Module "Đòi nợ cá nhân" ngoài nhóm (Personal Debts)
+
+Phương án dưới đây giữ lại làm hồ sơ. Không chọn vì phải viết lại luồng QR, cổng lắng nghe và nhắc nợ cho một bảng riêng (phân tích ở Mục 2 của đặc tả 2026-11-18).
 
 Để giải quyết nhu cầu đòi nợ riêng giữa hai cá nhân (ví dụ: chuyển nhầm tiền, vay riêng), hệ thống định hướng xây dựng một module độc lập **`PersonalDebts`** (hoặc `PaymentRequests`), tách biệt hoàn toàn khỏi Bounded Context của nhóm chi tiêu:
 
@@ -431,7 +475,9 @@ Vì vậy `AWAITING_CONFIRMATION` mang **hai nghĩa khác nhau** tùy ngữ cả
 
 Một hệ quả phải xử lý im lặng: nếu máy người trả mất mạng rồi gửi muộn, sự kiện **tiền ra** có thể tới **sau** khi settlement đã `COMPLETED`. Đây là đường chạy bình thường, không phải bất thường, nên hệ thống ghi nhận rồi bỏ qua **không cảnh báo**. Ngược lại, sự kiện **tiền vào** tới khi settlement đã ở trạng thái cuối thì **có cảnh báo** — đó mới là dấu hiệu chuyển tiền lần hai hoặc chuyển vào mã đã hủy.
 
-**Thông báo đẩy/email:** Khi có thanh toán thủ công cần xác nhận, hệ thống gửi thông báo cho bên nhận. Hiện tại khi chưa có FCM, bên nhận biết được thông qua banner nổi bật ở đầu trang chi tiết nhóm và trong tab Số dư.
+**Thông báo:** Khi có thanh toán thủ công cần xác nhận, hệ thống gửi thông báo `SETTLEMENT_AWAITING_CONFIRMATION` (đẩy FCM + hộp thư) cho bên nhận; ngoài ra chi tiết nhóm có băng *"Có N thanh toán chờ bạn xác nhận"*. Màn Kế hoạch thanh toán chỉ hiện các gợi ý và thanh toán **có mình** (máy chủ vẫn tính gợi ý cho cả nhóm), kèm hai số *Bạn cần chuyển* / *Bạn sẽ nhận*.
+
+**Màn "Bạn cần trả" (2026-11-14).** `GET /users/me/payables` gộp các dòng mình là người trả trong gợi ý thanh toán của **mọi** nhóm, sắp theo số tiền giảm dần, phân trang ở máy chủ; bấm một dòng mở Kế hoạch thanh toán của nhóm đó. Trang chủ tính *Cần nhận* / *Bạn nợ* / tổng số dư từ `myBalance` của từng nhóm — tiền giữa các nhóm không bù trừ cho nhau. Đặc tả: [2026-11-14-home-ban-can-tra-design.md](2026-11-14-home-ban-can-tra-design.md).
 
 **Xử lý chuyển sai số tiền — và một mâu thuẫn trong bản trước đã được gỡ.** Bản trước yêu cầu đồng thời *"bản ghi bất biến, số tiền không bao giờ được cập nhật"* và *"luôn ghi nhận đúng số tiền thực nhận"*. Hai điều này không thể cùng đúng khi A yêu cầu 100.000đ mà chuyển về 95.000đ.
 
@@ -453,11 +499,15 @@ Chủ nhóm tạo quy tắc định kỳ cho các dịch vụ lặp lại như t
 - **Cần xác nhận** (mặc định cho dịch vụ biến động): đến hạn, hệ thống nhắc người phụ trách nhập số tiền thực. Chỉ khi xác nhận xong mới sinh khoản chi và tính công nợ.
 - **Tự động** (cho dịch vụ cố định như tiền nhà, tiền mạng): đến hạn, hệ thống tự sinh khoản chi với số tiền đã định và thông báo cho cả nhóm.
 
+**Hiện trạng (2026-11-10, đã triển khai).** Luồng chốt ở Phần B của [2026-11-10-chi-tieu-dinh-ky-hien-trang.md](2026-11-10-chi-tieu-dinh-ky-hien-trang.md): một nhóm có nhiều lịch; hai loại lịch **Khoản chi** và **Nhắc nợ**; chu kỳ ngày/tuần/tháng/năm (lịch nhắc nợ không có hằng ngày vì `DEBT_REMINDER` là thông báo bắt buộc); khoản chi tự động do **người phụ trách** đứng tên; thành viên trong cách chia rời nhóm hoặc nhóm bị lưu trữ thì lịch **tự tạm dừng** và báo chủ nhóm (`RECURRING_RULE_PAUSED`); chạy lại không bù kỳ đã lỡ; máy chủ tắt lâu chỉ tạo kỳ gần nhất. Vòng quét chạy mỗi phút bằng `@nestjs/schedule` trong cùng tiến trình API.
+
 ### 7.7 Thông báo
 
 Thông báo đẩy qua Firebase Cloud Messaging(optional nếu đủ thời gian triển khai), kèm email cho các sự kiện quan trọng. Các sự kiện phát sinh thông báo: lời mời kết bạn, được thêm vào nhóm, có khoản chi mới liên quan tới mình, có người ghi nhận mình đã trả tiền, nhắc nợ, thanh toán được xác nhận, chi tiêu định kỳ đến hạn.
 
 Người dùng bật tắt được từng loại thông báo. Chức năng nhắc nợ có **giới hạn tần suất** (mỗi cặp người tối đa một lần mỗi ngày) để tránh biến ứng dụng thành công cụ làm phiền.
+
+**Hiện trạng (2026-11-15, đã triển khai theo [cổng thông báo](2026-10-23-cong-thong-bao-design.md)).** Đã có FCM; **chưa có email**. Mọi thông báo đi qua một cổng chung: **ngay sau khi transaction nghiệp vụ commit**, cổng ghi dòng hộp thư và dòng chờ đẩy vào PostgreSQL rồi đẩy FCM; bộ phát chạy nền quét mỗi 30 giây để nhặt dòng nào lỡ. Lỗi thông báo không bao giờ làm hỏng nghiệp vụ, và không có thông báo nào về dữ liệu đã rollback (đổi lại, tiến trình chết đúng giữa commit và lúc ghi thì mất một thông báo — chấp nhận được). 13 loại: `EXPENSE_CREATED`, `EXPENSE_PAID_BY_YOU`, `EXPENSE_UPDATED`, `SETTLEMENT_AWAITING_CONFIRMATION`, `SETTLEMENT_CONFIRMED`, `SETTLEMENT_REJECTED`, `FRIEND_REQUEST`, `GROUP_MEMBER_ADDED`, `GROUP_JOIN_REQUEST`, `DEBT_REMINDER` (bắt buộc, không tắt được), `RECURRING_EXPENSE_DUE`, `RECURRING_RULE_PAUSED`, `SYSTEM_ANNOUNCEMENT`. Mỗi loại có hạn đẩy (đa số 1 giờ, nhắc nợ 24 giờ, thông báo hệ thống 7 ngày) — quá hạn thì chỉ còn trong hộp thư. Tắt một loại chỉ tắt đẩy, hộp thư vẫn nhận.
 
 ### 7.8 Nhật ký nhóm
 
@@ -468,6 +518,8 @@ Nhật ký là **chỉ thêm**: không có API sửa, không có API xóa, kể 
 ### 7.9 Thống kê
 
 Tổng chi tiêu của nhóm theo khoảng thời gian; phân bổ theo danh mục (biểu đồ tròn); diễn biến theo thời gian (biểu đồ cột hoặc đường); so sánh mức đóng góp giữa các thành viên; và ở cấp cá nhân, tổng chi tiêu của bản thân trên tất cả các nhóm.
+
+**Hiện trạng (2026-11-24): chỉ có backend.** Đã có `GET /groups/:id/statistics/summary`, `…/by-category`, `…/timeline`, `…/by-member` và `GET /users/me/statistics`. Ứng dụng **chưa có màn thống kê**; tab *Thống kê* trong chi tiết nhóm trước đây chỉ hiện chữ *"Sắp ra mắt"* nên đã gỡ (chi tiết nhóm còn 3 tab: Khoản chi, Số dư, Nhật ký). Ứng dụng cũng chưa có danh mục khoản chi (Mục 7.4), nên biểu đồ theo danh mục chưa có dữ liệu để hiển thị.
 
 ### 7.10 Quản trị hệ thống
 
@@ -482,9 +534,12 @@ Trang web nội bộ, **chỉ-đọc** với dữ liệu tài chính: danh sách
 - **Kênh cấu hình động.** Quản trị viên **tạo kênh mới** và **sửa** mọi thuộc tính (trừ `key`) ngay trên ứng dụng; thay đổi có hiệu lực với mọi người dùng ở lần mở bảng chia sẻ kế tiếp, không cần phát hành lại ứng dụng. Không có thao tác xóa — tắt kênh là đủ, và tránh xóa nhầm.
 - **Kiểm tra dữ liệu khi lưu kênh** (vì mobile sẽ mở đúng URL này trên máy người dùng): kiểu `url_template` bắt buộc mẫu chứa `{link}`; kiểu `url_template` và `copy_then_open` bắt buộc có mẫu URL; từ chối các scheme `javascript:`, `data:`, `file:`; `icon_url` nếu có phải là URL `https`.
 - **API.** `GET /share-channels` (người dùng thường, chỉ trả kênh đang bật, sắp theo `sort_order`) · `GET /admin/share-channels` (mọi kênh kể cả đang tắt) · `POST /admin/share-channels` · `PATCH /admin/share-channels/:id` (cập nhật một phần). Ba endpoint admin yêu cầu `AdminGuard`.
-- **Hai khối chưa triển khai, hiển thị placeholder.** Màn quản trị có sẵn hai mục **"Cấu hình hệ thống"** và **"Đẩy thông báo"**, hiện chỉ hiển thị nhãn "đang trong quá trình phát triển", chưa có chức năng thật:
-  - *Đẩy thông báo* cần cả một hạ tầng chưa tồn tại: tích hợp Firebase Cloud Messaging, bảng lưu device token theo người dùng, và hàng đợi xử lý (cùng loại hạ tầng mà Mục 7.7 và module kết bạn ở Mục 7.2 đang chờ — xem `FriendNotificationDispatcher` no-op trong mã nguồn). Không xây dở phần này để tránh tạo ra một hạ tầng nửa vời khó dùng lại đúng cách khi làm thật.
-  - *Cấu hình hệ thống* nói chung chưa có mục cụ thể nào khác ngoài kênh chia sẻ; để ngỏ, bổ sung dần khi phát sinh nhu cầu.
+- **Các lát cắt đã thêm sau (tất cả nằm trong màn Quản trị của ứng dụng di động, cùng cơ chế `ADMIN_EMAILS` + `AdminGuard`):**
+  - *Cài đặt ứng dụng* — tên, logo, màu chủ đạo (8 màu) áp cho mọi người dùng, không cần phát hành lại ([2026-11-08-admin-app-settings-design.md](2026-11-08-admin-app-settings-design.md)).
+  - *Cấu hình ngân hàng* — quy tắc đọc thông báo `BANK_RULE` cho cổng lắng nghe (Mục 8.2), kèm **mã ngân hàng VietQR** (`bank_code`, thêm 2026-11-14): tài khoản nhận tiền của người dùng chỉ được chọn ngân hàng có quy tắc đang bật (`BANK_NOT_CONFIGURED` nếu không), để tiền trả cho họ luôn tự ghi nhận được.
+  - *Thông báo hệ thống* — soạn **nháp**, **hẹn giờ** (vòng quét mỗi phút, trễ tối đa ~1 phút) hoặc **gửi ngay** tới mọi người dùng; không chọn nhóm người nhận, không thu hồi được ([2026-11-12-thong-bao-he-thong-nhap-hen-gio-design.md](2026-11-12-thong-bao-he-thong-nhap-hen-gio-design.md)).
+  - *Phản hồi người dùng* — kho đánh giá 1–5 sao kèm nhãn và lời nhắn, lọc theo sao/nhãn, chỉ đọc ([2026-11-08-feedback-design.md](2026-11-08-feedback-design.md)).
+  - Chưa có: danh sách người dùng, giao diện khóa người dùng (API `PATCH /admin/users/:id/status` đã có), quản lý danh sách admin, giao diện bật/tắt kênh thông báo (API đã có).
 
 ### 7.11 Tìm kiếm và lọc khoản chi
 
@@ -579,7 +634,7 @@ flowchart TD
 
 **Số dư khi tạo thanh toán luôn mới nhất, không dùng bản đã pull định kỳ.** Vì tạo thanh toán bắt buộc phải có mạng (QT-22), màn hình tạo thanh toán **chạy một lượt đồng bộ ngay khi mở**, rồi mới tự tính số dư để gợi ý số tiền, thay vì dùng số đã pull định kỳ trước đó. Trường hợp số dư giảm giữa lúc mở màn hình và lúc bấm xác nhận (ví dụ người kia vừa trả bớt) đã được QT-17 chặn sẵn ("kiểm tại lúc tạo"): thao tác bị từ chối, người dùng phải tạo lại theo số dư mới. Trường hợp số dư tăng lên không cần xử lý gì thêm — thanh toán thấp hơn số dư mới vẫn là thanh toán một phần hợp lệ, và số dư còn lại tự hiện đúng ở lần pull kế tiếp.
 
-**Trạng thái triển khai của hàng đợi (G3-7).** Hàng đợi hiện **chỉ nhận thao tác tạo khoản chi**; mỗi mục mang trường loại thao tác để thêm loại khác về sau mà không phải chuyển đổi dữ liệu. Sửa và xóa khoản chi **đã đồng bộ** vẫn bắt buộc có mạng; chỉ khoản chi **chưa đồng bộ** (còn trong hàng đợi) mới sửa hoặc xóa được khi ngoại tuyến — máy chủ chưa biết nó nên không ai dựa vào nó được. Đưa sửa/xóa vào hàng đợi, cùng với việc phân xử xung đột Mức 2 ngay dưới đây, thuộc gói G3-8. Mọi thao tác ghi đều **vào hàng đợi trước rồi mới gửi**, kể cả khi đang có mạng, nên trực tuyến và ngoại tuyến đi chung một đường và màn hình đóng ngay không chờ máy chủ.
+**Trạng thái triển khai của hàng đợi (G3-7).** Hàng đợi hiện **chỉ nhận thao tác tạo khoản chi**; mỗi mục mang trường loại thao tác để thêm loại khác về sau mà không phải chuyển đổi dữ liệu. Sửa và xóa khoản chi **đã đồng bộ** vẫn bắt buộc có mạng; chỉ khoản chi **chưa đồng bộ** (còn trong hàng đợi) mới sửa hoặc xóa được khi ngoại tuyến — máy chủ chưa biết nó nên không ai dựa vào nó được. Đưa sửa/xóa vào hàng đợi, cùng với việc phân xử xung đột Mức 2 ngay dưới đây, thuộc gói G3-8 (thiết kế `2026-11-11-g3-8-xung-dot-dong-bo-design.md`): sau G3-8, sửa và xóa khoản chi đã đồng bộ cũng đi qua hàng đợi, mỗi khoản chi tối đa một thao tác chờ, và `PATCH`/`DELETE` nhận `Idempotency-Key` như tạo khoản chi. Mọi thao tác ghi đều **vào hàng đợi trước rồi mới gửi**, kể cả khi đang có mạng, nên trực tuyến và ngoại tuyến đi chung một đường và màn hình đóng ngay không chờ máy chủ.
 
 Lỗi khi gửi chia hai loại. **Tạm thời** (mất mạng, timeout, 5xx, 429, phiên hết hạn): mục ở lại hàng đợi, thử lại theo đợt 30 giây → 1 phút → 2 phút → 5 phút, không giới hạn số lần. **Nghiệp vụ** (4xx còn lại): mục chuyển sang **hàng đợi chết** kèm mã lỗi và đề xuất xử lý — *Gửi lại*, *Sửa và gửi lại*, hoặc *Bỏ* — và không chặn các mục sau. Không có đường nào tự động bỏ một thao tác. Mục trong hàng đợi chết vẫn hiện trong danh sách nhưng **không** được cộng vào số dư, tổng chi tiêu hay tổng tiền kết quả lọc (máy chủ đã từ chối, đó không phải dữ liệu thật); mục đang chờ gửi thì được cộng và làm nhãn tạm tính bật lên.
 
@@ -596,28 +651,32 @@ Giới hạn đã biết của bản hiện tại: **không đồng bộ khi ứ
 
 Thao tác bị loại (thua ở một trong hai quy tắc trên) **không được âm thầm biến mất khỏi hàng đợi** — phải ghi một dòng vào nhật ký khoản chi ("một thay đổi ngoại tuyến từ thiết bị khác không được áp dụng vì đã có bản mới hơn"), giữ đúng lý do ban đầu của khóa lạc quan (Mục 7.4): âm thầm ghi đè dữ liệu tài chính là mất tiền im lặng, kể cả khi người ghi đè và người bị đè là cùng một người.
 
-### 7.15 Tổng nợ song phương với bạn bè
+**Ca không quy tắc nào tự quyết được — xử lý kiểu git (G3-8).** Khoản chi đã `LOCKED` mà thao tác chờ đụng số tiền/kiểu chia/người trả/người chịu/ngày hoặc là xóa, và thao tác bị máy chủ từ chối vì lỗi nghiệp vụ (người chịu hoặc người trả đã rời nhóm, nhóm bị lưu trữ, …) đều chuyển sang trạng thái **xung đột**: máy giữ cả bản của mình lẫn ảnh chụp bản máy chủ, hiện hai bản cạnh nhau, và người dùng chọn **Giữ bản máy chủ** (ghi nhật ký), **Gộp tay** (sửa bản gộp rồi gửi lại trên nền `version` mới của máy chủ — máy chủ kiểm tra lại từ đầu, lệch nữa thì sinh xung đột mới), hoặc **Gửi lại** khi lý do từ chối có thể đã hết. Khoản đang xung đột được tính theo bản máy chủ. Không có đường nào tự áp một phần thay đổi.
 
-Màn danh sách bạn bè hiện thêm, cạnh mỗi người bạn, **tổng số tiền đang nợ/được nợ trực tiếp giữa "tôi" và người đó**, cộng dồn qua mọi nhóm chi tiêu chung, kèm nút "Nhắc nợ".
+### 7.15 Tổng nợ với bạn bè
 
-**Đây không phải là phân rã số dư ròng.** QĐ-2 đã chốt số dư ròng là nguồn sự thật duy nhất, không lưu quan hệ nợ theo từng cặp, vì thuật toán tối ưu thanh toán (Mục 6.5) có thể gợi ý một giao dịch giữa hai người vốn không nợ nhau trực tiếp (A nợ B, B nợ C → gợi ý A trả thẳng C). Tổng nợ song phương ở đây là một **view hiển thị riêng, độc lập với số dư nhóm**: chỉ cộng dồn tương tác **trực tiếp** giữa đúng hai người, không suy ra qua bên thứ ba, và không dùng để quyết định ai trả ai trong màn kế hoạch thanh toán của nhóm (màn đó vẫn dùng đúng Mục 6.5 như cũ).
+Màn danh sách bạn bè hiện thêm, cạnh mỗi người bạn, **tổng số tiền người đó cần trả mình (hoặc mình cần trả người đó)**, cộng dồn qua mọi nhóm chung (cả nhóm thường lẫn nhóm ẩn của tab "Chi riêng"), kèm nút "Nhắc nợ".
 
-**Công thức**, với `tôi` và một người bạn `X`, cộng dồn qua **mọi nhóm cả hai cùng có mặt, kể cả nhóm đã lưu trữ**. Theo QT-09, một nhóm chỉ được lưu trữ khi mọi số dư *từng thành viên* đã bằng 0, và nhóm đã lưu trữ là chỉ-đọc nên không phát sinh thêm khoản chi hay thanh toán — vì vậy phần đóng góp của một nhóm đã lưu trữ vào công thức dưới đây luôn bằng 0, chỉ còn góp mặt trong `sharedGroups` để người dùng thấy lịch sử chung:
+**Sửa 2026-11-19: tính theo gợi ý thanh toán, không cộng song phương.** Bản đầu của mục này cộng trực tiếp từng khoản chi giữa hai người. Cách đó để lại **nợ ảo**: tôi trả hộ A 100, C trả hộ tôi 100, gợi ý thanh toán bảo "A trả thẳng C 100" (Mục 6.5). Trả xong thì số dư cả nhóm về 0, nhưng màn bạn bè vẫn hiện "A nợ tôi 100" và "tôi nợ C 100", và còn cho nhắc nợ khoản đó. Chi tiết và số đo nằm ở [spec nhóm ẩn, Mục 7.6–7.7](2026-11-18-nhom-an-no-ca-nhan-design.md).
+
+**Đúng QĐ-2:** số dư ròng của từng nhóm là nguồn sự thật, nên số trên màn bạn bè **chính là số app bảo trả** (cùng một thuật toán với màn kế hoạch thanh toán và tab "Chi riêng"), không phải một cách tính riêng.
+
+**Công thức**, với `tôi` và một người bạn `X`, cộng qua **mọi nhóm cả hai cùng có mặt** (`BalancesService.computeFriendDebts`):
 
 ```
-nợ_song_phương(tôi, X) = Σ(phần X phải chịu trong khoản chi tôi trả)
-                        − Σ(phần tôi phải chịu trong khoản chi X trả)
-                        − Σ(SETTLEMENT đã COMPLETED: tôi nhận từ X)
-                        + Σ(SETTLEMENT đã COMPLETED: tôi trả cho X)
+net(tôi, X) = Σ_g [ Σ số tiền các dòng gợi ý "X trả tôi" trong nhóm g
+                  − Σ số tiền các dòng gợi ý "tôi trả X" trong nhóm g ]
 ```
+
+Gợi ý của nhóm g tính từ số dư nhóm (Mục 6.1, 6.5). Nhóm mà số dư của tôi bằng 0 thì không có dòng gợi ý nào dính tới tôi. Nhóm đã lưu trữ có mọi số dư bằng 0 (QT-09), nên chỉ góp mặt trong `sharedGroups`. Ở nhóm từ 3 người trở lên, nợ có thể "chuyển chủ" khi có khoản mới (thuật toán tối ưu lại ai trả ai); đây là hệ quả chấp nhận của QĐ-2.
 
 Dương = X đang nợ tôi ("CẦN NHẬN"); âm = tôi đang nợ X ("CẦN TRẢ"). Chỉ tính `SETTLEMENT` đã `COMPLETED` — nhất quán với cách số dư nhóm chỉ đổi khi giao dịch đã xác nhận thật (Mục 6.1); thanh toán còn `PENDING`/`AWAITING_CONFIRMATION` chưa chắc xảy ra nên không được trừ. Không lưu kết quả này ở đâu cả — tính lại mỗi lần gọi API, đúng nguyên tắc "số dư không được lưu trữ" ở Mục 6.1.
 
-**API riêng, không đụng `GET /friends` hiện có.** `GET /friends` phục vụ các luồng chọn bạn bè (thêm vào nhóm...), không hiển thị tiền, giữ nguyên không phân trang. Thêm endpoint mới `GET /friends/debt-summary?cursor=&limit=20`, sắp theo `friendId` (khóa duy nhất, ổn định) chứ không theo `netAmount` — cursor phân trang cần một cột duy nhất để đảm bảo không lặp/không sót bản ghi (Mục 7.11); `netAmount` không duy nhất nên không dùng làm khóa sắp xếp. Tránh N+1 bằng **hai truy vấn tổng hợp riêng** theo từng người bạn (không gộp vào một `JOIN` duy nhất — `expense_shares` và `settlements` đều quan hệ nhiều-1 với cặp `group_id`, gộp chung sẽ nhân chéo và làm `SUM()` sai): một `GROUP BY` trên `expenses`/`expense_shares` join `group_members` hai lần (tôi và bạn trong cùng `group_id`), một `GROUP BY` tương tự trên `settlements` đã `COMPLETED`, rồi cộng hai kết quả theo `friendId` ở tầng service. Trả về mỗi trang danh sách `{ friendId, netAmount, sharedGroups: [{id, name}] }`. Người có `netAmount = 0` không xuất hiện trong danh sách này. Nút "Nhắc nợ" chỉ hiện khi `netAmount > 0` (mình là chủ nợ).
-
-**Ngoại lệ QT-24 (xem Mục 10).** Vì truy vấn này gộp dữ liệu qua nhiều nhóm cho cả một trang bạn bè cùng lúc, kéo từng dòng `expense_share`/`settlement` về tầng service để cộng bằng `BigInt` (như QT-24 yêu cầu cho mọi phép tính tiền khác) sẽ tạo tải I/O lớn không cần thiết. Cột vẫn là `decimal(20,0)` chính xác tuyệt đối, nên `SUM()` ở SQL không gặp rủi ro làm tròn dấu-phẩy-động mà QT-24 thực sự lo ngại. Ngoại lệ này **chỉ áp dụng cho riêng truy vấn hiển thị tổng nợ song phương** — số dư nhóm, chia tiền, và mọi phép tính tiền khác vẫn bắt buộc `BigInt` ở tầng service như cũ.
+**API riêng, không đụng `GET /friends` hiện có.** `GET /friends` phục vụ các luồng chọn bạn bè (thêm vào nhóm...), không hiển thị tiền, giữ nguyên không phân trang. Thêm endpoint mới `GET /friends/debt-summary?cursor=&limit=20`, sắp theo `friendId` (khóa duy nhất, ổn định) chứ không theo `netAmount` — cursor phân trang cần một cột duy nhất để đảm bảo không lặp/không sót bản ghi (Mục 7.11); `netAmount` không duy nhất nên không dùng làm khóa sắp xếp. Số dư mỗi nhóm lấy bằng câu `getBalances` sẵn có (mỗi nhóm một câu, chạy song song); thuật toán gợi ý và phép cộng theo người chạy ở tầng service bằng `BigInt`, đúng QT-24. Trả về mỗi trang danh sách `{ friendId, netAmount, sharedGroups: [{id, name}], remindedToday }`. Người có `netAmount = 0` không xuất hiện trong danh sách này. Nút "Nhắc nợ" chỉ hiện khi `netAmount > 0` (mình là chủ nợ). `remindedToday` cho nút nhớ trạng thái "đã nhắc hôm nay" khi mở lại màn.
 
 **Nhắc nợ.** Tái dùng cơ chế ở QT-15, giới hạn 1 lần/ngày cho mỗi cặp tài khoản chủ nợ–người nợ, kể cả khi hai người có nhiều nhóm chung. `POST /friends/:userId/remind-debt` chỉ chấp nhận bạn hiện tại đang có `netAmount > 0`, ghi hạn mức vào bảng `personal_debt_reminders` hiện có rồi gọi notification dispatcher sau commit; không tạo bảng hay cơ chế giới hạn tần suất riêng.
+
+**Hiện trạng (2026-11-19): đã triển khai** backend (`FriendDebtService`, dùng chung `BalancesService.computeFriendDebts` với tab "Chi riêng" — trước gọi là "Sổ nợ") và giao diện (màn bạn bè).
 
 ---
 
@@ -666,6 +725,17 @@ flowchart TB
     LISTEN -->|sự kiện có ký HMAC| API
     FCM -->|thông báo đẩy| APP
 ```
+
+**Hiện trạng hạ tầng (2026-11-16) — khác sơ đồ trên ở bốn điểm:**
+
+| Sơ đồ | Mã nguồn hiện tại | Lý do / hệ quả |
+| --- | --- | --- |
+| Redis cho cache, thu hồi token, hàng đợi BullMQ | **Chưa dùng Redis.** Refresh token lưu bảng PostgreSQL; số dư tính lại mỗi lần (cộng bằng SQL trên `decimal`, không cache); bộ đếm giới hạn đăng nhập nằm trong bộ nhớ | Ít thành phần hơn để vận hành. Chạy nhiều instance thì bộ đếm đăng nhập phải chuyển ra kho chung |
+| Notification Worker riêng nhận job từ Redis | Việc nền chạy **trong cùng tiến trình API** bằng `@nestjs/schedule`: phát thông báo (30 giây), lịch định kỳ (mỗi phút), thông báo hẹn giờ (mỗi phút). Hàng đợi thông báo là bảng PostgreSQL, ghi ngay sau commit nghiệp vụ | Dòng đã xếp hàng không mất khi tiến trình chết — lượt quét sau xử lý tiếp |
+| SMTP Email | **Không có email** | Chỉ FCM + hộp thư trong ứng dụng |
+| Object Storage | **Cloudinary** cho ảnh đại diện, ảnh hóa đơn, logo | — |
+
+Ngoài ra: log có cấu trúc qua Winston, tùy chọn đẩy log từ mức cảnh báo lên **Better Stack** khi chạy production (`BETTER_STACK_SOURCE_TOKEN`); triển khai trên Render.
 
 Mũi tên từ API sang ngân hàng là **một chiều và không phải lời gọi mạng** — hệ thống chỉ dựng chuỗi VietQR theo chuẩn công khai. Tiền đi thẳng từ app ngân hàng của người trả tới ngân hàng, không qua hệ thống. Đường duy nhất tiền "quay lại" hệ thống là **thông báo hiện trên máy người nhận**.
 
@@ -791,6 +861,8 @@ sequenceDiagram
 
 Ba lớp phòng vệ — chữ ký, dấu thời gian, khóa chống trùng — vẫn là **hạng mục có giá trị kỹ thuật cao nhất** của đồ án, và **ba kịch bản demo bắt buộc của bản trước còn nguyên**: chữ ký sai bị từ chối, sự kiện lặp lại không ghi trùng, sự kiện cũ bị coi là phát lại. Khác biệt là giờ tiền chuyển trong demo là **tiền thật**, nên ca "chuyển thiếu tiền" không còn là diễn.
 
+**Người nhận chưa sẵn sàng nhận QR (2026-11-19).** Trước khi tạo dòng `SETTLEMENT` `PENDING` cho luồng QR, máy chủ kiểm người nhận đã có tài khoản nhận tiền và ngân hàng đó có trong danh sách VietQR; thiếu thì trả `PAYEE_PAYOUT_ACCOUNT_MISSING` / `UNSUPPORTED_BANK` và **không tạo dòng nào**. Trước đây dòng vẫn được tạo rồi màn QR mới báo lỗi, để lại dòng mồ côi chiếm chỗ "một thanh toán đang mở mỗi cặp" (QT-18) tới khi có người hủy tay. Cùng một hàm kiểm (`qrPayeeAccount`) dùng lại lúc sinh mã QR.
+
 Hai điểm đáng nêu khi trình bày:
 
 - **Không có điểm hỏng duy nhất.** Máy người nhận không nghe được thì trục tiền-ra trên máy người trả gánh; cả hai đều không nghe được thì rơi về đường xác nhận thủ công vốn đã có (ma trận hai trục, Mục 7.5). Mất mạng thì hàng đợi trong Kotlin giữ lại và ký lại với dấu thời gian mới khi gửi.
@@ -856,15 +928,15 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-12 | Sự kiện ngân hàng trùng khóa chống trùng chỉ được xử lý một lần. **Trùng khóa mà chưa xử lý xong (`processed_at` NULL) thì vẫn phải xử lý lại** — coi trùng khóa là đã xong sẽ làm mất giao dịch trong im lặng |
 | QT-13 | Thanh toán luôn ghi nhận số tiền thực nhận vào `actual_amount`, không ghi đè `amount`; số dư dùng `COALESCE(actual_amount, amount)`. `actual_amount` chỉ được ghi một lần lúc chuyển sang `COMPLETED` |
 | QT-14 | Đăng xuất phải thu hồi refresh token phía máy chủ |
-| QT-15 | Nhắc nợ giới hạn một lần mỗi ngày cho mỗi cặp người |
+| QT-15 | Nhắc nợ giới hạn một lần mỗi ngày cho mỗi cặp người. *Hiện thực:* nhắc tay theo cặp (chủ nợ, người nợ) bằng khóa chính `personal_debt_reminders`; lịch nhắc tự động theo (người nợ, nhóm, ngày) bằng `debt_reminder_sends` (Mục 7.5, 7.6) |
 | QT-16 | Khoản chi `LOCKED` vẫn cho sửa mô tả, danh mục và ảnh hóa đơn; mọi lần sửa phải vào nhật ký |
-| QT-17 | Yêu cầu thanh toán không được vượt quá `min(nợ ròng của người được yêu cầu, phần nhóm đang nợ người yêu cầu)`, kiểm tại lúc tạo |
+| QT-17 | Thanh toán không được vượt quá `min(nợ ròng của người được yêu cầu, phần nhóm đang nợ người yêu cầu)`, kiểm tại lúc tạo |
 | QT-18 | Mỗi cặp thành viên trong một nhóm chỉ có tối đa một yêu cầu thanh toán ở trạng thái `PENDING` |
 | QT-19 | Cập nhật khoản chi phải kèm số phiên bản đúng, sai phiên bản thì từ chối |
 | QT-20 | Chủ nhóm không thể rời nhóm khi chưa chuyển quyền cho thành viên khác |
 | QT-22 | Không thể tạo thanh toán khi thiết bị đang ngoại tuyến |
 | QT-23 | Thao tác ngoại tuyến gửi lên phải kèm khóa chống trùng để không ghi hai lần |
-| QT-24 | Mọi phép tính trên số tiền chỉ được thực hiện ở tầng service bằng `BigInt`; DTO phải từ chối số tiền có phần thập phân trước khi ghi, vì cột `decimal(20, 0)` sẽ làm tròn âm thầm. **Ngoại lệ duy nhất:** truy vấn tổng nợ song phương với bạn bè (Mục 7.15) được `SUM()` ở SQL trên cột `decimal(20, 0)` — không có rủi ro làm tròn dấu-phẩy-động vì đây vẫn là kiểu số thập phân chính xác tuyệt đối, không phải `float`/`double` |
+| QT-24 | Mọi phép tính trên số tiền chỉ được thực hiện ở tầng service bằng `BigInt`; DTO phải từ chối số tiền có phần thập phân trước khi ghi, vì cột `decimal(20, 0)` sẽ làm tròn âm thầm |
 | QT-25 | Mời thành viên, xóa thành viên, rời nhóm, lưu trữ nhóm, bỏ lưu trữ nhóm và chuyển quyền chủ nhóm đều yêu cầu thiết bị đang có mạng; không thao tác nào trong nhóm này được đưa vào hàng đợi ngoại tuyến |
 | QT-26 | Sự kiện **tiền vào** chỉ được chấp nhận khi thiết bị gửi thuộc về đúng `payeeMemberId` của thanh toán đó. Không khớp thì từ chối và **ghi log cảnh báo** — đây là dấu hiệu gian lận duy nhất đáng theo dõi |
 | QT-27 | Sự kiện **tiền ra** chỉ được chấp nhận khi thiết bị gửi thuộc về đúng `payerMemberId` của thanh toán đó |
@@ -878,12 +950,12 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 
 | Nhóm | Yêu cầu cụ thể |
 | --- | --- |
-| **Hiệu năng** | API đọc phản hồi dưới 500ms ở phân vị 95 với nhóm 20 thành viên và 500 khoản chi. Màn hình danh sách khoản chi phân trang. Tính số dư có bộ nhớ đệm Redis, vô hiệu khi có thay đổi |
-| **Bảo mật** | Toàn bộ giao tiếp qua HTTPS. Access token 15 phút, refresh token 7 ngày có xoay vòng và thu hồi. Kiểm tra quyền theo nhóm ở mọi endpoint. Sự kiện ngân hàng ký HMAC-SHA256 bằng khóa riêng từng thiết bị, thu hồi được theo máy. Không ghi thông tin nhạy cảm (token, số tài khoản, chữ ký HMAC, nội dung thông báo ngân hàng) vào log |
+| **Hiệu năng** | API đọc phản hồi dưới 500ms ở phân vị 95 với nhóm 20 thành viên và 500 khoản chi. Màn hình danh sách khoản chi phân trang. Tính số dư có bộ nhớ đệm Redis, vô hiệu khi có thay đổi. *Hiện trạng:* chưa cache — số dư cộng bằng SQL trên cột `decimal` (2026-11-13) thay vì tải mọi dòng chia; chưa đo P95 |
+| **Bảo mật** | Toàn bộ giao tiếp qua HTTPS. Access token 15 phút, refresh token 7 ngày có xoay vòng và thu hồi. Đăng nhập giới hạn 10 lần/phút/IP. Kiểm tra quyền theo nhóm ở mọi endpoint. Sự kiện ngân hàng ký HMAC-SHA256 bằng khóa riêng từng thiết bị, thu hồi được theo máy. Không ghi thông tin nhạy cảm (token, số tài khoản, chữ ký HMAC, nội dung thông báo ngân hàng) vào log |
 | **Tính sẵn sàng** | Lỗi thông báo hoặc lỗi cổng thanh toán không được làm hỏng chức năng lõi. Worker chết thì job vẫn nằm trong hàng đợi, xử lý lại khi worker sống lại |
 | **Khả năng mở rộng** | Ranh giới module rõ ràng cho phép tách service khi cần. Tầng API không lưu trạng thái, nhân bản được |
 | **Ghi log** | Log có cấu trúc dạng JSON kèm mã truy vết cho mỗi request. Ghi log riêng cho mọi thao tác tài chính và mọi sự kiện ngân hàng nhận được, **kể cả sự kiện bị từ chối** — bằng chứng cho ca giả mạo nằm ở đây |
-| **Giám sát** | Endpoint kiểm tra sức khỏe cho API và worker. Theo dõi độ dài hàng đợi và số job thất bại |
+| **Giám sát** | Endpoint kiểm tra sức khỏe cho API và worker. Theo dõi độ dài hàng đợi và số job thất bại. *Hiện trạng:* có `/health`; log tập trung trên Better Stack (tùy chọn) |
 | **Trải nghiệm ngoại tuyến** | Ứng dụng mở được và xem được dữ liệu đã tải khi không có mạng. Khoản chi tạo lúc ngoại tuyến hiển thị ngay kèm dấu hiệu chờ đồng bộ, và tự gửi lên khi có mạng lại |
 
 ---
@@ -1067,3 +1139,31 @@ Các nội dung sau nằm ngoài phạm vi triển khai nhưng nên được tr�
 - Tách `notifications` thành service độc lập khi lượng thông báo tăng.
 - **Sinh biểu thức trích xuất bằng LLM**: admin dán vài thông báo mẫu của một ngân hàng mới, hệ thống đề xuất sẵn cặp biểu thức vào/ra thay vì phải viết tay. Chỉ là bước *đề xuất* — người vẫn duyệt và chạy thử trước khi lưu, vì đây là đường tiền.
 - **Hỗ trợ iOS cho cổng lắng nghe** khi nào Apple mở API đọc thông báo. Hiện iOS không cho ứng dụng bên thứ ba đọc thông báo của ứng dụng khác, nên trục tự động chỉ chạy trên Android; người dùng iOS đi đường xác nhận thủ công.
+
+---
+
+## Phụ lục A — Hiện trạng triển khai (2026-11-24)
+
+Đối chiếu mã nguồn `backend/src/modules` và `mobile/lib` ngày 2026-11-24 (lần trước 2026-11-16). Chi tiết từng chức năng người dùng ở [chuc-nang-he-thong.md](../../chuc-nang-he-thong.md); thiết kế chi tiết đã chốt của từng phân hệ ở [thiet-ke-tong-the.md](../../thiet-ke-tong-the.md).
+
+| Mục | Trạng thái | Ghi chú |
+| --- | --- | --- |
+| 6. Lõi số dư, 4 kiểu chia, tối ưu thanh toán | Đã làm | Số dư cộng bằng SQL trên `decimal`, không lưu |
+| 7.1 Xác thực | Đã làm | + giới hạn đăng nhập 10 lần/phút. Thiếu nút đăng xuất mọi thiết bị |
+| 7.2 Kết bạn, mời vào nhóm | Đã làm | Duyệt theo cấu hình nhóm, không theo loại lời mời; chưa quét QR trong ứng dụng |
+| 7.3 Nhãn nhóm | Đã làm | Từ 2026-11-24: chọn nhãn khi tạo nhóm ("Loại nhóm"), gắn/gỡ có nút Lưu, quản lý (xóa hẳn) riêng, lọc bằng dropdown. Chưa dùng biểu tượng, chưa đổi tên/màu |
+| 7.4 Khoản chi | Đã làm | Chưa có danh mục trên ứng dụng; chưa mở form sửa phần chữ của khoản `LOCKED` |
+| 7.5 Thanh toán, VietQR, nhắc nợ cá nhân | Đã làm | Yêu cầu thanh toán tay đã gỡ. Có màn *Lịch sử thanh toán* ở tab Bạn bè (mọi thanh toán đã hoàn tất, mọi nhóm). Luồng QR chặn sớm khi người nhận chưa có tài khoản nhận tiền |
+| 7.5 Ghi khoản ngoài nhóm (tab "Chi riêng") | Đã làm | Nhóm ẩn `kind = HIDDEN` theo tập người; thay cho module `PersonalDebts` |
+| 7.6 Chi tiêu định kỳ | Đã làm | Theo Phần B spec 2026-11-10 |
+| 7.7 Thông báo | Đã làm | FCM + hộp thư, 13 loại; không có email |
+| 7.8 Nhật ký nhóm | Đã làm | Ứng dụng hiện 20 sự kiện gần nhất |
+| 7.9 Thống kê | Backend | Chưa có giao diện; tab "Sắp ra mắt" trong chi tiết nhóm đã gỡ (2026-11-24) |
+| 7.10 Quản trị | Một phần | Kênh chia sẻ, cài đặt ứng dụng, ngân hàng, thông báo hệ thống, phản hồi — trong ứng dụng di động. Chưa có giao diện quản lý người dùng (API khóa đã có) |
+| 7.11 Tìm kiếm, lọc | Đã làm | Chưa lọc theo danh mục |
+| 7.12 Chuyển quyền, rời nhóm | Đã làm | + xóa thành viên (QT-08) |
+| 7.13 Lưu trữ, xuất bảng kê | Backend lưu trữ | Chưa có giao diện lưu trữ; chưa có xuất CSV/PDF |
+| 7.14 Ngoại tuyến | Đã làm | Đọc local-first, hàng đợi tạo/sửa/xóa, xung đột G3-8; chưa đồng bộ khi ứng dụng tắt hẳn |
+| 7.15 Tổng nợ với bạn bè | Đã làm | Tính theo gợi ý thanh toán (sửa 2026-11-19), dùng chung với tab Chi riêng |
+| 8. Hạ tầng | Khác sơ đồ | Không Redis/BullMQ/email; việc nền bằng `@nestjs/schedule`; ảnh trên Cloudinary; log Better Stack |
+| Bổ sung ngoài đặc tả | Đã làm | Trang chủ số liệu thật + màn *Bạn cần trả*; giao diện Sáng/Tối/Theo hệ thống; ẩn/hiện số tiền; phản hồi người dùng |
