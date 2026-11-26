@@ -45,6 +45,9 @@ export class ExpenseChangeDto {
   @ApiProperty({ nullable: true })
   receiptUrl: string | null;
 
+  @ApiProperty({ nullable: true, description: 'Danh mục của nhóm (expense_categories.id), không bắt buộc' })
+  categoryId: string | null;
+
   @ApiProperty({ description: 'ISO8601 — dùng cho quy tắc "bên sửa sau thắng" (G3-8)' })
   updatedAt: string;
 

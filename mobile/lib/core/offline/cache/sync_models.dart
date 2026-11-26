@@ -10,6 +10,7 @@ class CachedExpense {
     required this.summary,
     required this.description,
     this.receiptUrl,
+    this.categoryId,
     this.syncState = SyncState.synced,
     this.op,
   });
@@ -19,6 +20,9 @@ class CachedExpense {
 
   /// Ảnh hóa đơn (Cloudinary) — để mọi thành viên xem được từ danh sách, không chỉ người tạo ở màn sửa.
   final String? receiptUrl;
+
+  /// Danh mục của nhóm (không bắt buộc) — tên tra ở `groupCategoriesProvider`.
+  final String? categoryId;
   final SyncState syncState;
 
   /// Thao tác hàng đợi gắn với dòng này (tạo, sửa, xóa); null với dòng đã đồng bộ không có thay đổi chờ.
@@ -33,6 +37,7 @@ class CachedExpense {
         summary: ExpenseSummary.fromJson(json),
         description: json['description'] as String?,
         receiptUrl: json['receiptUrl'] as String?,
+        categoryId: json['categoryId'] as String?,
         syncState: syncState,
         op: op,
       );

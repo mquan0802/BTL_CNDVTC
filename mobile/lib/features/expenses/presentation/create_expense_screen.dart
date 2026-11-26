@@ -21,6 +21,7 @@ import '../../../core/offline/storage/local_store.dart';
 import '../../../core/offline/sync/clock_offset.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
+import '../data/expense_categories_service.dart';
 import '../domain/expense_diff.dart';
 import '../domain/split_method.dart';
 import 'receipt_viewer.dart';
@@ -139,6 +140,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   /// Ảnh đã chọn, đọc sẵn thành bytes: `Image.file`/`dart:io` không chạy trên Flutter Web, bytes thì chạy mọi nền.
   ({String name, Uint8List bytes})? _pickedReceipt;
   String? _existingReceiptUrl;
+
+  /// Danh mục của nhóm (không bắt buộc); null = không có danh mục.
+  String? _categoryId;
   bool _isSubmitting = false;
 
   bool _prefilled = false;
@@ -316,6 +320,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     _selectedPayerMemberId = body['paidByMemberId'] as String;
     _spentAt = DateTime.parse(body['spentAt'] as String).toLocal();
     _existingReceiptUrl = body['receiptUrl'] as String?;
+    _categoryId = body['category'] as String?;
     _prefillSplit(body['split'] as Map<String, dynamic>);
   }
 
@@ -410,6 +415,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     _selectedPayerMemberId = json['paidByMemberId'] as String;
     _spentAt = DateTime.parse(json['spentAt'] as String).toLocal();
     _existingReceiptUrl = json['receiptUrl'] as String?;
+    _categoryId = json['categoryId'] as String?;
     if (split != null && split.isNotEmpty) {
       _prefillSplit(split);
       return;
@@ -589,6 +595,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             const SizedBox(height: 8),
             _buildSplitSummary(group, splitPreview!),
           ],
+          _buildCategoryPicker(group.id),
           const SizedBox(height: 16),
           const Text('Mô tả (không bắt buộc)',
               style: TextStyle(fontWeight: FontWeight.w600)),
@@ -702,6 +709,30 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     );
   }
 
+  /// Chọn danh mục — chỉ hiện khi nhóm có danh mục (trưởng nhóm tạo). Sửa được cả khi khoản đã khóa.
+  Widget _buildCategoryPicker(String groupId) {
+    final categories = ref.watch(groupCategoriesProvider(groupId)).value ?? const <ExpenseCategory>[];
+    if (categories.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        const Text('Danh mục (không bắt buộc)', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        SafeDropdownFormField<String?>(
+          key: const Key('expense-category-field'),
+          initialValue: _categoryId,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+          items: [
+            const DropdownMenuItem(value: null, child: Text('Không có danh mục')),
+            for (final c in categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
+          ],
+          onChanged: (value) => setState(() => _categoryId = value),
+        ),
+      ],
+    );
+  }
+
   /// Trường bắt buộc còn trống — hiện ngay trên nút Lưu thay vì để nút xám mà không rõ vì sao.
   List<String> _missingFields(bool isLocked) => [
         if (_titleController.text.trim().isEmpty) 'tên khoản chi',
@@ -797,6 +828,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       'paidByMemberId': _selectedPayerMemberId,
       'spentAt': spentAt,
       if (receiptUrl != null) 'receiptUrl': receiptUrl,
+      if (_categoryId != null) 'category': _categoryId,
       'split': buildSplitPayload(
         method: _splitMethod,
         participants: _equalParticipants.toList(),
@@ -812,6 +844,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       'amount': _amountController.text,
       'paidByMemberId': _selectedPayerMemberId,
       'spentAt': spentAt,
+      'categoryId': _categoryId,
       'shares': [
         for (final e in shares.entries)
           {'groupMemberId': e.key, 'amount': e.value},
@@ -878,6 +911,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           ? current['spentAt'] as String
           : _spentAt.toUtc().toIso8601String(),
       receiptUrl: receiptUrl ?? _existingReceiptUrl,
+      categoryId: _categoryId,
       splitType:
           locked ? current['splitType'] as String : _splitTypes[_splitMethod]!,
       split: locked

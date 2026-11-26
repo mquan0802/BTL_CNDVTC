@@ -4,6 +4,8 @@ import { AuthModule } from 'src/modules/auth/auth.module';
 import { GroupsModule } from 'src/modules/groups/groups.module';
 import { LedgerModule } from 'src/modules/ledger/ledger.module';
 import { NotificationsModule } from 'src/modules/notifications/notifications.module';
+import { ExpenseCategoriesController } from './expense-categories.controller';
+import { ExpenseCategoriesService } from './expense-categories.service';
 import { ExpensesController } from './expenses.controller';
 import { ExpensesService } from './expenses.service';
 import { ExpenseEntity } from './entities/expense.entity';
@@ -19,8 +21,8 @@ import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
     LedgerModule,
     NotificationsModule
   ],
-  controllers: [ExpensesController],
-  providers: [ExpensesService],
+  controllers: [ExpensesController, ExpenseCategoriesController],
+  providers: [ExpensesService, ExpenseCategoriesService],
   exports: [ExpensesService]
 })
 export class ExpensesModule {}

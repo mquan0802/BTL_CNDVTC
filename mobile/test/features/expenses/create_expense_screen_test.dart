@@ -16,6 +16,7 @@ import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/queue/outbox_store.dart';
 import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/core/offline/sync/clock_offset.dart';
+import 'package:group_expense/features/expenses/data/expense_categories_service.dart';
 import 'package:group_expense/features/expenses/presentation/create_expense_screen.dart';
 import 'package:group_expense/features/expenses/presentation/receipt_viewer.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
@@ -521,6 +522,57 @@ void main() {
       await tester.pumpAndSettle();
 
       expect((await outbox.pending('u1')).where((o) => o.op == OutboxOp.createExpense), hasLength(1));
+    });
+  });
+
+  group('Danh mục khoản chi', () {
+    final withCategories = [
+      groupCategoriesProvider('g1').overrideWith((ref) async => const [
+            ExpenseCategory(id: 'c1', name: 'Tiền nhà'),
+            ExpenseCategory(id: 'c2', name: 'Ăn uống'),
+          ]),
+    ];
+
+    Future<void> pick(WidgetTester tester, String label) async {
+      await tester.ensureVisible(find.byKey(const Key('expense-category-field')));
+      await tester.tap(find.byKey(const Key('expense-category-field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('nhóm chưa có danh mục → không hiện ô chọn', (tester) async {
+      await pump(tester, extra: [groupCategoriesProvider('g1').overrideWith((ref) async => const [])]);
+      expect(find.byKey(const Key('expense-category-field')), findsNothing);
+    });
+
+    testWidgets('chọn danh mục khi tạo → body gửi category, bản xem trước có categoryId', (tester) async {
+      await pump(tester, extra: withCategories);
+      await pick(tester, 'Tiền nhà');
+      await fillAndSave(tester);
+
+      final op = (await outbox.pending('u1')).single;
+      expect(op.body['category'], 'c1');
+      expect(op.preview['categoryId'], 'c1');
+    });
+
+    testWidgets('không chọn → không gửi category', (tester) async {
+      await pump(tester, extra: withCategories);
+      await fillAndSave(tester);
+      expect((await outbox.pending('u1')).single.body.containsKey('category'), isFalse);
+    });
+
+    testWidgets('sửa khoản đã có danh mục, bỏ danh mục → UPDATE chỉ gửi category: null', (tester) async {
+      await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): {...synced(), 'categoryId': 'c1'}});
+      await pump(tester, expenseId: 'e1', extra: withCategories);
+
+      expect(find.text('Tiền nhà'), findsOneWidget);
+      await pick(tester, 'Không có danh mục');
+      await tester.ensureVisible(find.text('Lưu thay đổi'));
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+
+      expect((await outbox.pending('u1')).single.body, {'category': null});
     });
   });
 }

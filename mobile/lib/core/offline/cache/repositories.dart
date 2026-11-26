@@ -106,11 +106,11 @@ class GroupFinanceRepository {
       final op = changes[row.summary.id];
       if (op == null || op.discard != null) return row;
       if (op.conflict != null) {
-        return CachedExpense(summary: row.summary, description: row.description, syncState: SyncState.conflict, op: op);
+        return CachedExpense(summary: row.summary, description: row.description, categoryId: row.categoryId, syncState: SyncState.conflict, op: op);
       }
       if (op.op == OutboxOp.deleteExpense) {
         return CachedExpense(
-            summary: row.summary, description: row.description, syncState: SyncState.pendingDelete, op: op);
+            summary: row.summary, description: row.description, categoryId: row.categoryId, syncState: SyncState.pendingDelete, op: op);
       }
       return CachedExpense.fromJson(op.preview, syncState: liveState(op), op: op);
     }

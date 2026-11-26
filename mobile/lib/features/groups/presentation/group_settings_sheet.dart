@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
+import '../../expenses/presentation/expense_categories_sheet.dart';
 import '../../recurring/presentation/recurring_rules_screen.dart';
 import '../data/groups_service.dart';
 import 'add_member_sheet.dart';
@@ -169,6 +170,17 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
                 showGroupLabelsSheet(context, widget.group.id);
               },
             ),
+            if (isOwner)
+              ListTile(
+                leading: const Icon(Icons.sell_outlined),
+                enabled: canManage,
+                title: const Text('Danh mục khoản chi'),
+                subtitle: const Text('Phân loại khoản chi của nhóm'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  showExpenseCategoriesSheet(context, widget.group.id);
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.event_repeat_rounded),
               title: const Text('Lịch định kỳ'),

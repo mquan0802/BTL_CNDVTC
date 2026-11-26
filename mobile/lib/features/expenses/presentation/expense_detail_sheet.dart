@@ -5,6 +5,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/sync_models.dart';
 import '../../../core/privacy/amount_visibility.dart';
 import '../../groups/data/groups_service.dart';
+import '../data/expense_categories_service.dart';
 import 'receipt_viewer.dart';
 
 /// Chạm một khoản chi trong nhóm → xem đủ: ai trả, phần chia từng người, mô tả, hóa đơn.
@@ -55,6 +56,13 @@ class ExpenseDetailSheet extends ConsumerWidget {
     final description = expense.description;
     final receiptUrl = expense.receiptUrl;
     final muted = TextStyle(color: scheme.onSurfaceVariant);
+    // Danh mục đã bị xóa (chưa đồng bộ lại) thì không tìm thấy tên → không hiện.
+    final categoryName = expense.categoryId == null
+        ? null
+        : (ref.watch(groupCategoriesProvider(group.id)).value ?? const <ExpenseCategory>[])
+            .where((c) => c.id == expense.categoryId)
+            .firstOrNull
+            ?.name;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -69,6 +77,16 @@ class ExpenseDetailSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 4),
           Text('${_name(item.paidByMemberId)} trả · ${formatActivityTime(item.spentAt)}', style: muted),
+          if (categoryName != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(Icons.sell_outlined, size: 16, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Expanded(child: Text(categoryName, style: muted)),
+              ],
+            ),
+          ],
           if (item.status == 'LOCKED') ...[
             const SizedBox(height: 8),
             Row(

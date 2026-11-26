@@ -67,7 +67,7 @@ describe('SyncService.getChanges (Postgres thật)', () => {
 
     const [e] = (await sync.getChanges(ctx.groupId, 0, 200)).expenses;
 
-    expect(e).toMatchObject({ version: 2, splitType: 'EQUAL', receiptUrl: null });
+    expect(e).toMatchObject({ version: 2, splitType: 'EQUAL', receiptUrl: null, categoryId: null });
     expect(new Date(e.updatedAt).toISOString()).toBe(e.updatedAt);
   });
 

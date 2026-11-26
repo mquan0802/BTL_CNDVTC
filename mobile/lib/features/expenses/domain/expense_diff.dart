@@ -6,6 +6,7 @@ typedef ExpenseFormValues = ({
   String paidByMemberId,
   String spentAt,
   String? receiptUrl,
+  String? categoryId,
   String splitType,
   Map<String, dynamic> split,
   Map<String, String> shares,
@@ -26,6 +27,8 @@ Map<String, dynamic> diffExpenseUpdate(Map<String, dynamic> base, ExpenseFormVal
   if (form.title != base['title']) body['title'] = form.title;
   if (form.description != ((base['description'] as String?) ?? '')) body['description'] = form.description;
   if (form.receiptUrl != null && form.receiptUrl != base['receiptUrl']) body['receiptUrl'] = form.receiptUrl;
+  // null = gỡ danh mục (DTO máy chủ nhận null).
+  if (form.categoryId != base['categoryId']) body['category'] = form.categoryId;
   if (!DateTime.parse(form.spentAt).isAtSameMomentAs(DateTime.parse(base['spentAt'] as String))) {
     body['spentAt'] = form.spentAt;
   }
@@ -48,6 +51,7 @@ Map<String, dynamic> previewForUpdate(Map<String, dynamic> base, ExpenseFormValu
       'paidByMemberId': form.paidByMemberId,
       'spentAt': form.spentAt,
       'receiptUrl': form.receiptUrl ?? base['receiptUrl'],
+      'categoryId': form.categoryId,
       'splitType': form.splitType,
       'shares': [
         for (final e in form.shares.entries) {'groupMemberId': e.key, 'amount': e.value},

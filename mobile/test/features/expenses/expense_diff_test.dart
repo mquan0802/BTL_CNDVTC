@@ -24,6 +24,7 @@ ExpenseFormValues _form({
   String amount = '100000',
   String spentAt = '2026-11-01T05:00:00.000Z',
   Map<String, String>? shares,
+  String? categoryId,
 }) =>
     (
       title: title,
@@ -32,6 +33,7 @@ ExpenseFormValues _form({
       paidByMemberId: 'm1',
       spentAt: spentAt,
       receiptUrl: null,
+      categoryId: categoryId,
       splitType: 'EQUAL',
       split: {
         'kind': 'EQUAL',
@@ -53,6 +55,13 @@ void main() {
   test('đổi số tiền → gửi trọn nhóm tiền (amount, người trả, split)', () {
     final body = diffExpenseUpdate(_base, _form(amount: '120000', shares: {'m1': '60000', 'm2': '60000'}));
     expect(body.keys, unorderedEquals(['amount', 'paidByMemberId', 'split']));
+  });
+
+  test('đổi danh mục → chỉ gửi `category`; bỏ danh mục → gửi null để máy chủ gỡ', () {
+    expect(diffExpenseUpdate(_base, _form(categoryId: 'c1')), {'category': 'c1'});
+    expect(diffExpenseUpdate({..._base, 'categoryId': 'c1'}, _form()), {'category': null});
+    expect(diffExpenseUpdate({..._base, 'categoryId': 'c1'}, _form(categoryId: 'c1')), isEmpty);
+    expect(previewForUpdate(_base, _form(categoryId: 'c1'))['categoryId'], 'c1');
   });
 
   test('previewForUpdate giữ id/version/status của gốc, lấy giá trị form và phần chia', () {
