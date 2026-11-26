@@ -6,6 +6,7 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../data/groups_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// 6 màu cho nhãn mới — lưu dạng '#RRGGBB' như API nhận.
 const labelColors = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899'];
@@ -97,7 +98,7 @@ class _GroupLabelsSheetState extends ConsumerState<_GroupLabelsSheet> {
   GroupsService get _service => ref.read(groupsServiceProvider);
 
   void _showError(Object e) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
   }
 
   void _toggle(String labelId) => setState(() {

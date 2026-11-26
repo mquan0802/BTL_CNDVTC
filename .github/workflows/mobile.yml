@@ -111,6 +111,11 @@ jobs:
           else
             cp .env.example .env
           fi
+          # Log warn/error của bản phát hành lên Better Stack (source riêng cho mobile).
+          # Thiếu secret thì để trống: app vẫn chạy, chỉ không gửi log.
+          echo "BETTER_STACK_SOURCE_TOKEN=${{ secrets.BETTER_STACK_MOBILE_SOURCE_TOKEN }}" >> .env
+          echo "BETTER_STACK_INGESTING_HOST=${{ secrets.BETTER_STACK_MOBILE_INGESTING_HOST }}" >> .env
+          echo "BUILD_NUMBER=${{ github.run_number }}" >> .env
 
       - name: Build APK (release)
         run: flutter build apk --release --dart-define-from-file=.env
@@ -162,6 +167,11 @@ jobs:
           else
             cp .env.example .env
           fi
+          # Log warn/error của bản phát hành lên Better Stack (source riêng cho mobile).
+          # Thiếu secret thì để trống: app vẫn chạy, chỉ không gửi log.
+          echo "BETTER_STACK_SOURCE_TOKEN=${{ secrets.BETTER_STACK_MOBILE_SOURCE_TOKEN }}" >> .env
+          echo "BETTER_STACK_INGESTING_HOST=${{ secrets.BETTER_STACK_MOBILE_INGESTING_HOST }}" >> .env
+          echo "BUILD_NUMBER=${{ github.run_number }}" >> .env
 
       # flutter build ios tự chạy pod install
       - name: Build iOS (no codesign)

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/queue/outbox_store.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Sheet của một thao tác sửa/xóa khoản chi đã đồng bộ đang chờ gửi (spec G3-8, Mục 7.2).
 Future<void> showPendingChangeSheet(BuildContext context, {required OutboxOp op}) => showModalBottomSheet<void>(
@@ -40,7 +41,7 @@ class _PendingChangeSheet extends ConsumerWidget {
       await ref.read(outboxStoreProvider).remove(op.localId);
       if (context.mounted) Navigator.of(context).pop();
     } on OutboxEditRejected catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(e.message)));
     }
   }
 

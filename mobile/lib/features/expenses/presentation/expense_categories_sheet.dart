@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../data/expense_categories_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Trưởng nhóm quản lý danh mục khoản chi của nhóm: thêm, đổi tên, xóa. Cần có mạng.
 Future<void> showExpenseCategoriesSheet(BuildContext context, String groupId) => showModalBottomSheet<void>(
@@ -43,7 +44,7 @@ class _ExpenseCategoriesSheetState extends ConsumerState<ExpenseCategoriesSheet>
       ref.invalidate(groupCategoriesProvider(widget.groupId));
       return true;
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);

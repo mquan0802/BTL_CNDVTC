@@ -7,6 +7,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../domain/feedback.dart';
 import 'feedback_inbox_notifier.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Kho phản hồi (admin): mới nhất trước, lọc theo sao và nhãn, "Tải thêm" theo cursor.
 class FeedbackInboxScreen extends ConsumerStatefulWidget {
@@ -49,7 +50,7 @@ class _FeedbackInboxScreenState extends ConsumerState<FeedbackInboxScreen> {
     try {
       await ref.read(feedbackInboxProvider(_filter).notifier).loadMore();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     }
   }
 

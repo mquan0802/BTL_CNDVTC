@@ -22,6 +22,7 @@ import '../../search/data/expense_search_service.dart';
 import '../data/debt_book_queue.dart';
 import '../data/debt_book_service.dart';
 import 'pick_friends_sheet.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Tab "Sổ nợ" (spec 2026-11-19-ban-be-so-no-design.md, Mục 3.2): sổ khoản chi cá nhân ngoài nhóm — thẻ tổng
 /// hai chiều và danh sách khoản chi (không gồm thanh toán — xem Lịch sử ở tab Bạn bè). Trả tiền qua màn "Nợ với X".
@@ -96,7 +97,7 @@ class _DebtBookScreenState extends ConsumerState<DebtBookScreen> {
       await context.push('${AppRoute.createExpense}?groupId=$groupId');
       refreshDebtViews(ref);
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(error))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(error))));
     }
   }
 
@@ -112,7 +113,7 @@ class _DebtBookScreenState extends ConsumerState<DebtBookScreen> {
         _cursor = page.nextCursor;
       });
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(error))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(error))));
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -128,7 +129,7 @@ class _DebtBookScreenState extends ConsumerState<DebtBookScreen> {
     final expense = expenses.items.where((e) => e.summary.id == item.id).firstOrNull;
     if (!mounted) return;
     if (group == null || expense == null) {
-      messenger.showSnackBar(const SnackBar(content: Text('Không mở được khoản này. Vui lòng thử lại.')));
+      messenger.showSnackBarNow(const SnackBar(content: Text('Không mở được khoản này. Vui lòng thử lại.')));
       return;
     }
     final myUserId = ref.read(userProfileNotifierProvider).value?.id;

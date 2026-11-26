@@ -6,6 +6,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../data/recurring_service.dart';
 import '../domain/debt_reminder_models.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Nhắc nợ cá nhân (spec 2026-11-13, Mục 4): người đang nợ mình, phân trang ở máy chủ, chọn rồi gửi.
 /// Cờ "Đã nhắc hôm nay" chỉ để hiển thị — máy chủ mới là nơi chặn nhắc lặp và báo lại kết quả thật.
@@ -64,7 +65,7 @@ class _DebtReminderScreenState extends ConsumerState<DebtReminderScreen> {
 
   void _toggle(DebtorItem item, bool? checked) {
     if (checked == true && _selected.length >= _maxSelected) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         const SnackBar(content: Text('Chọn tối đa $_maxSelected người — dùng "Nhắc tất cả" để nhắc hết')),
       );
       return;
@@ -101,11 +102,11 @@ class _DebtReminderScreenState extends ConsumerState<DebtReminderScreen> {
       final result = await ref
           .read(recurringServiceProvider)
           .remindDebtors(widget.groupId, memberIds: all ? null : _selected.toList(), all: all);
-      messenger.showSnackBar(SnackBar(content: Text(remindResultMessage(result))));
+      messenger.showSnackBarNow(SnackBar(content: Text(remindResultMessage(result))));
       _selected.clear();
       await _load();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _sending = false);
     }

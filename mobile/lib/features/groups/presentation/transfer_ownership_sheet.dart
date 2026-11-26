@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../data/groups_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 Future<void> showTransferOwnershipSheet(
   BuildContext context, {
@@ -44,7 +45,7 @@ class _TransferOwnershipSheetState extends ConsumerState<_TransferOwnershipSheet
       await ref.read(groupsServiceProvider).transferOwnership(widget.group.id, member.id);
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không chuyển được quyền trưởng nhóm')),
         );
       }

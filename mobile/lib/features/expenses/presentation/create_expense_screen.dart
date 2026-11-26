@@ -25,6 +25,7 @@ import '../data/expense_categories_service.dart';
 import '../domain/expense_diff.dart';
 import '../domain/split_method.dart';
 import 'receipt_viewer.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Đọc từ kho cục bộ; bỏ qua trạng thái "chưa từng tải" (null) để form chờ tới khi có dữ liệu.
 final _myGroupsForExpenseProvider =
@@ -745,7 +746,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     if (!isLocked) {
       final preview = _currentPreview();
       if (preview.error != null || preview.shares == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           SnackBar(content: Text(preview.error ?? 'Kiểm tra lại phần chia')),
         );
         return;
@@ -754,7 +755,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     if (_selectedPayerMemberId == null ||
         _amountController.text.isEmpty ||
         _titleController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         const SnackBar(
             content: Text('Điền đủ tên khoản chi, số tiền và người trả tiền')),
       );
@@ -771,7 +772,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           receiptUrl = await _uploadReceipt(_pickedReceipt!);
         } on Object catch (e) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(
                 content: Text('Không tải được ảnh hóa đơn: ${userMessage(e)}. '
                     'Gỡ ảnh để lưu ngay, thêm ảnh sau khi có mạng.')));
           }
@@ -789,11 +790,11 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     } on OutboxEditRejected catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+            .showSnackBarNow(SnackBar(content: Text(e.message)));
       }
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           SnackBar(
             content: Text(
               AppFailure.fromDio(e).message ??
@@ -813,7 +814,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   Future<void> _saveToOutbox(GroupDetail group, String? receiptUrl) async {
     final myUserId = ref.read(userProfileNotifierProvider).value?.id;
     if (myUserId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
           const SnackBar(content: Text('Chưa tải được hồ sơ, thử lại sau')));
       return;
     }
@@ -870,7 +871,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     final message = _savedMessage(
         _queuedLocalId != null ? 'Đã lưu thay đổi' : 'Đã thêm khoản chi');
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showSnackBarNow(SnackBar(content: Text(message)));
     Navigator.of(context).pop();
   }
 
@@ -891,7 +892,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   Future<void> _saveChange(GroupDetail group, String? receiptUrl) async {
     final myUserId = ref.read(userProfileNotifierProvider).value?.id;
     if (myUserId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
           const SnackBar(content: Text('Chưa tải được hồ sơ, thử lại sau')));
       return;
     }
@@ -928,7 +929,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     );
     final body = diffExpenseUpdate(base, form);
     if (body.isEmpty && widget.conflictLocalId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
           const SnackBar(content: Text('Không có thay đổi nào')));
       Navigator.of(context).pop();
       return;
@@ -950,7 +951,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     }
     unawaited(ref.read(outboxSenderProvider).flush());
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBarNow(
         SnackBar(content: Text(_savedMessage('Đã lưu thay đổi'))));
     Navigator.of(context).pop();
   }
@@ -983,7 +984,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     } on OutboxEditRejected catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+            .showSnackBarNow(SnackBar(content: Text(e.message)));
       }
       return;
     }
@@ -993,7 +994,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         ? 'Đã xóa khoản chi'
         : 'Đã lưu, sẽ xóa khi có mạng';
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showSnackBarNow(SnackBar(content: Text(message)));
     Navigator.of(context).pop();
   }
 
@@ -1031,7 +1032,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     final bytes = await file.readAsBytes();
     if (!mounted) return;
     if (bytes.length > _maxReceiptBytes) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
           const SnackBar(content: Text('Ảnh vượt quá giới hạn 5MB, chọn ảnh khác')));
       return;
     }

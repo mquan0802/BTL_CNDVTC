@@ -5,6 +5,7 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../data/feedback_service.dart';
 import '../domain/feedback.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Người dùng gửi phản hồi: số sao (bắt buộc), nhãn (tùy chọn, nhiều), lời nhắn (tùy chọn). Cần có mạng.
 class FeedbackFormScreen extends ConsumerStatefulWidget {
@@ -36,12 +37,12 @@ class _FeedbackFormScreenState extends ConsumerState<FeedbackFormScreen> {
             message: _message.text,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cảm ơn bạn đã góp ý')));
+      ScaffoldMessenger.of(context).showSnackBarNow(const SnackBar(content: Text('Cảm ơn bạn đã góp ý')));
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
       setState(() => _sending = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+      ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     }
   }
 

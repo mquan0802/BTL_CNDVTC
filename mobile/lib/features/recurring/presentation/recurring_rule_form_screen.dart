@@ -8,6 +8,7 @@ import '../../expenses/domain/split_method.dart';
 import '../../groups/data/groups_service.dart';
 import '../data/recurring_service.dart';
 import '../domain/recurring_models.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 const _splitLabels = {
   SplitMethod.equal: 'Chia đều',
@@ -132,7 +133,7 @@ class _RecurringRuleFormScreenState extends ConsumerState<RecurringRuleFormScree
   Future<void> _save() async {
     final problem = _validate();
     if (problem != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem)));
+      ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(problem)));
       return;
     }
     final payload = buildRulePayload(
@@ -157,7 +158,7 @@ class _RecurringRuleFormScreenState extends ConsumerState<RecurringRuleFormScree
       }
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

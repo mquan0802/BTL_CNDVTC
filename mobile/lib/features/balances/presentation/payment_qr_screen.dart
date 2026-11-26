@@ -14,6 +14,7 @@ import '../data/balances_service.dart';
 import '../domain/settlement_detail.dart';
 import 'settlement_error_messages.dart';
 import 'settlement_providers.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Màn QR của luồng "Thanh toán trong hệ thống" (spec Mục 1, Mục 4.7).
 ///
@@ -150,7 +151,7 @@ class _PaymentQrScreenState extends ConsumerState<PaymentQrScreen> {
       ref.invalidate(settlementDetailProvider(widget.settlementId));
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(settlementErrorMessage(_errorCodeText(e)))));
+      messenger.showSnackBarNow(SnackBar(content: Text(settlementErrorMessage(_errorCodeText(e)))));
     } finally {
       if (mounted) setState(() => _markingPaid = false);
     }
@@ -287,7 +288,7 @@ class _PaymentQrScreenState extends ConsumerState<PaymentQrScreen> {
             onTap: () async {
               await Clipboard.setData(ClipboardData(text: intent.refCode));
               if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã sao chép mã tham chiếu')));
+                ScaffoldMessenger.of(context).showSnackBarNow(const SnackBar(content: Text('Đã sao chép mã tham chiếu')));
               }
             },
             child: Row(

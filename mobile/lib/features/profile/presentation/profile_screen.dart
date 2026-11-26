@@ -28,6 +28,7 @@ import '../domain/theme_preference.dart';
 import '../domain/user_profile.dart';
 import 'theme_preference_ui.dart';
 import 'user_profile_notifier.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Màn hình Hồ sơ cá nhân (Profile) — Hiển thị và quản lý thông tin người dùng,
 /// tùy chọn giao diện tối/sáng, thông báo và hỗ trợ.
@@ -447,7 +448,7 @@ class ProfileScreen extends ConsumerWidget {
                 onTap: () async {
                   await Clipboard.setData(ClipboardData(text: deepLink));
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    ScaffoldMessenger.of(context).showSnackBarNow(
                       const SnackBar(
                           content: Text('Đã sao chép liên kết kết bạn')),
                     );
@@ -835,7 +836,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           SnackBar(
             content: Text('Lỗi cập nhật hồ sơ: ${userMessage(e)}'),
             backgroundColor: Theme.of(context).colorScheme.error,
@@ -1121,7 +1122,7 @@ class _EditPayoutAccountDialogState
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           SnackBar(
             content:
                 Text('Lỗi cập nhật tài khoản nhận tiền: ${userMessage(e)}'),

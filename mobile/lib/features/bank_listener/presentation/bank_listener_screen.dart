@@ -14,6 +14,7 @@ import '../data/bank_listener_bridge.dart';
 import '../domain/bank_listener_setup.dart';
 import 'bank_listener_disclosure_screen.dart';
 import 'listener_hints.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 // Xem được khi offline (bản lưu trên máy); thu hồi, gỡ tài khoản thì chặn tới khi có mạng.
 final _devicesProvider = FutureProvider.autoDispose<Cached<List<ListenerDevice>>>((ref) {
@@ -128,7 +129,7 @@ class _BankListenerScreenState extends ConsumerState<BankListenerScreen>
       await action();
     } catch (e) {
       messenger
-          .showSnackBar(SnackBar(content: Text('Không thực hiện được: ${userMessage(e)}')));
+          .showSnackBarNow(SnackBar(content: Text('Không thực hiện được: ${userMessage(e)}')));
     } finally {
       if (mounted) {
         setState(() => _busy = false);

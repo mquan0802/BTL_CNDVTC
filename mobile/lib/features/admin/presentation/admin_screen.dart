@@ -15,6 +15,7 @@ import 'app_settings_form_screen.dart';
 import 'bank_rule_failures_screen.dart';
 import 'bank_rule_form_screen.dart';
 import 'share_channel_form_screen.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 final _adminChannelsProvider = FutureProvider.autoDispose<List<ShareChannel>>(
   (ref) {
@@ -53,7 +54,7 @@ class AdminScreen extends ConsumerWidget {
       ref.invalidate(_adminChannelsProvider);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không cập nhật được: ${userMessage(e)}')));
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text('Không cập nhật được: ${userMessage(e)}')));
       }
     }
   }
@@ -76,7 +77,7 @@ class AdminScreen extends ConsumerWidget {
       ref.invalidate(_adminBankRulesProvider);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không cập nhật được: ${userMessage(e)}')));
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text('Không cập nhật được: ${userMessage(e)}')));
       }
     }
   }

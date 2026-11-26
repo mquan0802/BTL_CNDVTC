@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -28,12 +29,9 @@ import 'features/profile/presentation/user_profile_notifier.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
 
   // Mọi lỗi chưa được bắt trong cây widget đều đi qua đây, nhờ vậy không có lỗi
-  // nào biến mất im lặng khi chạy trên máy thật.
+  // nào biến mất im lặng khi chạy trên máy thật. Đặt trước Firebase để bắt cả lỗi khởi động.
   FlutterError.onError = (details) {
     AppLogger.error(
       details.exceptionAsString(),
@@ -42,6 +40,16 @@ Future<void> main() async {
       stackTrace: details.stack,
     );
   };
+  // Lỗi bất đồng bộ không ai bắt (Future hỏng ngoài cây widget). Thiếu dòng này thì bản
+  // phát hành chỉ in nó ra console — tức là mất, vì bản phát hành không đọc console.
+  PlatformDispatcher.instance.onError = (error, stack) {
+    AppLogger.error('$error', context: 'Uncaught', error: error, stackTrace: stack);
+    return true;
+  };
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
 
   final localStore = await HiveLocalStore.open();
   await upgradeLocalStore(localStore);

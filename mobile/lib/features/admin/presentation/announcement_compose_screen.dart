@@ -6,6 +6,7 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/network/api_exception.dart';
 import '../data/announcements_api.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Soạn / sửa / xem một thông báo hệ thống (spec 2026-11-12 Mục 8). Pop `true` khi có thay đổi.
 class AnnouncementComposeScreen extends ConsumerStatefulWidget {
@@ -55,10 +56,10 @@ class _AnnouncementComposeScreenState extends ConsumerState<AnnouncementComposeS
     final messenger = ScaffoldMessenger.of(context);
     try {
       await action();
-      messenger.showSnackBar(SnackBar(content: Text(done)));
+      messenger.showSnackBarNow(SnackBar(content: Text(done)));
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(error))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(error))));
       if (!mounted) return;
       // 409: trạng thái đã đổi ở nơi khác (vd. cron vừa gửi) — về danh sách để thấy trạng thái thật.
       if (_isConflict(error)) {
@@ -109,7 +110,7 @@ class _AnnouncementComposeScreenState extends ConsumerState<AnnouncementComposeS
     final at = await _pickDateTime();
     if (at == null || !mounted) return;
     if (!at.isAfter(DateTime.now())) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         const SnackBar(content: Text('Giờ hẹn phải ở tương lai — muốn gửi luôn thì bấm "Gửi ngay"')),
       );
       return;

@@ -6,6 +6,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../data/group_invites_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 final joinRequestsProvider = FutureProvider.autoDispose.family<List<JoinRequest>, String>((ref, groupId) {
   ref.refetchOnReconnect();
@@ -78,12 +79,12 @@ class _JoinRequestsSheetState extends ConsumerState<_JoinRequestsSheet> {
           : await service.rejectJoinRequest(widget.groupId, request.id);
       // Duyệt thì danh sách thành viên đổi — kéo lại nhóm từ máy chủ.
       if (approve) ref.read(groupSyncEngineProvider).refresh(widget.groupId);
-      messenger.showSnackBar(SnackBar(
+      messenger.showSnackBarNow(SnackBar(
         content: Text(approve ? 'Đã thêm ${request.displayName} vào nhóm' : 'Đã từ chối ${request.displayName}'),
       ));
     } catch (error) {
       // Gồm cả "đã được xử lý" (người đó vào bằng QR, hoặc duyệt ở máy khác) — tải lại để thấy danh sách thật.
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(error))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(error))));
     } finally {
       ref.invalidate(joinRequestsProvider(widget.groupId));
       if (mounted) setState(() => _busy.remove(request.id));

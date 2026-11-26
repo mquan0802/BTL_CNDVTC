@@ -7,6 +7,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../data/notifications_api.dart';
 import '../domain/notification_models.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 class NotificationSettingsNotifier extends AsyncNotifier<NotificationSettings> {
   @override
@@ -86,7 +87,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
       await ref.read(notificationSettingsProvider.notifier).toggle(item, value);
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(error))));
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(error))));
       }
     }
   }

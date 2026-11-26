@@ -14,6 +14,7 @@ import '../domain/settlement_detail.dart';
 import 'payment_qr_screen.dart';
 import 'settlement_error_messages.dart';
 import 'settlement_providers.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Màn chi tiết một thanh toán — nơi duy nhất thực hiện thao tác lên nó.
 /// Danh sách (`SettlementPlanScreen`) chỉ tóm tắt; mọi nút bấm sống ở đây để
@@ -97,7 +98,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       await action();
       _afterChange();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(settlementErrorMessage(_errorCodeText(e)))));
+      messenger.showSnackBarNow(SnackBar(content: Text(settlementErrorMessage(_errorCodeText(e)))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

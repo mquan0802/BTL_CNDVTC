@@ -8,6 +8,7 @@ import '../../../core/offline/cache/network_status.dart';
 import '../data/bank_rules_admin_service.dart';
 import '../domain/failure_diagnosis.dart';
 import 'bank_rule_form_screen.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 final _failuresProvider = FutureProvider.autoDispose.family<List<BankEventFailureItem>, String>(
   (ref, ruleId) {
@@ -46,7 +47,7 @@ class _BankRuleFailuresScreenState extends ConsumerState<BankRuleFailuresScreen>
     } catch (_) {
       // Không nạp lại được thì dòng nguyên nhân tạm đoán theo quy tắc cũ — không chặn việc Xử lý lại.
     }
-    messenger.showSnackBar(const SnackBar(content: Text('Đã lưu quy tắc — bấm Xử lý lại để đọc lại các thông báo')));
+    messenger.showSnackBarNow(const SnackBar(content: Text('Đã lưu quy tắc — bấm Xử lý lại để đọc lại các thông báo')));
   }
 
   Future<void> _reprocess() async {
@@ -54,10 +55,10 @@ class _BankRuleFailuresScreenState extends ConsumerState<BankRuleFailuresScreen>
     final messenger = ScaffoldMessenger.of(context);
     try {
       final total = await ref.read(bankRulesAdminServiceProvider).reprocess(widget.rule.id);
-      messenger.showSnackBar(SnackBar(content: Text('Đã xử lý lại $total sự kiện')));
+      messenger.showSnackBarNow(SnackBar(content: Text('Đã xử lý lại $total sự kiện')));
       ref.invalidate(_failuresProvider(widget.rule.id));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Không xử lý lại được: ${userMessage(e)}')));
+      messenger.showSnackBarNow(SnackBar(content: Text('Không xử lý lại được: ${userMessage(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

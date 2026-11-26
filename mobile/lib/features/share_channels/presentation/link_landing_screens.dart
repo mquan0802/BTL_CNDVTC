@@ -7,6 +7,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../friends/data/friends_service.dart';
 import '../../groups/data/group_invites_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Mở từ link mời vào nhóm — `splitmate://app/invite/<token>` (trang https của backend chuyển sang).
 class InviteLinkScreen extends ConsumerWidget {
@@ -64,7 +65,7 @@ class FriendLinkScreen extends ConsumerWidget {
 }
 
 void _finish(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(message)));
   context.go(AppRoute.home);
 }
 
@@ -98,7 +99,7 @@ class _LinkLandingState extends State<_LinkLanding> {
     try {
       await widget.act(context);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

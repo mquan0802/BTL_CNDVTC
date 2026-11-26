@@ -9,6 +9,7 @@ import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/groups_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Toàn bộ thành viên nhóm; trưởng nhóm xoá được thành viên khác (chỉ khi người đó đã hết nợ — server kiểm).
 Future<void> showGroupMembersSheet(BuildContext context, GroupDetail group) {
@@ -52,9 +53,9 @@ class _GroupMembersSheetState extends ConsumerState<_GroupMembersSheet> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(groupsServiceProvider).removeMember(group.id, member.id);
-      messenger.showSnackBar(SnackBar(content: Text('Đã xoá ${member.displayName} khỏi nhóm')));
+      messenger.showSnackBarNow(SnackBar(content: Text('Đã xoá ${member.displayName} khỏi nhóm')));
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(_removeErrorMessage(error, member))));
+      messenger.showSnackBarNow(SnackBar(content: Text(_removeErrorMessage(error, member))));
     } finally {
       // Kéo lại nhóm: danh sách ở đây và hàng thành viên đầu màn nhóm cùng đọc từ kho trên máy.
       ref.read(groupSyncEngineProvider).refresh(group.id, force: true);

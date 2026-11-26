@@ -15,6 +15,7 @@ import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/friends_service.dart';
 import 'friend_debt_screen.dart';
 import 'payment_history_screen.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Danh sách bạn bè xếp A→Z theo tên đã bỏ dấu (Đ đứng cạnh D, không bị dồn cuối).
 final _friendsProvider = FutureProvider.autoDispose<List<Friend>>(
@@ -101,14 +102,14 @@ class _FriendRequestsSectionState extends ConsumerState<_FriendRequestsSection> 
         ref.invalidate(friendDebtSummariesProvider);
         ref.invalidate(friendsCountProvider);
       }
-      messenger.showSnackBar(SnackBar(
+      messenger.showSnackBarNow(SnackBar(
         content: Text(accept
             ? 'Bạn và ${request.sender.displayName} đã là bạn bè'
             : 'Đã từ chối lời mời của ${request.sender.displayName}'),
       ));
     } catch (error) {
       // Gồm cả "lời mời đã được xử lý" (trả lời ở máy khác) — tải lại để thấy danh sách thật.
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(error))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(error))));
     } finally {
       ref.invalidate(friendRequestsProvider);
       if (mounted) setState(() => _busy.remove(request.id));
@@ -506,9 +507,9 @@ class _FriendCardState extends ConsumerState<_FriendCard> {
     try {
       await ref.read(friendsServiceProvider).remindDebt(widget.friend.id);
       if (mounted) setState(() => _reminded = true);
-      messenger.showSnackBar(const SnackBar(content: Text('Đã gửi lời nhắc trả nợ')));
+      messenger.showSnackBarNow(const SnackBar(content: Text('Đã gửi lời nhắc trả nợ')));
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(error))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(error))));
     } finally {
       if (mounted) setState(() => _reminding = false);
     }

@@ -10,6 +10,7 @@ import 'add_member_sheet.dart';
 import 'group_labels_sheet.dart';
 import 'invite_management_sheet.dart';
 import 'transfer_ownership_sheet.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 void showGroupSettingsSheet(
   BuildContext context,
@@ -52,7 +53,7 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
     } on Object catch (e) {
       if (mounted) {
         setState(() => _requiresApproval = previous);
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không lưu được cấu hình')),
         );
       }
@@ -78,7 +79,7 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
     if (confirmed != true || !mounted) return;
 
     if (widget.group.isOwner && widget.group.members.length > 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         const SnackBar(content: Text('Hãy chuyển quyền trưởng nhóm cho người khác trước khi rời nhóm')),
       );
       return;
@@ -89,7 +90,7 @@ class _GroupSettingsSheetState extends ConsumerState<_GroupSettingsSheet> {
       await ref.read(groupsServiceProvider).leaveGroup(widget.group.id);
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không rời được nhóm')),
         );
       }

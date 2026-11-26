@@ -9,6 +9,7 @@ import '../../../core/offline/cache/sync_models.dart';
 import '../../../core/offline/queue/outbox_store.dart';
 import '../../../core/offline/sync/dead_letter_advice.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Sheet của một khoản chi chưa lên máy chủ: đang chờ (Sửa / Xóa) hoặc bị từ chối (đề xuất xử lý).
 Future<void> showQueuedExpenseSheet(BuildContext context, {required String groupId, required CachedExpense expense}) =>
@@ -52,7 +53,7 @@ class _QueuedExpenseSheet extends ConsumerWidget {
       await ref.read(outboxStoreProvider).remove(_localId);
       if (context.mounted) Navigator.of(context).pop();
     } on OutboxEditRejected catch (e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(e.message)));
     }
   }
 

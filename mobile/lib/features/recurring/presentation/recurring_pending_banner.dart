@@ -7,6 +7,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../data/recurring_service.dart';
 import '../domain/recurring_models.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Banner "Tiền điện đang chờ bạn nhập số tiền" trong chi tiết nhóm (spec B7). Luôn hiện khi còn kỳ chờ —
 /// bù cho việc push chỉ gửi một lần mỗi kỳ (Đ-7). Lỗi tải thì im lặng: banner phụ, không chặn màn nhóm.
@@ -103,7 +104,7 @@ class RecurringPendingBanner extends ConsumerWidget {
 
     final messenger = ScaffoldMessenger.of(context);
     if (action == _Action.confirm && (value.isEmpty || BigInt.parse(value) == BigInt.zero)) {
-      messenger.showSnackBar(const SnackBar(content: Text('Số tiền phải lớn hơn 0')));
+      messenger.showSnackBarNow(const SnackBar(content: Text('Số tiền phải lớn hơn 0')));
       return;
     }
     try {
@@ -115,11 +116,11 @@ class RecurringPendingBanner extends ConsumerWidget {
         await service.skipRun(run.id);
       }
       ref.invalidate(pendingRecurringRunsProvider);
-      messenger.showSnackBar(
+      messenger.showSnackBarNow(
         SnackBar(content: Text(action == _Action.confirm ? 'Đã tạo khoản chi ${run.title}' : 'Đã bỏ qua kỳ này')),
       );
     } on Object catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     }
   }
 }

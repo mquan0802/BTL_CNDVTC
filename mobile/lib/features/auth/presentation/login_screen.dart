@@ -18,6 +18,7 @@ import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../../bank_listener/domain/bank_listener_setup.dart';
 import '../../profile/data/profile_storage.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Logo và tên ứng dụng do admin cấu hình. Chưa có logo, hoặc tải ảnh lỗi (offline), thì hiện icon.
 class _AppBrandHeader extends ConsumerWidget {
@@ -131,13 +132,13 @@ class _LoginScreenState extends State<LoginScreen> {
         await _resetProfileForNewSession(ref, result);
         if (mounted) context.go(_afterLoginLocation());
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           const SnackBar(content: Text('Đã hủy chọn tài khoản Google')),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         SnackBar(
           content: Text(_getErrorMessage(e)),
           backgroundColor: Theme.of(context).colorScheme.error,
@@ -165,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) context.go(_afterLoginLocation());
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         SnackBar(
           content: Text(_getErrorMessage(e)),
           backgroundColor: Theme.of(context).colorScheme.error,

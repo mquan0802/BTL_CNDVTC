@@ -8,6 +8,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../domain/notification_models.dart';
 import 'notification_inbox_notifier.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Hộp thư thông báo. Chỉ đánh dấu đã đọc khi người dùng CHỦ ĐỘNG bấm (một dòng, hoặc "Đọc tất cả") —
 /// mở màn này không tính (spec Mục 12, như GitHub/Plane/Gmail).
@@ -84,7 +85,7 @@ class NotificationsScreen extends ConsumerWidget {
       return true;
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(error))));
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(error))));
       }
       return false;
     }

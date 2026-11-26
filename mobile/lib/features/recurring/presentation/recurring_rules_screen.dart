@@ -8,6 +8,7 @@ import '../../groups/data/groups_service.dart';
 import '../data/recurring_service.dart';
 import '../domain/recurring_models.dart';
 import 'recurring_rule_form_screen.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Màn "Lịch định kỳ" của nhóm (spec B7): mọi thành viên xem, chỉ chủ nhóm thêm/sửa/tạm dừng/ngừng.
 class RecurringRulesScreen extends ConsumerWidget {
@@ -130,10 +131,10 @@ class _RecurringRuleDetailScreenState extends ConsumerState<RecurringRuleDetailS
       await action();
       ref.invalidate(recurringRulesProvider(widget.group.id));
       if (!mounted) return;
-      if (done != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+      if (done != null) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(done)));
       if (popAfter) Navigator.of(context).pop();
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

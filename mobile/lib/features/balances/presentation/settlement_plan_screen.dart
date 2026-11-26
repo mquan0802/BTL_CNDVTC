@@ -17,6 +17,7 @@ import 'payment_qr_screen.dart';
 import 'settlement_detail_screen.dart';
 import 'settlement_error_messages.dart';
 import 'settlement_providers.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 class SettlementPlanScreen extends ConsumerStatefulWidget {
   const SettlementPlanScreen({required this.group, super.key});
@@ -72,7 +73,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
       if (code == 'INVALID_TRANSITION' || code == 'AMOUNT_EXCEEDS_LIMIT') {
         await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
       }
-      messenger.showSnackBar(SnackBar(content: Text(_errorText(e))));
+      messenger.showSnackBarNow(SnackBar(content: Text(_errorText(e))));
     } finally {
       if (mounted) setState(() => _busy.remove(key));
     }
@@ -397,7 +398,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
       await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
       ref.invalidate(suggestionsProvider(widget.group.id));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(_errorText(e))));
+      messenger.showSnackBarNow(SnackBar(content: Text(_errorText(e))));
     } finally {
       if (mounted) setState(() => _busy.remove(key));
     }
@@ -803,7 +804,7 @@ class _RequestSheetState extends ConsumerState<_RequestSheet> {
       final code = inner is ApiException ? inner.errorCode : null;
       if (mounted) {
         setState(() => _sending = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(settlementErrorMessage(code))));
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(settlementErrorMessage(code))));
       }
     }
   }

@@ -11,6 +11,7 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../data/groups_service.dart';
 import '../data/ledger_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Tải trang mới nhất và ghi đè bản lưu; màn hình luôn đọc bản lưu.
 final _ledgerFetchProvider = FutureProvider.autoDispose.family<void, String>((ref, groupId) async {
@@ -239,7 +240,7 @@ class LedgerTab extends ConsumerWidget {
                         await ref.read(_olderLedgerProvider(group.id).notifier).loadMore(nextOffset);
                       } catch (e) {
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+                          ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
                         }
                       }
                     },

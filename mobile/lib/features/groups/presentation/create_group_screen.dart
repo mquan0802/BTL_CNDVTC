@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/error/app_failure.dart';
 import '../data/groups_service.dart';
 import 'group_labels_sheet.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Mở form tạo nhóm dạng bottom sheet nửa màn hình (kéo lên để xem hết nếu
 /// bàn phím che). Trả về [GroupDetail] của nhóm vừa tạo, hoặc null nếu người
@@ -52,7 +53,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
           await service.addLabelToGroup(detail.id, labelId);
         } on Object {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            ScaffoldMessenger.of(context).showSnackBarNow(
               const SnackBar(content: Text('Đã tạo nhóm nhưng chưa gắn được nhãn, hãy gắn lại trong Cài đặt nhóm')),
             );
           }
@@ -62,7 +63,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
       Navigator.of(context).pop(detail);
     } on Object catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không tạo được nhóm')),
       );
     } finally {

@@ -10,6 +10,7 @@ import '../presentation/unread_count_provider.dart';
 import 'push_event_handler.dart';
 import 'push_messaging_client.dart';
 import 'push_registrar.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Key của ScaffoldMessenger gốc — để hiện banner push từ ngoài cây widget. Gắn vào `MaterialApp.router`.
 final scaffoldMessengerKeyProvider = Provider<GlobalKey<ScaffoldMessengerState>>(
@@ -33,9 +34,11 @@ final pushEventsProvider = Provider.autoDispose<void>((ref) {
     },
     showBanner: (PushMessage message, String? route) {
       final text = [message.title, message.body].whereType<String>().join('\n');
-      messenger.currentState?.showSnackBar(SnackBar(
+      messenger.currentState?.showSnackBarNow(SnackBar(
         content: Text(text),
         action: route == null ? null : SnackBarAction(label: 'Xem', onPressed: () => router.push(route)),
+        // Flutter ≥3.29 mặc định persist = (action != null) → banner có nút "Xem" không tự tắt.
+        persist: false,
       ));
     },
   );

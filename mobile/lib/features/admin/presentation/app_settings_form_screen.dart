@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../app_settings/data/app_settings_service.dart';
 import '../../app_settings/domain/app_settings.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Sửa tên, logo và màu chủ đạo của ứng dụng. Pop về `true` khi lưu thành công; theme toàn app
 /// đổi ngay vì [appSettingsProvider] được tải lại. Cần mạng (máy chủ là nguồn sự thật).
@@ -33,7 +34,7 @@ class _AppSettingsFormScreenState extends ConsumerState<AppSettingsFormScreen> {
 
   void _showError(Object e) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBarNow(
       SnackBar(content: Text(userMessage(e)), backgroundColor: Theme.of(context).colorScheme.error),
     );
   }

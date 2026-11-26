@@ -9,6 +9,7 @@ import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../data/bank_rules_admin_service.dart';
 import '../domain/amount_pattern.dart';
 import '../domain/failure_diagnosis.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Thêm/sửa một dòng `bank_rules` (spec Mục 5). Không có nút Xoá — chỉ tắt `enabled` ở danh sách.
 /// Nút "Thử ngay" là thứ làm màn này dùng được: thấy ngay regex bắt ra 2000 hay bắt nhầm số dư.
@@ -143,7 +144,7 @@ class _BankRuleFormScreenState extends ConsumerState<BankRuleFormScreen> {
     final samples = await ref.read(bankListenerBridgeProvider).readSamples();
     if (!mounted) return;
     if (samples.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         const SnackBar(
           content: Text('Chưa có mẫu nào. Bật "Hứng mẫu" ở màn Tự động ghi nhận thanh toán rồi tự chuyển '
               '2.000đ cho chính mình với nội dung chứa mã giao dịch của một thanh toán trong app.'),

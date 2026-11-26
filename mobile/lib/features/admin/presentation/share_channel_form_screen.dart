@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_failure.dart';
 import '../../share_channels/data/share_channels_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 const _launchTypeLabels = {
   'url_template': 'Mở URL (thay {link})',
@@ -66,7 +67,7 @@ class _ShareChannelFormScreenState extends ConsumerState<ShareChannelFormScreen>
     } catch (e) {
       if (!mounted) return;
       final message = userMessage(e);
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBarNow(
         SnackBar(content: Text(message), backgroundColor: Theme.of(context).colorScheme.error),
       );
     } finally {

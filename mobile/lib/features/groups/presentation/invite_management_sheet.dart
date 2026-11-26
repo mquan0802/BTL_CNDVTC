@@ -9,6 +9,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../share_channels/presentation/share_link_bottom_sheet.dart';
 import '../data/group_invites_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 Future<void> showInviteManagementSheet(BuildContext context, {required String groupId, required bool isOwner}) {
   return showModalBottomSheet<void>(
@@ -57,7 +58,7 @@ class _InviteManagementSheet extends ConsumerWidget {
       ref.invalidate(_inviteLinkProvider(groupId));
     } on ApiException catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(e.message)));
       }
     }
   }
@@ -70,7 +71,7 @@ class _InviteManagementSheet extends ConsumerWidget {
       ref.invalidate(_qrInvitesProvider(groupId));
     } on ApiException catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(e.message)));
       }
     }
   }
@@ -81,7 +82,7 @@ class _InviteManagementSheet extends ConsumerWidget {
       ref.invalidate(_qrInvitesProvider(groupId));
     } on ApiException catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(e.message)));
       }
     }
   }
@@ -195,7 +196,7 @@ class _InviteLinkCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: link.deepLink));
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã sao chép')));
+                    ScaffoldMessenger.of(context).showSnackBarNow(const SnackBar(content: Text('Đã sao chép')));
                   },
                   icon: const Icon(Icons.copy_rounded, size: 18),
                   label: const Text('Sao chép'),

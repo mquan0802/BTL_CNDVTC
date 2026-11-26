@@ -5,6 +5,7 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../friends/data/friends_service.dart';
 import '../data/groups_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 Future<void> showAddMemberSheet(
   BuildContext context, {
@@ -49,7 +50,7 @@ class _AddMemberSheetState extends ConsumerState<_AddMemberSheet> {
       widget.onMemberAdded();
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBarNow(
           SnackBar(content: Text(AppFailure.fromDio(e).message ?? 'Không thêm được thành viên')),
         );
       }

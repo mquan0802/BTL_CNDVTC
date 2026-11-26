@@ -14,6 +14,7 @@ import '../../balances/presentation/payment_qr_screen.dart';
 import '../../balances/presentation/settlement_error_messages.dart';
 import '../../debt_book/data/debt_book_service.dart';
 import '../data/friends_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 /// Mở màn "Nợ với X" — dùng chung cho tab Bạn bè và tab Sổ nợ.
 Future<void> openFriendDebt(BuildContext context, String friendId) =>
@@ -42,7 +43,7 @@ class _FriendDebtScreenState extends ConsumerState<FriendDebtScreen> {
       await context.push('${AppRoute.createExpense}?groupId=$groupId');
       refreshDebtViews(ref);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     }
   }
 
@@ -52,10 +53,10 @@ class _FriendDebtScreenState extends ConsumerState<FriendDebtScreen> {
     try {
       await ref.read(friendsServiceProvider).remindDebt(widget.friendId);
       if (mounted) setState(() => _reminded = true);
-      messenger.showSnackBar(const SnackBar(content: Text('Đã gửi lời nhắc trả nợ')));
+      messenger.showSnackBarNow(const SnackBar(content: Text('Đã gửi lời nhắc trả nợ')));
       ref.invalidate(friendDebtSummariesProvider);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(userMessage(e))));
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     } finally {
       if (mounted) setState(() => _busy.remove('remind'));
     }
@@ -190,7 +191,7 @@ class _FriendDebtSourceCardState extends ConsumerState<FriendDebtSourceCard> {
     try {
       await action();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(_errorText(e))));
+      messenger.showSnackBarNow(SnackBar(content: Text(_errorText(e))));
     } finally {
       await ref.read(groupSyncEngineProvider).refresh(groupId, force: true);
       refreshDebtViews(ref);

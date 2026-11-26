@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/offline/cache/network_status.dart';
 import '../data/share_channels_service.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 
 Future<bool> _launchExternal(Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
 
@@ -51,7 +52,7 @@ class _ShareLinkSheet extends ConsumerWidget {
 
     if (channel.launchType == 'copy_then_open') {
       await Clipboard.setData(ClipboardData(text: link));
-      messenger.showSnackBar(
+      messenger.showSnackBarNow(
         SnackBar(content: Text('Đã sao chép liên kết — dán vào ${channel.label}')),
       );
     }
