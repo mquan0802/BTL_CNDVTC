@@ -1,9 +1,9 @@
 import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 
-/// 4 kiểu chia backend hỗ trợ (Mục 6.4 đặc tả) — nút "Theo suất" (share) là
-/// kiểu duy nhất mobile chưa từng có giao diện trước lần này.
-enum SplitMethod { equal, exact, percentage, share }
+/// 3 kiểu chia (Mục 6.4 đặc tả). `SHARE` ("Theo suất") đã bỏ cả hai phía; khoản/thao tác chờ
+/// cũ còn trong máy kiểu SHARE được mở lại dưới dạng EXACT.
+enum SplitMethod { equal, exact, percentage }
 
 /// Dựng phần `split` của `CreateExpenseDto` — dùng để gửi lên backend.
 /// Hàm thuần, không phụ thuộc widget, test độc lập được.
@@ -12,7 +12,6 @@ Map<String, dynamic> buildSplitPayload({
   List<String> participants = const [],
   Map<String, String> amounts = const {},
   Map<String, double> percents = const {},
-  Map<String, String> shares = const {},
 }) {
   switch (method) {
     case SplitMethod.equal:
@@ -21,8 +20,6 @@ Map<String, dynamic> buildSplitPayload({
       return {'kind': 'EXACT', 'amounts': amounts};
     case SplitMethod.percentage:
       return {'kind': 'PERCENTAGE', 'percents': percents};
-    case SplitMethod.share:
-      return {'kind': 'SHARE', 'shares': shares};
   }
 }
 
@@ -34,7 +31,6 @@ SplitInput toSplitInput({
   List<String> participants = const [],
   Map<String, String> amounts = const {},
   Map<String, double> percents = const {},
-  Map<String, String> shares = const {},
 }) {
   switch (method) {
     case SplitMethod.equal:
@@ -43,8 +39,6 @@ SplitInput toSplitInput({
       return ExactSplit(amounts);
     case SplitMethod.percentage:
       return PercentageSplit(percents);
-    case SplitMethod.share:
-      return SharesSplit(shares);
   }
 }
 
@@ -55,8 +49,8 @@ SplitInput toSplitInput({
 ///
 /// ponytail: chỉ xử lý kiểu EQUAL — đây là kiểu duy nhất có một mức "chia
 /// đều lý thuyết" (total ~/ count) rõ ràng để so sánh mà không phải chép
-/// lại toàn bộ thuật toán phân bổ của PERCENTAGE/SHARE. Muốn mở rộng cho
-/// hai kiểu đó thì tính thêm "phần lý tưởng chưa làm tròn" riêng cho từng
+/// lại toàn bộ thuật toán phân bổ của PERCENTAGE. Muốn mở rộng cho
+/// kiểu đó thì tính thêm "phần lý tưởng chưa làm tròn" riêng cho từng
 /// kiểu rồi so sánh tương tự.
 String? roundingNoteFor({
   required SplitMethod method,

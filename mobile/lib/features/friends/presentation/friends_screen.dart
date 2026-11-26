@@ -531,7 +531,31 @@ class _FriendCardState extends ConsumerState<_FriendCard> {
       ),
     );
 
-    // Bấm thẻ → màn "Nợ với X"; mũi tên xổ từng nguồn nợ kèm nút ngay trên thẻ.
+    final owesMe = summary?.friendOwesMe ?? false;
+    final debtColor = owesMe ? colorScheme.primary : colorScheme.error;
+    // "3 nhóm chung: Đà Lạt, Ăn uống…" — nhóm ẩn gọi là "Chi riêng" như mọi chỗ khác.
+    final groupNames = [
+      for (final g in summary?.sharedGroups ?? const <SharedDebtGroup>[]) g.hidden ? 'Chi riêng' : g.name
+    ];
+    final subtitle = groupNames.isNotEmpty
+        ? '${groupNames.length} nhóm chung: ${groupNames.join(', ')}'
+        : since != null
+            ? 'Bạn bè từ ${formatDateForDisplay(since)}'
+            : null;
+    final badge = summary == null
+        ? null
+        : summary.awaitingMyConfirmation > 0
+            ? ('Chờ xác nhận', colorScheme.tertiary)
+            : !owesMe
+                ? ('Cần trả', colorScheme.error)
+                : null;
+    final buttonStyle = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      visualDensity: VisualDensity.compact,
+    );
+
+    // Bấm thẻ → màn "Nợ với X"; mũi tên xổ từng nguồn nợ ngay trên thẻ.
     return Material(
       color: colorScheme.surface,
       shape: RoundedRectangleBorder(
@@ -564,62 +588,111 @@ class _FriendCardState extends ConsumerState<_FriendCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          friend.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
-                        ),
-                        if (since != null) ...[
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Icon(Icons.calendar_today_outlined, size: 13, color: colorScheme.onSurfaceVariant),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Bạn bè từ ${formatDateForDisplay(since)}',
-                                style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                friend.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colorScheme.onSurface),
+                              ),
+                            ),
+                            if (badge != null) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: badge.$2.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  badge.$1,
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: badge.$2),
+                                ),
                               ),
                             ],
-                          ),
-                        ],
-                        if (summary != null) ...[
-                          const SizedBox(height: 6),
-                          _DebtLine(summary: summary),
-                          const SizedBox(height: 2),
+                          ],
+                        ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 4),
                           Text(
-                            describeDebtSources(summary.sharedGroups),
-                            style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
                           ),
                         ],
                       ],
                     ),
                   ),
-                  if (summary != null)
-                    IconButton.filledTonal(
-                      tooltip: _expanded ? 'Thu gọn' : 'Xem từng khoản nợ',
-                      onPressed: () => setState(() => _expanded = !_expanded),
-                      icon: Icon(_expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                  if (summary != null) ...[
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          owesMe ? 'CẦN NHẬN' : 'BẠN NỢ',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: debtColor),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${owesMe ? '+' : '−'}${formatVndForDisplay(BigInt.parse(summary.netAmount).abs().toString())}',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: debtColor),
+                        ),
+                      ],
                     ),
+                  ],
                 ],
               ),
             ),
           ),
+          if (summary != null) ...[
+            Divider(height: 1, indent: 14, endIndent: 14, color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.layers_outlined, size: 16, color: colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      describeDebtSources(summary.sharedGroups),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                  if (!owesMe)
+                    OutlinedButton.icon(
+                      style: buttonStyle,
+                      onPressed: () => openFriendDebt(context, friend.id),
+                      icon: const Icon(Icons.qr_code_rounded, size: 18),
+                      label: const Text('Giải quyết nợ'),
+                    )
+                  else if (_reminded || summary.remindedToday)
+                    OutlinedButton(style: buttonStyle, onPressed: null, child: const Text('Đã nhắc hôm nay'))
+                  else
+                    OutlinedButton.icon(
+                      style: buttonStyle,
+                      onPressed: _reminding ? null : _remind,
+                      icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                      label: const Text('Nhắc nợ'),
+                    ),
+                  IconButton(
+                    tooltip: _expanded ? 'Thu gọn' : 'Xem từng khoản nợ',
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    icon: Icon(_expanded ? Icons.expand_less_rounded : Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (_expanded && summary != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              child: _ExpandedSources(
-                friend: friend,
-                remindButton: !summary.friendOwesMe
-                    ? null
-                    : _reminded || summary.remindedToday
-                        ? const OutlinedButton(onPressed: null, child: Text('Đã nhắc hôm nay'))
-                        : OutlinedButton.icon(
-                            onPressed: _reminding ? null : _remind,
-                            icon: const Icon(Icons.notifications_active_outlined, size: 18),
-                            label: const Text('Nhắc nợ'),
-                          ),
-              ),
+              child: _ExpandedSources(friend: friend),
             ),
         ],
       ),
@@ -627,46 +700,11 @@ class _FriendCardState extends ConsumerState<_FriendCard> {
   }
 }
 
-/// "Bạn ấy nợ bạn [20.000 đ]" — số tiền đặt trong chip cho dễ đọc lướt.
-class _DebtLine extends StatelessWidget {
-  const _DebtLine({required this.summary});
-
-  final FriendDebtSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final owesMe = summary.friendOwesMe;
-    final color = owesMe ? scheme.primary : scheme.error;
-    return Row(
-      children: [
-        Flexible(
-          child: Text(
-            owesMe ? 'Bạn ấy nợ bạn' : 'Bạn nợ bạn ấy',
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-          child: Text(
-            formatVndForDisplay(BigInt.parse(summary.netAmount).abs().toString()),
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Phần xổ của thẻ bạn: từng nguồn nợ với đúng nút trả/xác nhận (dùng chung với màn "Nợ với X"), và nút nhắc nợ.
+/// Phần xổ của thẻ bạn: từng nguồn nợ với đúng nút trả/xác nhận (dùng chung với màn "Nợ với X").
 class _ExpandedSources extends ConsumerWidget {
-  const _ExpandedSources({required this.friend, this.remindButton});
+  const _ExpandedSources({required this.friend});
 
   final Friend friend;
-  final Widget? remindButton;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -684,16 +722,12 @@ class _ExpandedSources extends ConsumerWidget {
             FriendDebtSourceCard(source: s, friendName: friend.displayName),
             const SizedBox(height: 8),
           ],
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (remindButton != null) remindButton!,
-              TextButton(
-                onPressed: () => openFriendDebt(context, friend.id),
-                child: const Text('Xem chi tiết'),
-              ),
-            ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => openFriendDebt(context, friend.id),
+              child: const Text('Xem chi tiết'),
+            ),
           ),
         ],
       ),

@@ -18,6 +18,7 @@ import { ExpensesService } from 'src/modules/expenses/expenses.service';
 import { GroupMemberRole } from 'src/modules/groups/constants/group-member-role.constant';
 import { GroupMemberEntity } from 'src/modules/groups/entities/group-member.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
+import { formatVnd } from 'src/modules/notifications/notification-text';
 import { NotificationsService } from 'src/modules/notifications/notifications.service';
 import { DebtRemindersService } from './debt-reminders.service';
 import {
@@ -531,6 +532,19 @@ export class RecurringService implements OnModuleInit {
         run.status = 'COMPLETED';
         run.expenseId = expense.id;
         await this.runRepo.save(run);
+        // Người phụ trách là actor nên notifyExpenseCreated bỏ qua họ — nhưng họ không bấm gì, phải được báo.
+        const amount = rule.amount;
+        this.notificationsService.notifyAfterCommit(() =>
+          Promise.resolve([
+            {
+              type: 'EXPENSE_PAID_BY_YOU' as const,
+              recipientIds: [payer.userId],
+              title: 'Lịch định kỳ đã ghi khoản chi',
+              body: `${rule.title} · ${formatVnd(amount)}`,
+              data: { type: 'EXPENSE_CREATED', groupId: rule.groupId, expenseId: expense.id }
+            }
+          ])
+        );
       }
     }
 
@@ -629,8 +643,6 @@ export class RecurringService implements OnModuleInit {
         return Object.keys(split.amounts ?? {});
       case SplitTypeDto.PERCENTAGE:
         return Object.keys(split.percents ?? {});
-      case SplitTypeDto.SHARE:
-        return Object.keys(split.shares ?? {});
     }
   }
 

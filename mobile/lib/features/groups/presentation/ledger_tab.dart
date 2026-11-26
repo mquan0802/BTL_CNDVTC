@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/ledger_cache.dart';
 import '../../../core/offline/cache/network_status.dart';
@@ -21,6 +22,53 @@ final _ledgerFetchProvider = FutureProvider.autoDispose.family<void, String>((re
 final _cachedLedgerProvider = StreamProvider.autoDispose.family<CachedLedger?, String>(
   (ref, groupId) => ref.watch(groupsRepositoryProvider).watchLedger(groupId),
 );
+
+class _OlderLedger {
+  const _OlderLedger({this.items = const [], this.fetched = 0, this.total, this.loading = false});
+
+  final List<LedgerEntry> items;
+
+  /// Số dòng máy chủ đã trả qua các trang cũ — cộng với trang đầu ra `offset` của trang kế.
+  final int fetched;
+
+  /// `total` của lần tải gần nhất (mới hơn bản trong trang đầu đã lưu).
+  final int? total;
+  final bool loading;
+}
+
+/// Các trang cũ hơn trang đầu: gọi thẳng máy chủ, chỉ giữ trong RAM, KHÔNG lưu kho — dung lượng trên
+/// máy cố định ở trang đầu. Rời màn là bỏ, mở lại bắt đầu từ trang đầu.
+// ponytail: phân trang theo offset — có sự kiện mới chen lên đầu thì trang kế lặp lại vài dòng
+// (đã lọc trùng theo id), không sót dòng nào vì nhật ký chỉ ghi thêm. Đổi sang cursor nếu thấy chậm.
+class _OlderLedgerNotifier extends Notifier<_OlderLedger> {
+  _OlderLedgerNotifier(this.groupId);
+
+  final String groupId;
+
+  @override
+  _OlderLedger build() => const _OlderLedger();
+
+  Future<void> loadMore(int offset) async {
+    final before = state;
+    if (before.loading) return;
+    state = _OlderLedger(items: before.items, fetched: before.fetched, total: before.total, loading: true);
+    try {
+      final page = await ref.read(ledgerServiceProvider).getLedger(groupId, offset: offset);
+      if (!ref.mounted) return;
+      state = _OlderLedger(
+        items: [...before.items, ...page.items],
+        fetched: before.fetched + page.items.length,
+        total: page.total,
+      );
+    } catch (_) {
+      if (ref.mounted) state = before;
+      rethrow;
+    }
+  }
+}
+
+final _olderLedgerProvider =
+    NotifierProvider.autoDispose.family<_OlderLedgerNotifier, _OlderLedger, String>(_OlderLedgerNotifier.new);
 
 /// Mô tả cách hiển thị một loại sự kiện nhật ký: icon, màu và cách dựng
 /// tiêu đề/mô tả từ actor (người thực hiện) + target (đối tượng bị tác động,
@@ -163,8 +211,51 @@ class LedgerTab extends ConsumerWidget {
 
     if (cached != null) {
       if (cached.page.items.isEmpty) return const EmptyStateView();
+      final older = ref.watch(_olderLedgerProvider(group.id));
+      final seen = <String>{};
+      final items = [
+        for (final e in [...cached.page.items, ...older.items])
+          if (seen.add(e.id)) e,
+      ];
+      final total = older.total ?? cached.page.total;
+      final nextOffset = cached.page.items.length + older.fetched;
+      final offline = fetch.hasError;
+
+      Widget? footer;
+      if (nextOffset < total) {
+        footer = Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Center(
+            child: offline
+                ? Text(
+                    'Kết nối mạng để xem các sự kiện cũ hơn',
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  )
+                : older.loading
+                ? const CircularProgressIndicator()
+                : OutlinedButton(
+                    onPressed: () async {
+                      try {
+                        await ref.read(_olderLedgerProvider(group.id).notifier).loadMore(nextOffset);
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userMessage(e))));
+                        }
+                      }
+                    },
+                    child: const Text('Tải thêm'),
+                  ),
+          ),
+        );
+      }
       // Lượt tải mới lỗi (thường là mất mạng) → đang xem bản lưu, nói rõ mốc của nó.
-      return _LedgerList(group: group, page: cached.page, staleAt: fetch.hasError ? cached.fetchedAt : null);
+      return _LedgerList(
+        group: group,
+        items: items,
+        total: total,
+        staleAt: offline ? cached.fetchedAt : null,
+        footer: footer,
+      );
     }
     if (fetch.hasError) {
       // Máy mất mạng thật: chưa có gì để tải. Máy chủ chết (máy vẫn có mạng) hoặc lỗi
@@ -184,10 +275,14 @@ class LedgerTab extends ConsumerWidget {
 }
 
 class _LedgerList extends StatelessWidget {
-  const _LedgerList({required this.group, required this.page, this.staleAt});
+  const _LedgerList({required this.group, required this.items, required this.total, this.staleAt, this.footer});
 
   final GroupDetail group;
-  final LedgerPage page;
+  final List<LedgerEntry> items;
+  final int total;
+
+  /// Nút "Tải thêm" / vòng tải / lời nhắc cần mạng; null khi đã hết sự kiện.
+  final Widget? footer;
 
   /// Khác null khi lượt tải mới lỗi: hiện mốc của bản đang xem (đã lưu từ trước).
   final DateTime? staleAt;
@@ -239,7 +334,7 @@ class _LedgerList extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(color: colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(20)),
               child: Text(
-                '${page.total} sự kiện',
+                '$total sự kiện',
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorScheme.onSurfaceVariant),
               ),
             ),
@@ -254,13 +349,14 @@ class _LedgerList extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
             ),
           ),
-        for (var i = 0; i < page.items.length; i++)
+        for (var i = 0; i < items.length; i++)
           _LedgerRow(
-            entry: page.items[i],
-            actorName: _actorName(page.items[i].actorUserId),
-            targetName: _targetName(page.items[i]),
-            isLast: i == page.items.length - 1,
+            entry: items[i],
+            actorName: _actorName(items[i].actorUserId),
+            targetName: _targetName(items[i]),
+            isLast: i == items.length - 1,
           ),
+        if (footer != null) footer!,
       ],
     );
   }

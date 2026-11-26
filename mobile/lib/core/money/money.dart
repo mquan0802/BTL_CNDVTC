@@ -26,11 +26,6 @@ final class PercentageSplit extends SplitInput {
   const PercentageSplit(this.percents);
 }
 
-final class SharesSplit extends SplitInput {
-  final Map<String, String> shares;
-  const SharesSplit(this.shares);
-}
-
 /// Xác thực chuỗi chuẩn hóa (Mục 6.6)
 bool isValidMoneyString(String raw, {bool allowNegative = false}) {
   if (raw.isEmpty || raw == '-0') return false;
@@ -132,20 +127,6 @@ Map<String, String> computeShares(
 
       final remainder = total - allocated;
       _applyRemainder(result, payerId, remainder);
-
-    case SharesSplit(:final shares):
-      var allocated = BigInt.zero;
-      for (final entry in shares.entries) {
-        final amt = parseMoney(entry.value);
-        result[entry.key] = amt;
-        allocated += amt;
-      }
-
-      if (allocated > total) {
-        throw SplitValidationError('Tổng số tiền các suất không được lớn hơn tổng tiền');
-      }
-
-      _applyRemainder(result, payerId, total - allocated);
   }
 
   return result.map((k, v) => MapEntry(k, formatMoney(v)));

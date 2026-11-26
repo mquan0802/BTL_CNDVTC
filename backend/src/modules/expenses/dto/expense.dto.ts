@@ -58,24 +58,20 @@ export class IsValidSplitConstraint implements ValidatorConstraintInterface {
         const pc = value as { percents?: unknown };
         return typeof pc.percents === 'object' && pc.percents !== null && Object.keys(pc.percents).length > 0;
       }
-      case SplitTypeDto.SHARE: {
-        const sh = value as { shares?: unknown };
-        return typeof sh.shares === 'object' && sh.shares !== null && Object.keys(sh.shares).length > 0;
-      }
       default:
         return false;
     }
   }
 
   defaultMessage(): string {
-    return 'split must be a valid split object (EQUAL/EXACT/PERCENTAGE/SHARE)';
+    return 'split must be a valid split object (EQUAL/EXACT/PERCENTAGE)';
   }
 }
 
 export class CreateExpenseSplitDto {
   @ApiProperty({
     enum: SplitTypeDto,
-    description: 'Kiểu chia: EQUAL (đều), EXACT (số tiền cụ thể), PERCENTAGE (phần trăm), SHARE (số suất)',
+    description: 'Kiểu chia: EQUAL (đều), EXACT (số tiền cụ thể), PERCENTAGE (phần trăm)',
     example: SplitTypeDto.EQUAL
   })
   @IsEnum(SplitTypeDto)
@@ -111,16 +107,6 @@ export class CreateExpenseSplitDto {
   @IsOptional()
   @IsObject()
   percents?: Record<string, number>;
-
-  @ApiPropertyOptional({
-    description: 'Map group_member_id -> số tiền của suất (MoneyString, cho SHARE). Tổng không được vượt tổng tiền.',
-    type: 'object',
-    additionalProperties: { type: 'string' },
-    example: { 'member-uuid-1': '20000', 'member-uuid-2': '30000' }
-  })
-  @IsOptional()
-  @IsObject()
-  shares?: Record<string, string>;
 }
 
 export class CreateExpenseDto {

@@ -10,6 +10,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/coming_soon.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/cache/saved_image.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/app_router.dart';
 import '../../app_settings/data/app_settings_service.dart';
@@ -33,6 +34,7 @@ class _AppBrandHeader extends ConsumerWidget {
       child: Icon(Icons.groups_rounded, size: 40, color: scheme.onPrimaryContainer),
     );
     final logoUrl = settings.logoUrl;
+    final savedLogo = ref.watch(savedLogoProvider).value;
 
     return Column(
       children: [
@@ -41,8 +43,8 @@ class _AppBrandHeader extends ConsumerWidget {
         else
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
-            child: Image.network(
-              logoUrl,
+            child: Image(
+              image: savedOrNetworkImage(savedLogo, logoUrl),
               width: 72,
               height: 72,
               fit: BoxFit.cover,

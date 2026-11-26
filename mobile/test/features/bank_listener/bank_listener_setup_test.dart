@@ -45,6 +45,7 @@ void main() {
       expect(bridge.linkedUsers, {'u'});
       expect(bridge.whitelistPackages, {'com.mbmobile'});
       expect(bridge.calls.last, 'flush');
+      expect(api.revoked, isEmpty); // chưa có bản cũ nào để dọn
     });
 
     test('máy đã có thiết bị của tài khoản khác: GẮN THÊM bằng chữ ký máy, không đăng ký mới (Mục 12.2)', () async {
@@ -58,14 +59,40 @@ void main() {
       expect(bridge.whitelistChannels, {'PUSH'});
     });
 
-    test('thiết bị đã bị thu hồi: người dùng tự bấm thì đăng ký thiết bị mới', () async {
+    test('thiết bị đã bị thu hồi: người dùng tự bấm thì đăng ký thiết bị mới, dọn bản cũ', () async {
       bridge.current = _registered(reason: 'DEVICE_REVOKED');
+      api.nextDeviceId = 'dev-2';
 
       await setup.enable('u');
 
       expect(api.registeredLabels, hasLength(1));
       expect(api.linked, isEmpty);
       expect(bridge.linkedUsers, {'u'});
+      expect(api.revoked, ['dev-1']);
+    });
+
+    test('khoá chủ đổi (BAD_SIGNATURE): cấp lại khoá cho CHÍNH thiết bị, không đăng ký thêm bản trùng', () async {
+      bridge.current = _registered(linked: const {'u', 'u-phu'}, reason: 'BAD_SIGNATURE');
+
+      await setup.enable('u');
+
+      expect(api.reissued, ['dev-1']);
+      expect(api.registeredLabels, isEmpty);
+      expect(api.revoked, isEmpty);
+      expect(bridge.savedRegistration?['deviceId'], 'dev-1');
+      expect(bridge.linkedUsers, containsAll(<String>{'u', 'u-phu'}));
+    });
+
+    test('BAD_SIGNATURE mà tài khoản này không được cấp lại (chưa gắn): đăng ký mới rồi thu hồi bản cũ', () async {
+      bridge.current = _registered(linked: const {'u-khac'}, reason: 'BAD_SIGNATURE');
+      api.reissueError = Exception('404');
+      api.nextDeviceId = 'dev-2';
+
+      await setup.enable('u');
+
+      expect(api.registeredLabels, hasLength(1));
+      expect(bridge.savedRegistration?['deviceId'], 'dev-2');
+      expect(api.revoked, ['dev-1']);
     });
   });
 

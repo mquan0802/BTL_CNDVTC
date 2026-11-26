@@ -135,7 +135,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   String? _participantsGroupId;
   final Map<String, TextEditingController> _exactControllers = {};
   final Map<String, TextEditingController> _percentControllers = {};
-  final Map<String, TextEditingController> _shareControllers = {};
 
   /// Ảnh đã chọn, đọc sẵn thành bytes: `Image.file`/`dart:io` không chạy trên Flutter Web, bytes thì chạy mọi nền.
   ({String name, Uint8List bytes})? _pickedReceipt;
@@ -151,7 +150,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   /// Giá trị đang chờ (hoặc bản của bạn khi gộp tay) — nguồn phần tiền khi khoản đã khóa.
   Map<String, dynamic>? _changeCurrent;
 
-  /// `split` gốc của thao tác đang chờ (giữ được % / số suất mà máy chủ không lưu).
+  /// `split` gốc của thao tác đang chờ (giữ được % mà máy chủ không lưu).
   Map<String, dynamic>? _pendingSplit;
 
   @override
@@ -309,7 +308,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           message: 'Cần kết nối mạng một lần để tải nhóm này',
           icon: Icons.cloud_off_rounded);
 
-  /// Điền form từ request body đã xếp hàng — giữ được cả % và số suất gốc (khác `_prefillFromChange`).
+  /// Điền form từ request body đã xếp hàng — giữ được cả % gốc (khác `_prefillFromChange`).
   void _prefillFromBody(Map<String, dynamic> body) {
     _titleController.text = body['title'] as String;
     _descriptionController.text = body['description'] as String? ?? '';
@@ -322,10 +321,10 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
 
   void _prefillSplit(Map<String, dynamic> split) {
     switch (split['kind']) {
-      case 'EXACT':
+      case 'EXACT' || 'SHARE': // SHARE cũ (đã bỏ khỏi giao diện) mở lại dạng số tiền cụ thể
         _splitMethod = SplitMethod.exact;
-        (split['amounts'] as Map<String, dynamic>).forEach((id, v) =>
-            _controllerFor(_exactControllers, id).text = v as String);
+        (split[split['kind'] == 'SHARE' ? 'shares' : 'amounts'] as Map<String, dynamic>)
+            .forEach((id, v) => _controllerFor(_exactControllers, id).text = v as String);
       case 'PERCENTAGE':
         _splitMethod = SplitMethod.percentage;
         (split['percents'] as Map<String, dynamic>).forEach((id, v) {
@@ -333,10 +332,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           _controllerFor(_percentControllers, id).text =
               p == p.roundToDouble() ? '${p.toInt()}' : '$p';
         });
-      case 'SHARE':
-        _splitMethod = SplitMethod.share;
-        (split['shares'] as Map<String, dynamic>).forEach((id, v) =>
-            _controllerFor(_shareControllers, id).text = v as String);
       default:
         _splitMethod = SplitMethod.equal;
         _equalParticipants
@@ -406,7 +401,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
 
   /// Điền form từ một `ExpenseChange` trong kho — chỉ chạy đúng 1 lần (canh bằng
   /// `_prefilled`). Dùng `split` gốc nếu thao tác đang chờ có giữ, vì máy chủ
-  /// không lưu % hay số suất gốc (giới hạn `currentSplitInput` ở backend).
+  /// không lưu % gốc (giới hạn `currentSplitInput` ở backend).
   void _prefillFromChange(Map<String, dynamic> json,
       {Map<String, dynamic>? split}) {
     _titleController.text = json['title'] as String;
@@ -421,15 +416,13 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     }
     final shares = sharesOf(json);
     switch (json['splitType']) {
-      case 'EXACT':
+      case 'EXACT' || 'SHARE': // phần chia đã lưu của SHARE cũ cộng đúng bằng tổng → mở lại dạng EXACT
         _splitMethod = SplitMethod.exact;
         shares.forEach(
             (id, amount) => _controllerFor(_exactControllers, id).text = amount);
       case 'PERCENTAGE':
         // Không điền lại được % gốc — giữ kiểu chia, để trống ô nhập.
         _splitMethod = SplitMethod.percentage;
-      case 'SHARE':
-        _splitMethod = SplitMethod.share;
       default:
         _splitMethod = SplitMethod.equal;
         _equalParticipants.addAll(shares.keys);
@@ -811,8 +804,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
         percents: _percentControllers
             .map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-        shares: _shareControllers
-            .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
       ),
     };
     final preview = <String, dynamic>{
@@ -861,7 +852,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     SplitMethod.equal: 'EQUAL',
     SplitMethod.exact: 'EXACT',
     SplitMethod.percentage: 'PERCENTAGE',
-    SplitMethod.share: 'SHARE',
   };
 
   /// Sửa khoản đã đồng bộ / gộp tay: tính phần đổi so với gốc rồi xếp hàng (spec G3-8, Mục 7.4).
@@ -899,8 +889,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                   .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
               percents: _percentControllers
                   .map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-              shares: _shareControllers
-                  .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
             ),
       shares: locked ? sharesOf(current) : _currentPreview().shares!,
     );
@@ -1020,7 +1008,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         SplitMethod.equal => 'Chia đều',
         SplitMethod.percentage => 'Phần trăm',
         SplitMethod.exact => 'Tùy chỉnh',
-        SplitMethod.share => 'Theo suất',
       };
 
   Widget _buildSplitInputs(GroupDetail group) {
@@ -1081,14 +1068,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             for (final m in group.members)
               _percentRow(
                   m.displayName, _controllerFor(_percentControllers, m.id)),
-          ],
-        );
-      case SplitMethod.share:
-        return Column(
-          children: [
-            for (final m in group.members)
-              _amountRow(
-                  m.displayName, _controllerFor(_shareControllers, m.id)),
           ],
         );
     }
@@ -1161,8 +1140,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
         percents: _percentControllers
             .map((k, c) => MapEntry(k, double.tryParse(c.text) ?? 0)),
-        shares: _shareControllers
-            .map((k, c) => MapEntry(k, c.text.isEmpty ? '0' : c.text)),
       );
       final shares = computeShares(amount, _selectedPayerMemberId!, input);
       return (shares: shares, error: null);
@@ -1185,7 +1162,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       SplitMethod.equal => _equalParticipants.toList(),
       SplitMethod.exact => _exactControllers.keys.toList(),
       SplitMethod.percentage => _percentControllers.keys.toList(),
-      SplitMethod.share => _shareControllers.keys.toList(),
     };
     final note = roundingNoteFor(
       method: _splitMethod,

@@ -126,14 +126,17 @@ void main() {
     expect(find.text('+75.000 đ'), findsOneWidget);
     expect(find.text('Tất cả thanh toán đã xác nhận'), findsOneWidget);
     expect(find.text('2 bạn đang có số dư'), findsOneWidget);
-    expect(find.text('Bạn ấy nợ bạn'), findsOneWidget);
-    expect(find.text('125.000 đ'), findsOneWidget);
-    expect(find.text('Bạn nợ bạn ấy'), findsOneWidget);
+    expect(find.text('CẦN NHẬN'), findsOneWidget);
+    expect(find.text('+125.000 đ'), findsOneWidget);
+    expect(find.text('BẠN NỢ'), findsOneWidget);
+    expect(find.text('−50.000 đ'), findsOneWidget);
+    expect(find.text('Cần trả'), findsOneWidget);
+    expect(find.text('2 nhóm chung: Nhóm 1, Chi riêng'), findsOneWidget);
     expect(find.text('Gồm Chi riêng + 1 nhóm'), findsOneWidget);
 
-    // Nhắc nợ nằm trong phần xổ, chỉ có ở người đang nợ mình.
-    await tester.tap(find.byTooltip('Xem từng khoản nợ').first);
-    await tester.pumpAndSettle();
+    // Nhắc nợ ngay trên thẻ, chỉ ở người đang nợ mình; mình nợ thì là "Giải quyết nợ".
+    expect(find.text('Nhắc nợ'), findsOneWidget);
+    expect(find.text('Giải quyết nợ'), findsOneWidget);
     await tester.tap(find.text('Nhắc nợ'));
     await tester.pumpAndSettle();
 
@@ -166,8 +169,6 @@ void main() {
       },
     );
     await openFriends(tester, fake.friends, fake: fake);
-    await tester.tap(find.byTooltip('Xem từng khoản nợ'));
-    await tester.pumpAndSettle();
 
     expect(find.text('Đã nhắc hôm nay'), findsOneWidget);
     expect(find.text('Nhắc nợ'), findsNothing);

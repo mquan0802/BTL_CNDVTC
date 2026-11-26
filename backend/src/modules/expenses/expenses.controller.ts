@@ -65,7 +65,7 @@ export class ExpensesController {
   @SwaggerDoc({
     summary: 'Tạo khoản chi mới trong nhóm (4 kiểu chia)',
     description:
-      'Tạo khoản chi với 1 trong 4 kiểu chia: EQUAL (đều), EXACT (số tiền cụ thể), PERCENTAGE (phần trăm), SHARE (số suất). Toàn bộ ghi EXPENSE + SHARE + LEDGER nằm trong 1 transaction. Đẩy notification bất đồng bộ sau transaction.',
+      'Tạo khoản chi với 1 trong 3 kiểu chia: EQUAL (đều), EXACT (số tiền cụ thể), PERCENTAGE (phần trăm). Toàn bộ ghi EXPENSE + SHARE + LEDGER nằm trong 1 transaction. Đẩy notification bất đồng bộ sau transaction.',
     bodyType: CreateExpenseDto,
     responseType: ExpenseResponseDto,
     status: 201,
@@ -125,7 +125,7 @@ export class ExpensesController {
   @SwaggerDoc({
     summary: 'Sửa khoản chi (chỉ người tạo, kèm version cho khóa lạc quan)',
     description:
-      'PATCH phải kèm `version` nhận được từ GET gần nhất. Nếu version không khớp trả về 409 VERSION_CONFLICT. Khoản chi LOCKED không thể sửa bất kỳ trường nào; muốn điều chỉnh hãy tạo khoản chi mới để bù. Đổi số tiền/người trả của khoản chi PERCENTAGE/SHARE phải gửi kèm `split`.',
+      'PATCH phải kèm `version` nhận được từ GET gần nhất. Nếu version không khớp trả về 409 VERSION_CONFLICT. Khoản chi LOCKED không thể sửa bất kỳ trường nào; muốn điều chỉnh hãy tạo khoản chi mới để bù. Đổi số tiền/người trả của khoản chi PERCENTAGE phải gửi kèm `split`.',
     bodyType: UpdateExpenseDto,
     responseType: ExpenseResponseDto,
     params: [EXPENSE_ID_PARAM]

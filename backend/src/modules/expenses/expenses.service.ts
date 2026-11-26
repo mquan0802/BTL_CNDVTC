@@ -535,21 +535,12 @@ export class ExpensesService {
         }
         return { kind: 'PERCENTAGE', percents };
       }
-      case SplitTypeDto.SHARE: {
-        const shares = split.shares ?? {};
-        if (Object.keys(shares).length === 0) throw invalid('Kiểu chia SHARE cần map shares');
-        const values = Object.values(shares);
-        if (!values.every((v) => typeof v === 'string' && isValidMoneyString(v))) {
-          throw invalid('Mỗi số tiền trong shares phải là chuỗi số nguyên không âm');
-        }
-        return { kind: 'SHARES', shares };
-      }
     }
   }
 
   /**
    * Dựng lại cách chia hiện tại khi người dùng đổi số tiền/người trả mà không gửi split.
-   * Chỉ EQUAL và EXACT dựng lại được chính xác từ phần chia đã lưu; PERCENTAGE và SHARE
+   * Chỉ EQUAL và EXACT dựng lại được chính xác từ phần chia đã lưu; PERCENTAGE
    * không lưu đầu vào gốc nên bắt buộc gửi lại split (không đoán, Mục 6.4).
    */
   private currentSplitInput(expense: ExpenseEntity, shares: ExpenseShareEntity[]): SplitInput {
@@ -574,8 +565,6 @@ export class ExpensesService {
         return Object.keys(input.amounts);
       case 'PERCENTAGE':
         return Object.keys(input.percents);
-      case 'SHARES':
-        return Object.keys(input.shares);
     }
   }
 
@@ -587,8 +576,6 @@ export class ExpensesService {
         return 'EXACT';
       case SplitTypeDto.PERCENTAGE:
         return 'PERCENTAGE';
-      case SplitTypeDto.SHARE:
-        return 'SHARE';
     }
   }
 

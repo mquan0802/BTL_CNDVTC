@@ -245,6 +245,23 @@ describe('RecurringService', () => {
     expect(rule.nextRunAt).toEqual(new Date('2026-04-11T12:00:00.000Z'));
   });
 
+  it('notifies the payer when an automatic run creates an expense (payer is the actor, so expense notify skips them)', async () => {
+    const rule = makeRule({ nextRunAt: new Date('2026-04-08T12:00:00.000Z') });
+    const { service, notificationsService } = makeHarness(rule);
+
+    await service.runRule(rule.id, new Date('2026-04-10T12:00:00.000Z'));
+
+    expect(notificationsService.notifyAfterCommit).toHaveBeenCalledTimes(1);
+    const inputs = await notificationsService.notifyAfterCommit.mock.calls[0][0]();
+    expect(inputs).toEqual([
+      expect.objectContaining({
+        type: 'EXPENSE_PAID_BY_YOU',
+        recipientIds: [PAYER_ID],
+        data: { type: 'EXPENSE_CREATED', groupId: GROUP_ID, expenseId: 'expense-1' }
+      })
+    ]);
+  });
+
   it('does not process overlapping scheduler scans in the same backend instance', async () => {
     const rule = makeRule({ requiresConfirmation: true, amount: null });
     const { service, ruleRepo, runRepo } = makeHarness(rule);

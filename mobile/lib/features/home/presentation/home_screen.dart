@@ -7,6 +7,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/cache/saved_image.dart';
 import '../../../core/privacy/amount_visibility.dart';
 import '../../../core/widgets/amount_visibility_button.dart';
 import '../../../core/widgets/shimmer.dart';
@@ -57,11 +58,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final name = profile?.name ?? '';
     final avatarUrl = profile?.avatarUrl;
     final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
+    final savedAvatar = ref.watch(savedAvatarProvider).value;
     return TabHeader(
       leading: CircleAvatar(
         radius: 22,
         backgroundColor: colorScheme.primaryContainer,
-        backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
+        backgroundImage: hasAvatar ? savedOrNetworkImage(savedAvatar, avatarUrl) : null,
         child: hasAvatar
             ? null
             : Text(

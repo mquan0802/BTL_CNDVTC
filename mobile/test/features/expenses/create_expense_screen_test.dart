@@ -398,6 +398,21 @@ void main() {
       expect(find.text('Đã lưu, sẽ đồng bộ khi có mạng'), findsOneWidget);
     });
 
+    testWidgets('khoản cũ chia "Theo suất" (đã bỏ) mở lại dạng Tùy chỉnh với số tiền đã lưu', (tester) async {
+      await store.putAll(Boxes.expenses, {
+        Boxes.itemKey('g1', 'e1'): {
+          ...synced(),
+          ...expenseJson('e1', 'Ăn trưa', amount: '100000', shares: {'m1': '30000', 'm2': '70000'}),
+          'splitType': 'SHARE',
+        },
+      });
+      await pump(tester, expenseId: 'e1');
+
+      expect(find.text('Theo suất'), findsNothing);
+      expect(find.widgetWithText(TextField, '30000'), findsOneWidget);
+      expect(find.widgetWithText(TextField, '70000'), findsOneWidget);
+    });
+
     testWidgets('thay đổi trước đã gửi đi mà chưa rõ kết quả → không cho sửa tiếp, giữ form', (tester) async {
       await store.putAll(Boxes.expenses, {Boxes.itemKey('g1', 'e1'): synced()});
       await outbox.enqueueUpdate(

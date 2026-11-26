@@ -39,8 +39,8 @@ export class ExpenseChangeDto {
   @ApiProperty({ description: 'Version cho khóa lạc quan — gửi kèm khi sửa (G3-8)' })
   version: number;
 
-  @ApiProperty({ enum: ['EQUAL', 'EXACT', 'PERCENTAGE', 'SHARE'] })
-  splitType: 'EQUAL' | 'EXACT' | 'PERCENTAGE' | 'SHARE';
+  @ApiProperty({ enum: ['EQUAL', 'EXACT', 'PERCENTAGE'] })
+  splitType: 'EQUAL' | 'EXACT' | 'PERCENTAGE';
 
   @ApiProperty({ nullable: true })
   receiptUrl: string | null;

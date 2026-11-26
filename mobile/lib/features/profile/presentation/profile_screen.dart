@@ -10,6 +10,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/cache/saved_image.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/coming_soon.dart';
@@ -342,6 +343,7 @@ class ProfileScreen extends ConsumerWidget {
     final primaryGreen = colorScheme.primary;
     final deepLink = friendShareLink(profile.id);
     final friendsCountAsync = ref.watch(friendsCountProvider);
+    final savedAvatar = ref.watch(savedAvatarProvider).value;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
@@ -376,7 +378,7 @@ class ProfileScreen extends ConsumerWidget {
                     backgroundColor: primaryGreen.withValues(alpha: 0.1),
                     backgroundImage: profile.avatarUrl != null &&
                             profile.avatarUrl!.isNotEmpty
-                        ? NetworkImage(profile.avatarUrl!)
+                        ? savedOrNetworkImage(savedAvatar, profile.avatarUrl!)
                         : null,
                     child:
                         profile.avatarUrl == null || profile.avatarUrl!.isEmpty

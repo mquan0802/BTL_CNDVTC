@@ -48,8 +48,7 @@ export function formatMoney(value: bigint): MoneyString {
 export type SplitInput =
   | { kind: 'EQUAL'; participants: string[] }
   | { kind: 'EXACT'; amounts: Record<string, MoneyString> }
-  | { kind: 'PERCENTAGE'; percents: Record<string, number> }
-  | { kind: 'SHARES'; shares: Record<string, MoneyString> };
+  | { kind: 'PERCENTAGE'; percents: Record<string, number> };
 
 /**
  * QT-04: Phần dư chia dư khi chia nguyên được cộng vào payerId. Khi payerId không nằm
@@ -133,22 +132,6 @@ export function computeShares(totalStr: MoneyString, payerId: string, input: Spl
 
       const remainder = total - allocated;
       applyRemainder(result, payerId, remainder);
-      break;
-    }
-
-    case 'SHARES': {
-      let allocated = 0n;
-      for (const [p, amtStr] of Object.entries(input.shares)) {
-        const amt = parseMoney(amtStr);
-        result[p] = amt;
-        allocated += amt;
-      }
-
-      if (allocated > total) {
-        throw new SplitValidationError('Tổng số tiền các suất không được lớn hơn tổng tiền');
-      }
-
-      applyRemainder(result, payerId, total - allocated);
       break;
     }
   }

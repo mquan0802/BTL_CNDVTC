@@ -2,7 +2,7 @@ import { Column, CreateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn, Up
 import { ExpenseShareEntity } from './expense-share.entity';
 
 export type ExpenseStatus = 'ACTIVE' | 'LOCKED' | 'DELETED';
-export type SplitType = 'EQUAL' | 'EXACT' | 'PERCENTAGE' | 'SHARE';
+export type SplitType = 'EQUAL' | 'EXACT' | 'PERCENTAGE';
 
 @Entity('expenses')
 export class ExpenseEntity {

@@ -58,5 +58,11 @@ class AppLogger {
       error: error,
       stackTrace: stackTrace,
     );
+    // developer.log chỉ hiện trong DevTools — bản release không có DevTools nên lỗi mất dấu.
+    // debugPrint đi ra stdout → logcat (tag `flutter`) ở mọi chế độ build.
+    // ponytail: chỉ có trên máy; cần log tập trung thì thêm Crashlytics/Sentry.
+    if (level == LogLevel.error) {
+      debugPrint('[${context ?? 'App'}] $message${error != null ? ': $error' : ''}');
+    }
   }
 }

@@ -53,20 +53,6 @@
       }
     },
     {
-      "description": "Chia theo số tiền từng suất (u1: 10000, u2: 30000, u3: 50000), tổng 90000 < 100000 -> phần dư 10000 về payer u1",
-      "total": "100000",
-      "payerId": "u1",
-      "input": {
-        "kind": "SHARES",
-        "shares": { "u1": "10000", "u2": "30000", "u3": "50000" }
-      },
-      "expected": {
-        "u1": "20000",
-        "u2": "30000",
-        "u3": "50000"
-      }
-    },
-    {
       "description": "Trả hộ: payer 'u1' không nằm trong danh sách chia, phần dư dồn cho người đầu tiên trong danh sách (u2), không phải payer (QT-04)",
       "total": "100000",
       "payerId": "u1",
@@ -124,15 +110,6 @@
       "input": {
         "kind": "EXACT",
         "amounts": { "u1": "50000", "u2": "40000" }
-      }
-    },
-    {
-      "description": "Chia theo suất: tổng số tiền các suất lớn hơn tổng tiền -> ném lỗi",
-      "total": "100000",
-      "payerId": "u1",
-      "input": {
-        "kind": "SHARES",
-        "shares": { "u2": "60000", "u3": "50000" }
       }
     }
   ],

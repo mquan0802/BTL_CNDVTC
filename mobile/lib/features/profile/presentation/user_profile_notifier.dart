@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/logging/app_logger.dart';
+import '../../../core/offline/cache/saved_image.dart';
+import '../../../core/offline/storage/local_store.dart';
 import '../data/profile_service.dart';
 import '../data/profile_storage.dart';
 import '../domain/theme_preference.dart';
@@ -102,3 +105,12 @@ final userProfileNotifierProvider =
     AsyncNotifierProvider<UserProfileNotifier, UserProfile>(
   UserProfileNotifier.new,
 );
+
+/// Byte ảnh đại diện của chính mình lưu trong Hive để hiện được khi offline. Nằm trong box
+/// `api_cache` nên đổi phiên đăng nhập (`clearAll`) là xóa. Xem [loadSavedImage].
+final savedAvatarProvider = FutureProvider<Uint8List?>((ref) async {
+  final profile = ref.watch(userProfileNotifierProvider.select((s) => (loaded: s.hasValue, url: s.value?.avatarUrl)));
+  // Hồ sơ chưa tải xong thì chưa biết có ảnh hay không — không được coi là "không có ảnh" mà xóa bản lưu.
+  if (!profile.loaded) return null;
+  return loadSavedImage(ref, box: Boxes.apiCache, key: 'image|avatar', url: profile.url);
+});

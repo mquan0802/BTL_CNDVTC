@@ -13,7 +13,6 @@ const _splitLabels = {
   SplitMethod.equal: 'Chia đều',
   SplitMethod.exact: 'Số tiền',
   SplitMethod.percentage: 'Phần trăm',
-  SplitMethod.share: 'Theo suất',
 };
 
 /// Form tạo / sửa lịch (spec B7). `rule == null` = tạo mới; loại lịch chỉ chọn được lúc tạo.
@@ -80,8 +79,8 @@ class _RecurringRuleFormScreenState extends ConsumerState<RecurringRuleFormScree
       case 'PERCENTAGE':
         _splitMethod = SplitMethod.percentage;
         _fill(split['percents']);
-      case 'SHARE':
-        _splitMethod = SplitMethod.share;
+      case 'SHARE': // kiểu cũ đã bỏ khỏi giao diện: mở lại dạng số tiền, tổng thiếu thì form báo để sửa
+        _splitMethod = SplitMethod.exact;
         _fill(split['shares']);
       default:
         _equal.addAll((split['participants'] as List<dynamic>? ?? const []).cast<String>());
@@ -116,7 +115,6 @@ class _RecurringRuleFormScreenState extends ConsumerState<RecurringRuleFormScree
       participants: _equal.toList(),
       amounts: filled,
       percents: filled.map((k, v) => MapEntry(k, double.tryParse(v.replaceAll(',', '.')) ?? 0)),
-      shares: filled,
     );
   }
 
@@ -346,9 +344,8 @@ class _RecurringRuleFormScreenState extends ConsumerState<RecurringRuleFormScree
                         decoration: InputDecoration(
                           labelText: m.displayName,
                           suffixText: switch (_splitMethod) {
-                            SplitMethod.exact => 'đ',
                             SplitMethod.percentage => '%',
-                            _ => 'suất',
+                            _ => 'đ',
                           },
                         ),
                       ),

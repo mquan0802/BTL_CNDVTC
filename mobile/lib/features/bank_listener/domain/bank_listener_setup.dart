@@ -15,11 +15,29 @@ class BankListenerSetup {
   /// này" (Mục 12.2). Máy đã có thiết bị còn dùng được thì GẮN THÊM tài khoản vào đó, để các tài
   /// khoản khác trên cùng máy vẫn được nghe; không thì đăng ký thiết bị mới.
   Future<void> enable(String userId) async {
-    final status = await bridge.status();
+    var status = await bridge.status();
+    // Khoá chủ đổi: cấp lại khoá cho CHÍNH thiết bị này, không đăng ký thêm — đăng ký thêm để lại bản cũ
+    // còn hiệu lực, thành dòng trùng tên trong "Thiết bị đã đăng ký".
+    if (status.reRegisterReason == 'BAD_SIGNATURE') {
+      try {
+        await _reissue(status);
+        status = await bridge.status();
+      } on Object catch (_) {
+        // Tài khoản này chưa gắn vào thiết bị nên không được cấp lại → đăng ký mới bên dưới.
+      }
+    }
     if (status.registered && !status.needsReRegister) {
       await _link(status, userId);
     } else {
+      final oldDeviceId = status.deviceId;
       await _registerNew(status, userId);
+      if (oldDeviceId != null) {
+        try {
+          await api.revoke(oldDeviceId);
+        } on Object catch (_) {
+          // Bản cũ đã bị thu hồi / máy chủ đã quên / mình không gắn vào nó — không còn gì để dọn.
+        }
+      }
     }
     // QĐ-J: mặc định chỉ PUSH; SMS/EMAIL là opt-in riêng.
     await applyChannels(status.channels.isEmpty ? const {'PUSH'} : status.channels);
@@ -98,13 +116,7 @@ class BankListenerSetup {
     if (!status.permissionGranted) return false;
     switch (status.reRegisterReason) {
       case 'BAD_SIGNATURE':
-        // Khoá chủ đổi: secret mới tính lại được cho CHÍNH thiết bị → giữ nguyên mọi tài khoản đã gắn.
-        final device = await api.reissue(status.deviceId!);
-        await bridge.saveRegistration(
-          baseUrl: AppConfig.apiBaseUrl,
-          deviceId: device.deviceId,
-          deviceSecret: device.deviceSecret,
-        );
+        await _reissue(status);
         return true;
       case 'UNKNOWN_DEVICE':
         // Server đã quên thiết bị (và mọi liên kết) — tạo mới cho tài khoản đang đăng nhập.
@@ -131,6 +143,16 @@ class BankListenerSetup {
     final proof = await bridge.signLink(userId);
     await api.link(status.deviceId!, proof);
     await bridge.setLinkedUsers({...status.linkedUserIds, userId});
+  }
+
+  /// Khoá chủ đổi: secret mới tính lại được cho CHÍNH thiết bị → giữ nguyên mọi tài khoản đã gắn.
+  Future<void> _reissue(ListenerStatus status) async {
+    final device = await api.reissue(status.deviceId!);
+    await bridge.saveRegistration(
+      baseUrl: AppConfig.apiBaseUrl,
+      deviceId: device.deviceId,
+      deviceSecret: device.deviceSecret,
+    );
   }
 
   Future<void> _registerNew(ListenerStatus status, String userId) async {

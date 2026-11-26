@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -6,6 +8,7 @@ import '../../../core/logging/app_logger.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/offline/cache/saved_image.dart';
 import '../../../core/offline/storage/local_store.dart';
 import '../domain/app_settings.dart';
 
@@ -71,3 +74,10 @@ final appSettingsProvider = FutureProvider<AppSettings>((ref) async {
 final currentAppSettingsProvider = Provider<AppSettings>(
   (ref) => ref.watch(appSettingsProvider).value ?? ref.watch(initialAppSettingsProvider),
 );
+
+/// Byte logo lưu trong Hive (box `app_settings`, ngoài phần đăng xuất xóa) để màn đăng nhập
+/// vẫn có logo khi offline. Tự tải lại khi admin đổi logo (URL đổi). Xem [loadSavedImage].
+final savedLogoProvider = FutureProvider<Uint8List?>((ref) {
+  final url = ref.watch(currentAppSettingsProvider.select((s) => s.logoUrl));
+  return loadSavedImage(ref, box: Boxes.appSettings, key: 'logo', url: url);
+});

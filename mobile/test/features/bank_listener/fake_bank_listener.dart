@@ -133,10 +133,13 @@ class FakeBankListenerApi extends BankListenerApi {
     BankCatalogItem(code: 'GMAIL', label: 'Gmail', channel: 'EMAIL', packageName: 'com.google.android.gm'),
   ];
 
+  /// Mã thiết bị mới mà `register` cấp — đặt khác 'dev-1' khi máy đã có bản cũ.
+  String nextDeviceId = 'dev-1';
+
   @override
   Future<RegisteredDevice> register(String label) async {
     registeredLabels.add(label);
-    return const RegisteredDevice(deviceId: 'dev-1', deviceSecret: 'secret-1');
+    return RegisteredDevice(deviceId: nextDeviceId, deviceSecret: 'secret-1');
   }
 
   Object? devicesError;
@@ -157,8 +160,12 @@ class FakeBankListenerApi extends BankListenerApi {
   @override
   Future<void> unlink(String deviceId) async => unlinked.add(deviceId);
 
+  Object? reissueError;
+
   @override
   Future<RegisteredDevice> reissue(String deviceId) async {
+    final error = reissueError;
+    if (error != null) throw error;
     reissued.add(deviceId);
     return RegisteredDevice(deviceId: deviceId, deviceSecret: 'secret-2');
   }

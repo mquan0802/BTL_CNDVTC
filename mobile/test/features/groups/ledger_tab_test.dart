@@ -13,15 +13,20 @@ import '../../support/offline_fakes.dart';
 import '../../support/screen_sizes.dart';
 
 class FakeLedgerService implements LedgerService {
-  FakeLedgerService(this.page);
+  FakeLedgerService(this.page, {this.olderPages = const {}});
 
   final LedgerPage page;
+
+  /// Trang cũ hơn theo `offset` (> 0).
+  final Map<int, LedgerPage> olderPages;
+  final offsets = <int>[];
   Object? error;
 
   @override
   Future<LedgerPage> getLedger(String groupId, {int limit = 20, int offset = 0}) async {
+    offsets.add(offset);
     if (error != null) throw error!;
-    return page;
+    return offset == 0 ? page : olderPages[offset]!;
   }
 
   @override
@@ -67,11 +72,12 @@ Future<void> _pumpTab(
   Object? error,
   bool deviceOnline = true,
   bool serverDown = false,
+  FakeLedgerService? service,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        ledgerServiceProvider.overrideWithValue(FakeLedgerService(page)..error = error),
+        ledgerServiceProvider.overrideWithValue(service ?? (FakeLedgerService(page)..error = error)),
         localStoreProvider.overrideWithValue(store ?? InMemoryLocalStore()),
         deviceOnlineProvider.overrideWith(deviceOnline ? _DeviceOnline.new : _DeviceOffline.new),
         if (serverDown) networkStatusProvider.overrideWith(_ServerDown.new),
@@ -387,5 +393,65 @@ void main() {
     // AppErrorView (có nút Thử lại), không phải thông báo "cần mạng" của trạng thái máy mất mạng.
     expect(find.text('Thử lại'), findsOneWidget);
     expect(find.textContaining('Cần kết nối mạng'), findsNothing);
+  });
+
+  testWidgets('có mạng: Tải thêm gọi máy chủ trang kế, lọc trùng, không ghi vào kho; hết thì ẩn nút', (tester) async {
+    final store = InMemoryLocalStore();
+    LedgerEntry entry(String id, String name) => LedgerEntry(
+          id: id,
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'GROUP_CREATED',
+          targetType: 'group',
+          targetId: 'group-1',
+          beforeData: null,
+          afterData: {'name': name},
+          createdAt: DateTime.utc(2026, 10, 1),
+        );
+    final first = LedgerPage(items: [entry('e3', 'Ba'), entry('e2', 'Hai')], total: 3, limit: 20, offset: 0);
+    // Có sự kiện mới chen lên đầu giữa hai lần tải → trang kế lặp lại 'e2'.
+    final service = FakeLedgerService(first, olderPages: {
+      2: LedgerPage(items: [entry('e2', 'Hai'), entry('e1', 'Một')], total: 3, limit: 20, offset: 2),
+    });
+    await _pumpTab(tester, group: _detailWith([_member('u1', 'An')]), page: first, store: store, service: service);
+
+    await tester.tap(find.text('Tải thêm'));
+    await tester.pumpAndSettle();
+
+    expect(service.offsets, [0, 2]);
+    expect(find.text('An đã tạo nhóm "Một"'), findsOneWidget);
+    expect(find.text('An đã tạo nhóm "Hai"'), findsOneWidget);
+    expect(find.text('Tải thêm'), findsNothing);
+    final saved = await store.get(Boxes.groups, Boxes.ledgerKey('group-1'));
+    expect((saved!['items'] as List).length, 2, reason: 'trang cũ chỉ giữ trong RAM');
+  });
+
+  testWidgets('ngoại tuyến còn sự kiện cũ hơn: nhắc cần mạng thay cho nút Tải thêm', (tester) async {
+    final store = InMemoryLocalStore();
+    final group = _detailWith([_member('u1', 'An')]);
+    final page = LedgerPage(
+      items: [
+        LedgerEntry(
+          id: 'e2',
+          groupId: 'group-1',
+          actorUserId: 'u1',
+          action: 'GROUP_CREATED',
+          targetType: 'group',
+          targetId: 'group-1',
+          beforeData: null,
+          afterData: const {'name': 'Đà Lạt'},
+          createdAt: DateTime.utc(2026, 10, 1),
+        ),
+      ],
+      total: 40,
+      limit: 20,
+      offset: 0,
+    );
+    await _pumpTab(tester, group: group, page: page, store: store);
+    await tester.pumpWidget(const SizedBox());
+    await _pumpTab(tester, group: group, page: page, store: store, error: connectionError(), deviceOnline: false);
+
+    expect(find.text('Tải thêm'), findsNothing);
+    expect(find.text('Kết nối mạng để xem các sự kiện cũ hơn'), findsOneWidget);
   });
 }

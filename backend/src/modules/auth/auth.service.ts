@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
@@ -242,8 +243,14 @@ export class AuthService {
     return createHash('sha256').update(token).digest('hex');
   }
 
-  /** Dọn dẹp các token hết hạn — có thể gọi từ scheduled job sau này. */
+  /** Mỗi đêm xoá refresh token đã hết hạn (kể cả đã thu hồi — chúng cũng hết hạn sau 7 ngày). Không bao giờ ném. */
+  @Cron('0 3 * * *', { name: 'purge-refresh-tokens', timeZone: 'Asia/Ho_Chi_Minh' })
   async purgeExpiredTokens(): Promise<void> {
-    await this.refreshTokenRepo.delete({ expiresAt: LessThan(new Date()) });
+    try {
+      const { affected } = await this.refreshTokenRepo.delete({ expiresAt: LessThan(new Date()) });
+      if (affected) this.logger.log(`Đã xoá ${affected} refresh token hết hạn`);
+    } catch (error) {
+      this.logger.error('Dọn refresh token hết hạn thất bại', error);
+    }
   }
 }
