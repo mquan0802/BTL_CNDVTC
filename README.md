@@ -137,7 +137,7 @@ mobile/lib/
 
 ## Tiến độ dự án
 
-*Cập nhật 2026-11-16.* Đối chiếu mã nguồn với 18 phân hệ trong [docs/tasks/phan-viec-day-du.csv](docs/tasks/phan-viec-day-du.csv). Mô tả từng chức năng đã dùng được nằm ở [docs/chuc-nang-he-thong.md](docs/chuc-nang-he-thong.md); kịch bản kiểm thử giao diện ở [docs/kiem-thu-giao-dien.md](docs/kiem-thu-giao-dien.md).
+*Cập nhật 2026-11-27.* Đối chiếu mã nguồn với 18 phân hệ trong [docs/tasks/phan-viec-day-du.csv](docs/tasks/phan-viec-day-du.csv). Mô tả từng chức năng đã dùng được nằm ở [docs/chuc-nang-he-thong.md](docs/chuc-nang-he-thong.md); kịch bản kiểm thử giao diện ở [docs/kiem-thu-giao-dien.md](docs/kiem-thu-giao-dien.md).
 
 > Cột *Trạng thái* trong sheet phân việc đang lệch với mã nguồn (vd. 12.8–12.11, 14.11–14.14 ghi *Chưa bắt đầu* dù đã chạy được; 06.13 ghi *Hoàn thành* dù đã tạm ngưng). Bảng dưới đây lấy theo mã nguồn.
 
@@ -146,7 +146,7 @@ mobile/lib/
 | Phân hệ | Backend | Mobile | Còn thiếu |
 |---|---|---|---|
 | 01. Xác thực | ✅ | ✅ | Nút đăng xuất mọi thiết bị (API đã có); quên/đổi mật khẩu |
-| 02. Hồ sơ & tài khoản nhận tiền | ✅ | ✅ | Ngôn ngữ, trợ giúp, điều khoản mới có giao diện |
+| 02. Hồ sơ & tài khoản nhận tiền | ✅ | ✅ | Ngôn ngữ/trợ giúp còn giao diện tạm; điều khoản và chính sách đã xem được trong app, cần rà soát pháp lý trước phát hành |
 | 03. Nhóm, thành viên, nhật ký | ✅ | 🟡 | Giao diện đổi tên/ảnh, lưu trữ nhóm, xem nhật ký cũ hơn; lưu *loại nhóm* |
 | 04. Quản trị | 🟡 | 🟡 | API danh sách người dùng (API khóa/mở khóa đã có); giao diện quản lý người dùng và quản trị kênh thông báo |
 | 05. Khoản chi & 4 kiểu chia | ✅ | 🟡 | Danh mục; sửa phần chữ của khoản đã khóa trên giao diện |

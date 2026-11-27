@@ -299,7 +299,7 @@ class ProfileScreen extends ConsumerWidget {
                               subtitle: 'Chính sách bảo mật và điều khoản dịch vụ',
                               titleColor: titleColor,
                               subtitleColor: subtitleColor,
-                              onTap: () => showComingSoon(context),
+                              onTap: () => context.push(AppRoute.legal),
                             ),
                             Divider(height: 1, indent: 64, color: dividerColor),
                             _buildListTile(

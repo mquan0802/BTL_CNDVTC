@@ -12,6 +12,7 @@ import '../../features/expenses/presentation/create_expense_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/my_groups_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/legal/presentation/legal_screen.dart';
 import '../../features/notifications/presentation/notification_settings_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
@@ -33,8 +34,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) async {
       final authStatus = await ref.read(authServiceProvider).checkSession();
       final isOnLogin = state.matchedLocation == AppRoute.login;
+      final isOnLegal = state.matchedLocation == AppRoute.legal;
 
-      if (authStatus == AuthStatus.unauthenticated && !isOnLogin) {
+      if (authStatus == AuthStatus.unauthenticated && !isOnLogin && !isOnLegal) {
         // Giữ lại trang định mở (VD link mời từ ngoài app) để đăng nhập xong quay về đúng chỗ.
         // Chỉ lấy path + query: URI từ deep link còn mang scheme/host splitmate://app.
         final uri = state.uri;
@@ -133,6 +135,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const LoginScreen(),
       ),
 
+      GoRoute(
+        path: AppRoute.legal,
+        name: 'legal',
+        builder: (context, state) => LegalScreen(
+          initialTab: int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
+        ),
+      ),
+
       // ── Quản trị (ngoài shell, có nút quay lại) ──
       GoRoute(
         path: AppRoute.admin,
@@ -226,6 +236,7 @@ class AppRoute {
   static const String friends = '/friends';
   static const String profile = '/profile';
   static const String login = '/login';
+  static const String legal = '/legal';
   static const String admin = '/admin';
   static const String bankListener = '/bank-listener';
   static const String createExpense = '/expenses/new';

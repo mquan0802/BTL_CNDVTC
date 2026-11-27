@@ -537,6 +537,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: () => context.push(AppRoute.legal),
+                          child: const Text('Điều khoản dịch vụ & Chính sách bảo mật'),
+                        ),
                       ],
                     ),
                   ),

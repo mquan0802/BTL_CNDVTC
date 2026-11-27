@@ -5,7 +5,10 @@ import 'package:go_router/go_router.dart';
 import 'package:group_expense/core/auth/auth_service.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/storage/local_store.dart';
+import 'package:group_expense/features/app_settings/data/app_settings_service.dart';
+import 'package:group_expense/features/app_settings/domain/app_settings.dart';
 import 'package:group_expense/features/friends/data/friends_service.dart';
+import 'package:group_expense/features/legal/presentation/legal_screen.dart';
 import 'package:group_expense/features/notifications/push/push_registrar.dart';
 import 'package:group_expense/features/profile/data/payout_account_service.dart';
 import 'package:group_expense/features/profile/data/profile_service.dart';
@@ -310,6 +313,39 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('CÀI ĐẶT THÔNG BÁO'), findsOneWidget);
+    });
+
+    testWidgets('dòng "Điều khoản" mở màn hình điều khoản và chính sách', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      final router = GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, __) => const ProfileScreen()),
+        GoRoute(path: '/legal', builder: (_, __) => const LegalScreen()),
+      ]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localStoreProvider.overrideWithValue(InMemoryLocalStore()),
+            profileStorageProvider.overrideWithValue(FakeProfileStorage()),
+            profileServiceProvider.overrideWithValue(FakeProfileService()),
+            friendsServiceProvider.overrideWithValue(FakeFriendsService()),
+            payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            currentAppSettingsProvider.overrideWithValue(AppSettings.defaults),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Điều khoản'));
+      await tester.tap(find.text('Điều khoản'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Điều khoản & quyền riêng tư'), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'Điều khoản dịch vụ'), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'Chính sách bảo mật'), findsOneWidget);
     });
 
     testWidgets('shows logout confirmation dialog when logout is clicked', (tester) async {
