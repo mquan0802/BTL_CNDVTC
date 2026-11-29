@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/admin/presentation/admin_screen.dart';
+import '../../features/admin/presentation/admin_gate.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/balances/presentation/payables_screen.dart';
 import '../../features/bank_listener/presentation/bank_listener_screen.dart';
@@ -137,7 +137,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoute.admin,
         name: 'admin',
-        builder: (context, state) => const AdminScreen(),
+        builder: (context, state) => const AdminGate(),
       ),
 
       // ── Tự động ghi nhận thanh toán (ngoài shell, có nút quay lại) ──
