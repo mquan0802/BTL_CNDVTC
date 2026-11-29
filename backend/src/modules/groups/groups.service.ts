@@ -179,7 +179,7 @@ export class GroupsService {
       this.memberRepo.create({ groupId, userId, role: GroupMemberRole.MEMBER })
     );
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId,
       actorUserId,
       action: LedgerEntryType.MEMBER_ADDED,
@@ -240,7 +240,7 @@ export class GroupsService {
     member.leftAt = new Date();
     await this.memberRepo.save(member);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId,
       actorUserId,
       action: LedgerEntryType.MEMBER_REMOVED,
@@ -261,7 +261,7 @@ export class GroupsService {
     group.status = 'ARCHIVED';
     await this.groupRepo.save(group);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId,
       actorUserId,
       action: LedgerEntryType.GROUP_ARCHIVED,
@@ -281,7 +281,7 @@ export class GroupsService {
     group.status = 'ACTIVE';
     await this.groupRepo.save(group);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId,
       actorUserId,
       action: LedgerEntryType.GROUP_UNARCHIVED,

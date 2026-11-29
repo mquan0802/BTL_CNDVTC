@@ -36,9 +36,8 @@ export class LedgerService {
    * Ghi nhật ký "cứ cố mà không chặn luồng chính". Ghi log là tác dụng phụ
    * của thao tác nghiệp vụ, không phải điều kiện để thao tác đó thành công —
    * nếu `append` lỗi (VD mất kết nối DB tạm thời), nghiệp vụ chính vẫn phải
-   * hoàn tất bình thường. Dùng ở mọi nơi gọi ledger từ code nghiệp vụ
-   * (groups, ownership...); subscriber tự động cũng gọi qua đây thay vì tự
-   * bắt lỗi riêng.
+   * hoàn tất bình thường. Code nghiệp vụ không gọi thẳng hàm này mà gọi
+   * `appendAfterCommit` (bọc hàm này).
    */
   appendSafe(payload: AppendLedgerEntry): void {
     this.append(payload).catch((error: unknown) => {

@@ -41,7 +41,7 @@ export class OwnershipService {
     toMember.role = GroupMemberRole.OWNER;
     await this.memberRepo.save([currentOwner, toMember]);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId,
       actorUserId: currentOwner.userId,
       action: LedgerEntryType.OWNERSHIP_TRANSFERRED,
@@ -78,7 +78,7 @@ export class OwnershipService {
     membership.leftAt = new Date();
     await this.memberRepo.save(membership);
 
-    await this.ledgerService.append({
+    this.ledgerService.appendAfterCommit({
       groupId,
       actorUserId: membership.userId,
       action: LedgerEntryType.MEMBER_REMOVED,

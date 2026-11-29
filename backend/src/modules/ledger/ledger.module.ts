@@ -10,7 +10,7 @@ import { LedgerSubscriber } from './ledger.subscriber';
 /**
  * Module nhật ký nhóm (G1-7).
  *
- * - Export LedgerService để các module khác ghi nhật ký cùng transaction nghiệp vụ.
+ * - Export LedgerService để các module khác ghi nhật ký sau khi transaction nghiệp vụ commit.
  * - LedgerSubscriber tự động hook vào TypeORM DataSource, chỉ còn xử lý
  *   GROUP_CREATED (xem docstring của subscriber) — các sự kiện groups còn
  *   lại gọi tường minh từ groups.module.ts, nên import GroupsModule ở đây
