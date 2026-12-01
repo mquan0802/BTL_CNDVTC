@@ -117,6 +117,9 @@ export class RecurringService implements OnModuleInit {
     if (!OFFSET_SUFFIX.test(value) || !Number.isFinite(date.getTime())) {
       throw new BadRequestException('nextRunAt phải là thời điểm ISO 8601 có múi giờ');
     }
+    if (date.getTime() <= Date.now()) {
+      throw new BadRequestException('Thời điểm chạy phải sau thời điểm hiện tại');
+    }
     return date;
   }
 
@@ -175,7 +178,20 @@ export class RecurringService implements OnModuleInit {
         throw new BadRequestException('Tổng các phần chia phải bằng số tiền của quy tắc');
       }
     }
+    // Cùng luật với khoản chi thường (tổng % = 100, không trùng người…). Khoản cần xác nhận chưa có số tiền
+    // nên kiểm với số tạm — chỉ cần biết cách chia tính được.
+    this.expensesService.assertSplitValid(rule.amount ?? '100', rule.payerMemberId, rule.defaultSplit);
 
+    await this.assertMembersActive(rule);
+    if (rule.categoryId) {
+      const category = await this.categoryRepo.findOneBy({ id: rule.categoryId, groupId: rule.groupId });
+      if (!category) throw new BadRequestException('Danh mục không thuộc nhóm này');
+    }
+  }
+
+  /** Người trả và mọi thành viên trong cách chia phải còn hoạt động — dùng lúc lưu quy tắc và lúc đến hạn. */
+  private async assertMembersActive(rule: RecurringRuleEntity): Promise<void> {
+    if (!rule.payerMemberId || !rule.defaultSplit) return;
     const activeIds = new Set((await this.groupsService.getActiveMembers(rule.groupId)).map((m) => m.id));
     if (!activeIds.has(rule.payerMemberId)) {
       throw new BadRequestException('Người trả tiền phải là thành viên đang hoạt động của nhóm');
@@ -184,10 +200,6 @@ export class RecurringService implements OnModuleInit {
       if (!activeIds.has(memberId)) {
         throw new BadRequestException(`Thành viên chia tiền ${memberId} không hoạt động trong nhóm`);
       }
-    }
-    if (rule.categoryId) {
-      const category = await this.categoryRepo.findOneBy({ id: rule.categoryId, groupId: rule.groupId });
-      if (!category) throw new BadRequestException('Danh mục không thuộc nhóm này');
     }
   }
 
@@ -509,6 +521,8 @@ export class RecurringService implements OnModuleInit {
       await this.debtReminders.sendDebtReminders(rule.groupId, now);
     } else {
       if (!rule.defaultSplit) throw new Error(`Quy tắc ${rule.id} chưa có defaultSplit`);
+      // Cả khoản cố định lẫn khoản cần xác nhận: người rời nhóm thì không sinh kỳ, quy tắc tự tạm dừng (runRule bắt lỗi 4xx).
+      await this.assertMembersActive(rule);
       const run = await this.runRepo.save(
         this.runRepo.create({
           ruleId: rule.id,

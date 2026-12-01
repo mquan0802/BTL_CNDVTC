@@ -50,8 +50,8 @@ export const env = {
       refreshSecret: process.env.JWT_REFRESH_SECRET ?? 'change-me-refresh',
       /** Thời hạn access token — không đổi, không cần ra env */
       accessExpiresIn: '15m' as const,
-      /** Thời hạn refresh token — không đổi, không cần ra env */
-      refreshExpiresIn: '7d' as const
+      /** Thời hạn refresh token (giây) — nguồn duy nhất cho cả `exp` trong JWT lẫn `expires_at` trong DB */
+      refreshExpiresInSeconds: 7 * 24 * 60 * 60
     },
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID ?? ''

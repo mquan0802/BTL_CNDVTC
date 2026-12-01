@@ -382,7 +382,7 @@ describe('AuthService', () => {
     expect(jwtService.sign).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({ sub: user.id }),
-      expect.objectContaining({ expiresIn: '7d' })
+      expect.objectContaining({ expiresIn: 7 * 24 * 60 * 60 })
     );
     const savedRefreshToken = refreshTokenRepo.create.mock.calls[0]?.[0] as Partial<RefreshTokenEntity>;
     expect(savedRefreshToken.expiresAt?.getTime()).toBeGreaterThanOrEqual(now + 7 * 24 * 60 * 60 * 1000 - 1000);

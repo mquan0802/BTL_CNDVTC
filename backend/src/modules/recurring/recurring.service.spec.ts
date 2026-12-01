@@ -109,7 +109,10 @@ function makeHarness(rule: RecurringRuleEntity, run?: RecurringRunEntity) {
     ]),
     getMembership: jest.fn().mockResolvedValue({ role: 'OWNER' })
   };
-  const expensesService = { createExpenseOnce: jest.fn().mockResolvedValue({ id: 'expense-1' }) };
+  const expensesService = {
+    createExpenseOnce: jest.fn().mockResolvedValue({ id: 'expense-1' }),
+    assertSplitValid: jest.fn()
+  };
   const notificationsService = { notifyAfterCommit: jest.fn<void, [() => Promise<EnqueueInput[]>]>() };
   const debtReminders = { sendDebtReminders: jest.fn().mockResolvedValue(undefined) };
   const service = new RecurringService(
@@ -136,6 +139,13 @@ function makeHarness(rule: RecurringRuleEntity, run?: RecurringRunEntity) {
 }
 
 describe('RecurringService', () => {
+  // nextRunAt phải ở tương lai so với giờ máy — ghim giờ để các ngày cố định trong test không hết hạn theo lịch thật.
+  let nowSpy: jest.SpyInstance<number, []>;
+  beforeEach(() => {
+    nowSpy = jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-04-01T00:00:00.000Z').getTime());
+  });
+  afterEach(() => nowSpy.mockRestore());
+
   it('creates a pending confirmation without creating an expense or changing balances', async () => {
     const rule = makeRule({ requiresConfirmation: true, amount: null });
     const { service, runRepo, expensesService, ruleRepo } = makeHarness(rule);
@@ -413,6 +423,34 @@ describe('RecurringService', () => {
     ).resolves.toMatchObject({ amount: '1000' });
   });
 
+  it('chặn thời điểm chạy không ở tương lai, cả lúc tạo lẫn lúc sửa lịch', async () => {
+    const { service } = makeHarness(makeRule());
+    await expect(
+      service.createRule(GROUP_ID, OWNER_ID, baseDto({ nextRunAt: '2026-04-01T07:00:00+07:00' }))
+    ).rejects.toThrow('Thời điểm chạy phải sau thời điểm hiện tại');
+    await expect(service.updateRule('rule-1', OWNER_ID, { nextRunAt: '2026-03-31T20:00:00+07:00' })).rejects.toThrow(
+      'Thời điểm chạy phải sau thời điểm hiện tại'
+    );
+  });
+
+  it('kiểm cách chia lúc lưu như khoản chi thường — lỗi (vd tổng % khác 100) chặn ngay, không đợi đến kỳ chạy', async () => {
+    const { service, expensesService } = makeHarness(makeRule());
+    const percents = { kind: SplitTypeDto.PERCENTAGE, percents: { [OWNER_MEMBER_ID]: 50, [PAYER_MEMBER_ID]: 40 } };
+    expensesService.assertSplitValid.mockImplementation(() => {
+      throw new BusinessException('INVALID_SPLIT', 'Tổng phần trăm phải đúng bằng 100% (hiện tại: 90%)');
+    });
+
+    await expect(
+      service.createRule(
+        GROUP_ID,
+        OWNER_ID,
+        baseDto({ requiresConfirmation: true, amount: undefined, defaultSplit: percents })
+      )
+    ).rejects.toThrow('Tổng phần trăm phải đúng bằng 100%');
+    // Khoản cần xác nhận chưa có số tiền: kiểm với số tạm, chỉ để biết cách chia tính được.
+    expect(expensesService.assertSplitValid).toHaveBeenCalledWith('100', PAYER_MEMBER_ID, percents);
+  });
+
   it('chặn ngày kết thúc trước lần chạy kế tiếp, nhận đúng ngày đó', async () => {
     const { service } = makeHarness(makeRule());
     await expect(service.createRule(GROUP_ID, OWNER_ID, baseDto({ endsOn: '2026-11-30' }))).rejects.toThrow(
@@ -462,6 +500,20 @@ describe('RecurringService', () => {
         data: { type: 'RECURRING_RULE_PAUSED', groupId: GROUP_ID, recurringRuleId: rule.id }
       })
     ]);
+  });
+
+  it('khoản cần xác nhận: người trả đã rời nhóm thì không sinh kỳ, tự tạm dừng và báo chủ nhóm', async () => {
+    const rule = makeRule({ requiresConfirmation: true, amount: null });
+    const { service, runRepo, groupsService, notificationsService } = makeHarness(rule);
+    groupsService.getActiveMembers.mockResolvedValue([{ id: OWNER_MEMBER_ID, userId: OWNER_ID, role: 'OWNER' }]);
+
+    await service.runDueRules(new Date('2026-04-10T12:00:00.000Z'));
+
+    expect(runRepo.save).not.toHaveBeenCalled();
+    expect(rule.pausedAt).toBeInstanceOf(Date);
+    expect(rule.pauseReason).toBe('Người trả tiền phải là thành viên đang hoạt động của nhóm');
+    expect(rule.isActive).toBe(true);
+    expect(notificationsService.notifyAfterCommit).toHaveBeenCalledTimes(1);
   });
 
   it('lỗi kỹ thuật thì không tạm dừng — phút sau thử lại', async () => {

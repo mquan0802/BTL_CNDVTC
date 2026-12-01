@@ -1,4 +1,30 @@
 import { computeShares, parseMoney, SplitInput } from 'src/common/money';
+import { SplitTypeDto } from './dto/expense.dto';
+import { ExpensesService } from './expenses.service';
+
+jest.mock('typeorm-transactional', () => ({
+  Transactional: () => jest.fn()
+}));
+
+describe('ExpensesService.assertSplitValid — lịch định kỳ kiểm cách chia lúc lưu', () => {
+  // Hàm không chạm repo nào nên không cần dựng đủ phụ thuộc.
+  const service = Object.create(ExpensesService.prototype) as ExpensesService;
+
+  it('nhận cách chia hợp lệ', () => {
+    expect(() =>
+      service.assertSplitValid('100', 'a', { kind: SplitTypeDto.PERCENTAGE, percents: { a: 60, b: 40 } })
+    ).not.toThrow();
+  });
+
+  it('chặn tổng phần trăm khác 100% và người chia bị trùng', () => {
+    expect(() =>
+      service.assertSplitValid('100', 'a', { kind: SplitTypeDto.PERCENTAGE, percents: { a: 50, b: 40 } })
+    ).toThrow('Tổng phần trăm phải đúng bằng 100%');
+    expect(() => service.assertSplitValid('100', 'a', { kind: SplitTypeDto.EQUAL, participants: ['a', 'a'] })).toThrow(
+      'participants bị trùng thành viên'
+    );
+  });
+});
 
 describe('G1-4 Expenses - Ba kiểu chia (3 Split Types)', () => {
   const PAYER = 'member-payer';

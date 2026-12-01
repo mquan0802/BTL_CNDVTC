@@ -213,10 +213,10 @@ export class AuthService {
     const refreshPayload: RefreshJwtPayload = { sub: user.id, tokenId };
     const refreshToken = this.jwtService.sign(refreshPayload, {
       secret: env.auth.jwt.refreshSecret,
-      expiresIn: env.auth.jwt.refreshExpiresIn
+      expiresIn: env.auth.jwt.refreshExpiresInSeconds
     });
 
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + env.auth.jwt.refreshExpiresInSeconds * 1000);
 
     await this.refreshTokenRepo.save(
       this.refreshTokenRepo.create({

@@ -479,6 +479,15 @@ export class ExpensesService {
     }
   }
 
+  /**
+   * Kiểm cách chia y như lúc tạo khoản chi, trừ việc thành viên còn trong nhóm (người gọi tự kiểm).
+   * Lịch định kỳ gọi lúc lưu quy tắc để lỗi cách chia lộ ra ngay, không đợi đến kỳ chạy mới tự tạm dừng.
+   */
+  assertSplitValid(amount: MoneyString, payerId: string, split: CreateExpenseSplitDto): void {
+    const input = this.toSplitInput(split);
+    this.computeSharesOrThrow(amount, payerId, input, new Set(this.splitMemberIds(input)));
+  }
+
   private computeSharesOrThrow(
     amount: MoneyString,
     payerId: string,
