@@ -103,6 +103,7 @@ describe('UsersService', () => {
         switchToHttp: () => ({
           getRequest: () => ({
             method,
+            path: url,
             originalUrl: url,
             headers: { 'x-request-id': 'request-1' },
             body: { accountNumber }
