@@ -143,7 +143,15 @@ export async function createIntegrationModule(opts?: {
           getActiveMembers: (groupId: string) => members.find({ where: { groupId, leftAt: IsNull() } })
         })
       },
-      { provide: UsersService, useValue: { findByIds: () => Promise.resolve([]) } }
+      {
+        provide: UsersService,
+        useValue: {
+          findByIds: () => Promise.resolve([]),
+          // Mọi người nhận đều có tài khoản hợp lệ, để luồng QR (tạo thanh toán, sinh mã) chạy được.
+          getPayoutAccount: () =>
+            Promise.resolve({ bankCode: 'MB', accountNumber: '0123456789', accountName: 'NGUYEN VAN TEST' })
+        }
+      }
     ]
   }).compile();
 

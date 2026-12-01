@@ -48,10 +48,8 @@ describe('Lược đồ cổng lắng nghe (Postgres thật)', () => {
   });
 
   it('listener_devices: id tự sinh, revoked_at mặc định NULL', async () => {
-    const { userIds } = await seedGroup(ds, 1);
     const [row] = await ds.query<{ id: string; revokedAt: Date | null }[]>(
-      `INSERT INTO listener_devices (user_id, label) VALUES ($1, 'Máy test') RETURNING id, revoked_at AS "revokedAt"`,
-      [userIds[0]]
+      `INSERT INTO listener_devices (label) VALUES ('Máy test') RETURNING id, revoked_at AS "revokedAt"`
     );
 
     expect(row.id).toMatch(/^[0-9a-f-]{36}$/);
@@ -61,8 +59,7 @@ describe('Lược đồ cổng lắng nghe (Postgres thật)', () => {
   it('listener_device_users: một tài khoản gắn một thiết bị đúng một lần; xoá thiết bị thì xoá liên kết', async () => {
     const { userIds } = await seedGroup(ds, 1);
     const [device] = await ds.query<{ id: string }[]>(
-      `INSERT INTO listener_devices (user_id, label) VALUES ($1, 'Máy test') RETURNING id`,
-      [userIds[0]]
+      `INSERT INTO listener_devices (label) VALUES ('Máy test') RETURNING id`
     );
     const link = () =>
       ds.query(`INSERT INTO listener_device_users (device_id, user_id) VALUES ($1, $2)`, [device.id, userIds[0]]);
@@ -76,5 +73,30 @@ describe('Lược đồ cổng lắng nghe (Postgres thật)', () => {
       [device.id]
     );
     expect(Number(count)).toBe(0);
+  });
+
+  it('xoá tài khoản đăng ký đầu tiên: thiết bị và liên kết của tài khoản khác vẫn còn', async () => {
+    const userIds: string[] = [];
+    for (const name of ['first', 'second']) {
+      const [u] = await ds.query<{ id: string }[]>(`INSERT INTO users (email, username) VALUES ($1, $2) RETURNING id`, [
+        `u-${randomUUID()}@test.local`,
+        name
+      ]);
+      userIds.push(u.id);
+    }
+    const [device] = await ds.query<{ id: string }[]>(
+      `INSERT INTO listener_devices (label) VALUES ('Máy chung') RETURNING id`
+    );
+    for (const userId of userIds) {
+      await ds.query(`INSERT INTO listener_device_users (device_id, user_id) VALUES ($1, $2)`, [device.id, userId]);
+    }
+
+    await ds.query(`DELETE FROM users WHERE id = $1`, [userIds[0]]);
+
+    const links = await ds.query<{ user_id: string }[]>(
+      `SELECT l.user_id FROM listener_devices d JOIN listener_device_users l ON l.device_id = d.id WHERE d.id = $1`,
+      [device.id]
+    );
+    expect(links.map((l) => l.user_id)).toEqual([userIds[1]]);
   });
 });

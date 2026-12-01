@@ -27,7 +27,7 @@ export class ListenerDevicesService {
    * ai gắn — vô hại (không ai đối soát được qua nó), người dùng bấm bật lại là xong.
    */
   async register(userId: string, label: string): Promise<RegisteredListenerDeviceDto> {
-    const saved = await this.listenerDeviceRepo.save(this.listenerDeviceRepo.create({ userId, label }));
+    const saved = await this.listenerDeviceRepo.save(this.listenerDeviceRepo.create({ label }));
     await this.linkRepo.insert({ deviceId: saved.id, userId });
     return { deviceId: saved.id, deviceSecret: this.secretFor(saved.id) };
   }

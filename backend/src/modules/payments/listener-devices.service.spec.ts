@@ -40,7 +40,7 @@ describe('ListenerDevicesService', () => {
     const result = await service.register('user-1', 'Samsung A54');
 
     expect(result).toEqual({ deviceId: DEVICE_ID, deviceSecret: SECRET });
-    expect(deviceRepo.create).toHaveBeenCalledWith({ userId: 'user-1', label: 'Samsung A54' });
+    expect(deviceRepo.create).toHaveBeenCalledWith({ label: 'Samsung A54' });
     expect(linkRepo.insert).toHaveBeenCalledWith({ deviceId: DEVICE_ID, userId: 'user-1' });
   });
 

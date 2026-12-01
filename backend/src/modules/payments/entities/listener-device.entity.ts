@@ -10,9 +10,6 @@ export class ListenerDeviceEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'user_id', type: 'uuid' })
-  userId: string;
-
   @Column({ type: 'varchar', length: 100 })
   label: string;
 
