@@ -24,6 +24,7 @@ import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/expense_categories_service.dart';
 import '../domain/expense_diff.dart';
 import '../domain/split_method.dart';
+import 'expense_categories_sheet.dart';
 import 'receipt_viewer.dart';
 import '../../../core/widgets/snack_bar_now.dart';
 
@@ -596,7 +597,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             const SizedBox(height: 8),
             _buildSplitSummary(group, splitPreview!),
           ],
-          _buildCategoryPicker(group.id),
+          _buildCategoryPicker(group),
           const SizedBox(height: 16),
           const Text('Mô tả (không bắt buộc)',
               style: TextStyle(fontWeight: FontWeight.w600)),
@@ -710,26 +711,42 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     );
   }
 
-  /// Chọn danh mục — chỉ hiện khi nhóm có danh mục (trưởng nhóm tạo). Sửa được cả khi khoản đã khóa.
-  Widget _buildCategoryPicker(String groupId) {
-    final categories = ref.watch(groupCategoriesProvider(groupId)).value ?? const <ExpenseCategory>[];
-    if (categories.isEmpty) return const SizedBox.shrink();
+  /// Chọn danh mục — sửa được cả khi khoản đã khóa. Thành viên chỉ thấy khi nhóm đã có danh mục; trưởng nhóm
+  /// luôn thấy kèm nút quản lý, vì đây là chỗ duy nhất trong luồng nhập liệu cho biết tính năng này tồn tại.
+  Widget _buildCategoryPicker(GroupDetail group) {
+    final categories = ref.watch(groupCategoriesProvider(group.id)).value ?? const <ExpenseCategory>[];
+    if (categories.isEmpty && !group.isOwner) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-        const Text('Danh mục (không bắt buộc)', style: TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        SafeDropdownFormField<String?>(
-          key: const Key('expense-category-field'),
-          initialValue: _categoryId,
-          decoration: const InputDecoration(border: OutlineInputBorder()),
-          items: [
-            const DropdownMenuItem(value: null, child: Text('Không có danh mục')),
-            for (final c in categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Danh mục (không bắt buộc)', style: TextStyle(fontWeight: FontWeight.w600)),
+            ),
+            if (group.isOwner)
+              TextButton.icon(
+                key: const Key('expense-category-manage'),
+                onPressed: () => showExpenseCategoriesSheet(context, group.id),
+                icon: const Icon(Icons.sell_outlined, size: 18),
+                label: Text(categories.isEmpty ? 'Tạo danh mục' : 'Quản lý'),
+              ),
           ],
-          onChanged: (value) => setState(() => _categoryId = value),
         ),
+        if (categories.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SafeDropdownFormField<String?>(
+            key: const Key('expense-category-field'),
+            initialValue: _categoryId,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            items: [
+              const DropdownMenuItem(value: null, child: Text('Không có danh mục')),
+              for (final c in categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
+            ],
+            onChanged: (value) => setState(() => _categoryId = value),
+          ),
+        ],
       ],
     );
   }

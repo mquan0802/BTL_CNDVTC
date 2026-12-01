@@ -541,9 +541,31 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('nhóm chưa có danh mục → không hiện ô chọn', (tester) async {
-      await pump(tester, extra: [groupCategoriesProvider('g1').overrideWith((ref) async => const [])]);
+    final noCategories = [groupCategoriesProvider('g1').overrideWith((ref) async => const <ExpenseCategory>[])];
+
+    testWidgets('thành viên, nhóm chưa có danh mục → không hiện gì về danh mục', (tester) async {
+      await store.putAll(Boxes.groups, {
+        Boxes.detailKey('g1'): {...groupDetail(members: _members).toJson(), 'myRole': 'MEMBER'},
+      });
+      await pump(tester, extra: noCategories);
       expect(find.byKey(const Key('expense-category-field')), findsNothing);
+      expect(find.byKey(const Key('expense-category-manage')), findsNothing);
+    });
+
+    testWidgets('trưởng nhóm, chưa có danh mục → nút "Tạo danh mục" mở bảng quản lý', (tester) async {
+      await pump(tester, extra: noCategories);
+      expect(find.byKey(const Key('expense-category-field')), findsNothing);
+
+      await tester.ensureVisible(find.text('Tạo danh mục'));
+      await tester.tap(find.text('Tạo danh mục'));
+      await tester.pumpAndSettle();
+      expect(find.text('Danh mục khoản chi'), findsOneWidget);
+    });
+
+    testWidgets('trưởng nhóm, đã có danh mục → ô chọn kèm nút "Quản lý"', (tester) async {
+      await pump(tester, extra: withCategories);
+      expect(find.byKey(const Key('expense-category-field')), findsOneWidget);
+      expect(find.text('Quản lý'), findsOneWidget);
     });
 
     testWidgets('chọn danh mục khi tạo → body gửi category, bản xem trước có categoryId', (tester) async {
