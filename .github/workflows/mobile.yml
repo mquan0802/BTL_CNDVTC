@@ -103,6 +103,12 @@ jobs:
           fi
           mkdir -p ~/.android
           echo "$KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
+          # AGP ưu tiên $ANDROID_USER_HOME nếu runner có đặt — chép sang đó luôn để không bị sinh key ngẫu nhiên.
+          if [ -n "$ANDROID_USER_HOME" ]; then
+            mkdir -p "$ANDROID_USER_HOME" && cp ~/.android/debug.keystore "$ANDROID_USER_HOME/debug.keystore"
+          fi
+          # SHA-1 là thông tin công khai (Firebase hiện nó) — in ra để đối chiếu khi đăng nhập Google hỏng.
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -m1 'SHA1'
 
       - name: Create .env file for build
         run: |
@@ -119,6 +125,19 @@ jobs:
 
       - name: Build APK (release)
         run: flutter build apk --release --dart-define-from-file=.env
+
+      # Google Sign-In chỉ chạy khi SHA-1 chữ ký APK nằm trong danh sách Firebase (google-services.json).
+      # Lệch thì dừng ở đây — đừng phát hành bản mà đăng nhập Google chắc chắn hỏng.
+      - name: Verify APK signer matches Firebase
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          SIGNER=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
+            | grep -m1 'SHA-1 digest' | awk '{print $NF}')
+          echo "SHA-1 chữ ký APK: $SIGNER"
+          if ! grep -q "\"certificate_hash\": *\"$SIGNER\"" android/app/google-services.json; then
+            echo "::error::SHA-1 $SIGNER chưa khai báo trong Firebase (google-services.json) — đăng nhập Google sẽ hỏng. Kiểm secret ANDROID_DEBUG_KEYSTORE_BASE64."
+            exit 1
+          fi
 
       - name: Build App Bundle (release)
         run: flutter build appbundle --release --dart-define-from-file=.env
