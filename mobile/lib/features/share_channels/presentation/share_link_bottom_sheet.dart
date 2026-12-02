@@ -65,6 +65,15 @@ class _ShareLinkSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final channelsAsync = ref.watch(_enabledChannelsProvider);
+    Widget systemShareTile({Widget? subtitle}) => ListTile(
+          leading: const Icon(Icons.ios_share_rounded),
+          title: const Text('Chia sẻ bằng ứng dụng khác'),
+          subtitle: subtitle,
+          onTap: () {
+            Navigator.of(context).pop();
+            systemShare(link);
+          },
+        );
 
     return SafeArea(
       child: channelsAsync.when(
@@ -72,15 +81,7 @@ class _ShareLinkSheet extends ConsumerWidget {
           padding: EdgeInsets.all(32),
           child: Center(child: CircularProgressIndicator()),
         ),
-        error: (err, _) => ListTile(
-          leading: const Icon(Icons.ios_share_rounded),
-          title: const Text('Chia sẻ bằng ứng dụng khác'),
-          subtitle: const Text('Không tải được danh sách kênh'),
-          onTap: () {
-            Navigator.of(context).pop();
-            systemShare(link);
-          },
-        ),
+        error: (err, _) => systemShareTile(subtitle: const Text('Không tải được danh sách kênh')),
         // Cuộn được: bottom sheet cao tối đa ~9/16 màn hình, xoay ngang là không đủ chỗ cho mọi kênh.
         data: (channels) => SingleChildScrollView(
           child: Column(
@@ -96,6 +97,8 @@ class _ShareLinkSheet extends ConsumerWidget {
                   title: Text(channel.label),
                   onTap: () => _share(context, channel),
                 ),
+              // Admin tắt hết kênh (hoặc không bật kênh share sheet) thì bảng vẫn có lối chia sẻ.
+              if (!channels.any((c) => c.launchType == 'system_share')) systemShareTile(),
               const SizedBox(height: 8),
             ],
           ),

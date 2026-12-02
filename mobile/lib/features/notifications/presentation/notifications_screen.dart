@@ -69,13 +69,14 @@ class NotificationsScreen extends ConsumerWidget {
     );
   }
 
+  /// Mở màn đích trước, không phụ thuộc việc đánh dấu đã đọc: mất mạng vẫn xem được nhóm từ dữ liệu
+  /// trên máy. Đánh dấu lỗi thì chỉ báo SnackBar (chấm chưa đọc hiện lại).
   Future<void> _open(BuildContext context, WidgetRef ref, AppNotification notification) async {
-    if (!notification.isRead) {
-      final ok = await _run(context, () => ref.read(notificationInboxProvider.notifier).markRead(notification.id));
-      if (!ok) return;
-    }
     final route = routeForNotification(notification.data);
-    if (route != null && context.mounted) context.push(route);
+    if (route != null) context.push(route).ignore();
+    if (!notification.isRead) {
+      await _run(context, () => ref.read(notificationInboxProvider.notifier).markRead(notification.id));
+    }
   }
 
   /// Chạy một thao tác; lỗi thì báo bằng SnackBar thay vì để văng. `true` nếu thành công.

@@ -40,6 +40,22 @@ class GroupSyncEngine {
   final _running = <String, Future<void>>{};
   Future<void>? _groupsRunning;
 
+  /// Tăng mỗi lần đổi phiên đăng nhập. Lượt kéo bắt đầu ở phiên cũ mà trả về sau đó thì bỏ kết quả,
+  /// không ghi dữ liệu tài khoản trước vào kho của tài khoản sau.
+  int _generation = 0;
+
+  /// Gọi ngay sau `LocalStore.clearAll()` khi đăng nhập/đăng xuất.
+  void resetSession() {
+    _generation++;
+    _running.clear();
+    _groupsRunning = null;
+  }
+
+  /// Ném khi phiên đã đổi kể từ lúc lượt kéo bắt đầu — gọi sau mỗi lần chờ mạng, trước khi ghi kho.
+  void _checkSession(int generation) {
+    if (generation != _generation) throw const _StaleSession();
+  }
+
   /// Lần gọi tự động (mở màn hình, timer) bị bỏ qua khi server không phản hồi — đọc kho là đủ.
   /// `force` dành cho người dùng chủ động bấm thử lại / kéo làm mới.
   /// Gọi trùng khi nhóm đang có lượt chạy thì nhận lại chính lượt đó.
@@ -47,15 +63,17 @@ class GroupSyncEngine {
   /// nếu dùng `=>` thì `whenComplete` tự đợi mình và treo mãi.
   Future<void> refresh(String groupId, {bool verify = false, bool force = false}) {
     if (!force && !_serverReachable()) return Future.value();
-    return _running[groupId] ??= _refresh(groupId, verify).whenComplete(() {
-      _running.remove(groupId);
+    final generation = _generation;
+    return _running[groupId] ??= _refresh(groupId, verify, generation).whenComplete(() {
+      if (generation == _generation) _running.remove(groupId);
     });
   }
 
   Future<void> syncMyGroups({bool force = false}) {
     if (!force && !_serverReachable()) return Future.value();
-    return _groupsRunning ??= _syncMyGroups(force).whenComplete(() {
-      _groupsRunning = null;
+    final generation = _generation;
+    return _groupsRunning ??= _syncMyGroups(force, generation).whenComplete(() {
+      if (generation == _generation) _groupsRunning = null;
     });
   }
 
@@ -72,14 +90,18 @@ class GroupSyncEngine {
     await _store.putAll(box, {key: value});
   }
 
-  Future<void> _refresh(String groupId, bool verify) async {
+  Future<void> _refresh(String groupId, bool verify, int generation) async {
     try {
       final detail = await _groups.getDetail(groupId);
+      _checkSession(generation);
       await _putIfChanged(Boxes.groups, Boxes.detailKey(groupId), detail.toJson());
-      await _pullChanges(groupId);
-      if (verify) await _verify(groupId);
+      await _pullChanges(groupId, generation);
+      if (verify) await _verify(groupId, generation);
       await _writeMeta(groupId, (await readMeta(groupId)).copyWith(lastSyncedAt: _clock(), lastSyncFailed: false));
+    } on _StaleSession {
+      return;
     } on Object catch (e) {
+      if (generation != _generation) return;
       final status = _statusCode(e);
       if (status == 403 || status == 404) {
         await _purge(groupId);
@@ -90,10 +112,11 @@ class GroupSyncEngine {
     }
   }
 
-  Future<void> _pullChanges(String groupId) async {
+  Future<void> _pullChanges(String groupId, int generation) async {
     var meta = await readMeta(groupId);
     for (;;) {
       final page = await _syncApi.getChanges(groupId, since: meta.revision);
+      _checkSession(generation);
       final deleted = <String>[];
       final upserts = <String, Map<String, dynamic>>{};
       for (final e in page.expenses) {
@@ -119,8 +142,9 @@ class GroupSyncEngine {
   /// Đối chiếu số dư tự tính với máy chủ; lệch thì kéo lại toàn bộ nhóm.
   // ponytail: một thay đổi lên server đúng giữa lúc kéo delta và lúc gọi /balances
   // sẽ gây lệch giả → kéo lại thừa một lần, vô hại. Thêm revision vào /balances nếu thấy kéo lại nhiều.
-  Future<void> _verify(String groupId) async {
+  Future<void> _verify(String groupId, int generation) async {
     final server = await _groups.getBalances(groupId);
+    _checkSession(generation);
     final local = computeGroupBalances(
       await readCachedExpenses(_store, groupId),
       await readCachedSettlements(_store, groupId),
@@ -131,7 +155,7 @@ class GroupSyncEngine {
     await _store.deleteByPrefix(Boxes.expenses, Boxes.groupPrefix(groupId));
     await _store.deleteByPrefix(Boxes.settlements, Boxes.groupPrefix(groupId));
     await _writeMeta(groupId, (await readMeta(groupId)).copyWith(revision: 0));
-    await _pullChanges(groupId);
+    await _pullChanges(groupId, generation);
   }
 
   Future<void> _purge(String groupId) async {
@@ -148,15 +172,20 @@ class GroupSyncEngine {
     }
   }
 
-  Future<void> _syncMyGroups(bool force) async {
+  Future<void> _syncMyGroups(bool force, int generation) async {
     try {
       final groups = await _groups.listMyGroups();
+      _checkSession(generation);
       await _putIfChanged(Boxes.groups, Boxes.listKey, {
         'items': [for (final g in groups) g.toJson()],
       });
       await _writeMeta(Boxes.groupsMetaKey, SyncMeta(lastSyncedAt: _clock()));
+      _checkSession(generation);
       await Future.wait(groups.map((g) => refresh(g.id, force: force)));
+    } on _StaleSession {
+      return;
     } on Object catch (e) {
+      if (generation != _generation) return;
       AppLogger.warning('Đồng bộ danh sách nhóm thất bại: $e', context: 'Sync');
       await _writeMeta(Boxes.groupsMetaKey, (await readMeta(Boxes.groupsMetaKey)).copyWith(lastSyncFailed: true));
     }
@@ -166,4 +195,8 @@ class GroupSyncEngine {
     if (e is DioException && e.error is ApiException) return (e.error! as ApiException).statusCode;
     return null;
   }
+}
+
+class _StaleSession implements Exception {
+  const _StaleSession();
 }

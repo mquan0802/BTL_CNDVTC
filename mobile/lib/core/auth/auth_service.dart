@@ -164,7 +164,8 @@ class AuthService {
     try {
       final refreshToken = await _tokenStorage.readRefreshToken();
       if (refreshToken != null && refreshToken.isNotEmpty) {
-        await _dio.post('/auth/sign-out', data: {'refreshToken': refreshToken});
+        // Mất mạng thì dio chờ hết connect/receive timeout (cả phút) — đăng xuất không được treo lâu thế.
+        await _dio.post<dynamic>('/auth/sign-out', data: {'refreshToken': refreshToken}).timeout(const Duration(seconds: 5));
       }
     } catch (e) {
       // Lỗi mạng khi sign-out không nên chặn việc xoá token local.

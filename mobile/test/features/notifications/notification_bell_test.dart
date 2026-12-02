@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/router/app_router.dart';
 import 'package:group_expense/features/notifications/data/notifications_api.dart';
 import 'package:group_expense/features/notifications/presentation/notification_bell.dart';
@@ -63,5 +64,19 @@ void main() {
 
     expect(api.unreadCountCalls, 2);
     expect(find.text('2'), findsNothing);
+  });
+
+  testWidgets('mất mạng rồi có mạng lại → tự đếm lại số chưa đọc', (tester) async {
+    api.unread = 1;
+    await pumpBell(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(NotificationBell)));
+
+    api.unread = 4; // push tới trong lúc mất mạng
+    container.read(networkStatusProvider.notifier).set(NetworkStatus.offline);
+    await tester.pumpAndSettle();
+    container.read(networkStatusProvider.notifier).set(NetworkStatus.online);
+    await tester.pumpAndSettle();
+
+    expect(find.text('4'), findsOneWidget);
   });
 }

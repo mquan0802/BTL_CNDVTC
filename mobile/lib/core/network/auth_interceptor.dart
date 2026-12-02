@@ -143,7 +143,8 @@ class AuthInterceptor extends Interceptor {
   Future<Response<dynamic>> _retry(RequestOptions request) {
     return _refreshClient.fetch<dynamic>(
       request.copyWith(
-        data: request.data,
+        // FormData đã finalize ở lần gửi đầu, gửi lại nguyên bản sẽ ném StateError — phải clone.
+        data: request.data is FormData ? (request.data as FormData).clone() : request.data,
         extra: <String, dynamic>{...request.extra, 'authRetry': true},
       ),
     );

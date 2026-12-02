@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/core/router/app_router.dart';
 import 'package:group_expense/features/notifications/push/push_event_handler.dart';
@@ -53,6 +55,26 @@ void main() {
       expect(routes, ['/groups/g1']);
     });
 
+    test('mạng chậm: mở màn ngay, không chờ đánh dấu đã đọc; huy hiệu làm mới sau khi đánh dấu xong', () async {
+      final gate = Completer<void>();
+      final slow = _SlowMarkReadApi(gate);
+      final opened = PushEventHandler(
+        api: slow,
+        navigate: routes.add,
+        showBanner: (_, __) {},
+        refresh: () => refreshes++,
+      ).handleOpened(const PushMessage(data: {'notificationId': 'n1', 'groupId': 'g1'}));
+      await pumpEventQueue();
+
+      expect(routes, ['/groups/g1']);
+      expect(refreshes, 0);
+
+      gate.complete();
+      await opened;
+      expect(slow.markedRead, ['n1']);
+      expect(refreshes, 1);
+    });
+
     test('đánh dấu đã đọc lỗi → không ném, vẫn mở màn', () async {
       api.failWith = Exception('mất mạng');
 
@@ -80,4 +102,15 @@ void main() {
       expect(api.markedRead, isEmpty);
     });
   });
+}
+
+class _SlowMarkReadApi extends FakeNotificationsApi {
+  _SlowMarkReadApi(this.gate);
+  final Completer<void> gate;
+
+  @override
+  Future<void> markRead(String id) async {
+    await gate.future;
+    return super.markRead(id);
+  }
 }

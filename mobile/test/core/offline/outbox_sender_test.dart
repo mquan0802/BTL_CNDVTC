@@ -103,6 +103,23 @@ void main() {
     expect(timers.last, const Duration(seconds: 30));
   });
 
+  test('một thao tác lỗi 5xx liên tiếp đủ ngưỡng → bỏ qua nó trong lượt, các thao tác sau vẫn được gửi', () async {
+    final a = await enqueue('A');
+    final b = await enqueue('B');
+    final sender = newSender();
+    for (var i = 0; i < maxConsecutiveTransientFailures - 1; i++) {
+      api.errors.add(httpError(503));
+      await sender.flush();
+    }
+    expect(api.keys.where((k) => k == b), isEmpty); // chưa tới ngưỡng: A vẫn chặn hàng
+
+    api.errors.add(httpError(503));
+    await sender.flush();
+
+    expect(api.keys.last, b);
+    expect((await outbox.pending('u1')).map((o) => o.localId), [a]);
+  });
+
   test('hẹn giờ đến hạn thì tự gửi lại', () async {
     await enqueue('A');
     api.errors.add(httpError(502));

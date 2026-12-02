@@ -43,21 +43,30 @@ class PushRegistrar {
     }
   }
 
-  /// Gọi TRƯỚC khi xoá JWT lúc đăng xuất: huỷ đăng ký cần phiên còn sống.
+  /// Gọi TRƯỚC khi xoá JWT lúc đăng xuất: huỷ đăng ký cần phiên còn sống. Tối đa [_unregisterTimeout]
+  /// cho phần gọi máy chủ — mất mạng không được giữ người dùng ở nút "Đăng xuất" cả phút.
   Future<void> unregister() async {
     await _refreshSubscription?.cancel();
     _refreshSubscription = null;
     if (_platform == null) return;
     try {
-      final token = _token ?? await _client.getToken();
-      _token = null;
-      if (token == null) return;
-      await _api.unregisterDeviceToken(token);
+      await () async {
+        final token = _token ?? await _client.getToken();
+        _token = null;
+        if (token == null) return;
+        await _api.unregisterDeviceToken(token);
+      }()
+          .timeout(_unregisterTimeout);
     } catch (error, stackTrace) {
       AppLogger.error('Huỷ đăng ký nhận thông báo thất bại',
           context: 'PushRegistrar', error: error, stackTrace: stackTrace);
+      // Máy chủ chưa xoá được token (offline, quá giờ): xoá token ngay trên máy, nếu không máy vẫn nhận
+      // push của tài khoản vừa đăng xuất. Lần gửi sau FCM báo token chết, backend tự xoá dòng.
+      await discardOnSessionExpired().timeout(_unregisterTimeout, onTimeout: () {});
     }
   }
+
+  static const _unregisterTimeout = Duration(seconds: 5);
 
   /// Phiên đã hết hẳn và người dùng vừa mở lại app. Hết phiên mà chưa mở app thì vẫn nhận push như cũ —
   /// chỉ tới lúc này mới thôi. JWT đã mất nên không gọi được DELETE /device-tokens: xoá token ngay trên

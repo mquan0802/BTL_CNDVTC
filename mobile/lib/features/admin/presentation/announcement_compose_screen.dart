@@ -104,7 +104,11 @@ class _AnnouncementComposeScreenState extends ConsumerState<AnnouncementComposeS
     return DateTime(day.year, day.month, day.day, time.hour, time.minute);
   }
 
-  Future<void> _saveDraft() => _run(() async => _save(), 'Đã lưu nháp');
+  /// Thông báo đã hẹn giờ: lưu chỉ sửa nội dung, KHÔNG gỡ lịch — nhãn phải nói rõ, nếu không admin tưởng đã về nháp.
+  bool get _keepsSchedule => _status == AnnouncementStatus.scheduled;
+
+  Future<void> _saveDraft() =>
+      _run(() async => _save(), _keepsSchedule ? 'Đã lưu thay đổi (vẫn hẹn gửi)' : 'Đã lưu nháp');
 
   Future<void> _schedule() async {
     final at = await _pickDateTime();
@@ -203,7 +207,7 @@ class _AnnouncementComposeScreenState extends ConsumerState<AnnouncementComposeS
                   children: [
                     Row(
                       children: [
-                        Expanded(child: OutlinedButton(onPressed: _canAct ? _saveDraft : null, style: _tall, child: const Text('Lưu nháp'))),
+                        Expanded(child: OutlinedButton(onPressed: _canAct ? _saveDraft : null, style: _tall, child: Text(_keepsSchedule ? 'Lưu thay đổi (vẫn hẹn gửi)' : 'Lưu nháp', textAlign: TextAlign.center))),
                         const SizedBox(width: 8),
                         Expanded(child: OutlinedButton(onPressed: _canAct ? _schedule : null, style: _tall, child: const Text('Hẹn giờ…'))),
                       ],

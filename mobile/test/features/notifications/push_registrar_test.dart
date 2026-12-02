@@ -113,4 +113,14 @@ void main() {
 
     await expectLater(r.unregister(), completes);
   });
+
+  test('unregister API lỗi (offline) → vẫn xoá token FCM trên máy để thôi nhận push của tài khoản cũ', () async {
+    final r = registrar();
+    await r.register();
+    api.failWith = Exception('mất mạng');
+
+    await r.unregister();
+
+    expect(client.deleteTokenCalls, 1);
+  });
 }

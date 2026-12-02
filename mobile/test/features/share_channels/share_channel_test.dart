@@ -26,6 +26,10 @@ void main() {
     expect(channel(launchType: 'copy_then_open', urlTemplate: 'zalo://').buildUri('x').toString(), 'zalo://');
   });
 
+  test('buildUri trả null (không ném) khi admin nhập mẫu URL sai cú pháp', () {
+    expect(channel(urlTemplate: 'https://[bad-host/{link}').buildUri('x'), isNull);
+  });
+
   test('buildUri trả null khi không có mẫu URL', () {
     expect(channel(launchType: 'system_share').buildUri('x'), isNull);
   });

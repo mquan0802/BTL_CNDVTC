@@ -334,10 +334,10 @@ class OutboxStore {
       });
 
   /// Thao tác kế tiếp để gửi, đã đánh dấu "đang gửi" và ghi `attempted` xuống đĩa TRƯỚC khi trả về.
-  /// Bỏ qua thao tác đang xung đột — chờ người dùng xử lý (spec G3-7 Mục 4.2, G3-8 Mục 4.2).
-  Future<OutboxOp?> beginSend(String ownerUserId) => _locked(() async {
+  /// Bỏ qua thao tác đang xung đột — chờ người dùng xử lý (spec G3-7 Mục 4.2, G3-8 Mục 4.2) — và các localId trong [skip].
+  Future<OutboxOp?> beginSend(String ownerUserId, {Set<String> skip = const {}}) => _locked(() async {
         for (final op in await pending(ownerUserId)) {
-          if (op.conflict != null) continue;
+          if (op.conflict != null || skip.contains(op.localId)) continue;
           if (_sending.add(op.localId)) {
             final marked = op._with(attempted: true);
             await _store.putAll(Boxes.outbox, {op.localId: marked.toJson()});

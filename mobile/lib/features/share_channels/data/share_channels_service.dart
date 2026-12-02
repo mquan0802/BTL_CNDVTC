@@ -41,11 +41,12 @@ class ShareChannel {
     );
   }
 
-  /// URL cần mở cho [link]; `null` nếu kênh không có mẫu URL.
+  /// URL cần mở cho [link]; `null` nếu kênh không có mẫu URL hoặc mẫu admin nhập sai cú pháp
+  /// (người gọi lùi về share sheet hệ điều hành thay vì văng lỗi).
   Uri? buildUri(String link) {
     final template = urlTemplate;
     if (template == null || template.isEmpty) return null;
-    return Uri.parse(template.replaceAll('{link}', Uri.encodeComponent(link)));
+    return Uri.tryParse(template.replaceAll('{link}', Uri.encodeComponent(link)));
   }
 }
 

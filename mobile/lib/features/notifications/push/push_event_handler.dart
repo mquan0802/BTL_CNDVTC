@@ -23,7 +23,10 @@ class PushEventHandler {
 
   /// Người dùng bấm vào thông báo trên khay → đó là bấm vào MỘT thông báo cụ thể → đã đọc (spec Mục 12).
   /// Không có màn đích thì mở hộp thư, để cú bấm không rơi vào khoảng không.
+  /// Mở màn NGAY, không chờ đánh dấu đã đọc: mạng chậm/mất thì người dùng không phải nhìn màn cũ cả chục giây.
+  /// Huy hiệu làm mới sau khi đánh dấu xong (thành công hay lỗi) để đếm đúng.
   Future<void> handleOpened(PushMessage message) async {
+    _navigate(routeForNotification(message.data) ?? AppRoute.notifications);
     final id = message.data['notificationId'];
     if (id != null && id.isNotEmpty) {
       try {
@@ -33,7 +36,6 @@ class PushEventHandler {
       }
     }
     _refresh();
-    _navigate(routeForNotification(message.data) ?? AppRoute.notifications);
   }
 
   /// App đang mở thì hệ điều hành không hiện lên khay → hiện banner trong app. KHÔNG đánh dấu đã đọc:

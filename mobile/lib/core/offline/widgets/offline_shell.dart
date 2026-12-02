@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../features/bank_listener/data/bank_listener_bridge.dart';
 import '../../../features/bank_listener/domain/bank_listener_setup.dart';
+import '../../../features/notifications/presentation/unread_count_provider.dart';
 import '../../../features/profile/presentation/user_profile_notifier.dart';
 import '../../../features/sync/presentation/sync_status_banner.dart';
 import '../../auth/auth_service.dart';
 import '../../format/formatters.dart';
+import '../../network/dio_client.dart';
 import '../../router/app_router.dart';
 import '../cache/network_status.dart';
 import '../cache/offline_providers.dart';
@@ -34,6 +36,11 @@ class _OfflineShellState extends ConsumerState<OfflineShell> with WidgetsBinding
     _connectivity = ref.read(connectivityChangesProvider).listen((hasConnection) {
       ref.read(deviceOnlineProvider.notifier).set(hasConnection);
       if (hasConnection) {
+        // Mạng máy vừa có lại: hỏi máy chủ ngay thay vì chờ nhịp 20 giây đầu của heartbeat. Thành công thì
+        // `NetworkStatusInterceptor` chuyển online và listener trong build() tự đồng bộ; hỏng thì heartbeat thăm dò tiếp.
+        if (ref.read(networkStatusProvider) == NetworkStatus.offline) {
+          ref.read(dioProvider).get<dynamic>('/health').ignore();
+        }
         _syncAll();
       } else {
         ref.read(networkStatusProvider.notifier).set(NetworkStatus.offline);
@@ -50,7 +57,11 @@ class _OfflineShellState extends ConsumerState<OfflineShell> with WidgetsBinding
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _syncAll();
+    if (state == AppLifecycleState.resumed) {
+      _syncAll();
+      // Push tới lúc app ở nền không đi qua handler trong app — đếm lại huy hiệu chuông.
+      ref.invalidate(unreadCountProvider);
+    }
     // Spec G3-7 Mục 5.2: hẹn giờ thử lại chỉ chạy khi app ở foreground.
     if (state == AppLifecycleState.paused) ref.read(outboxSenderProvider).cancelRetry();
   }

@@ -14,7 +14,7 @@ void main() {
   Future<void> pumpInbox(WidgetTester tester) async {
     final router = GoRouter(routes: [
       GoRoute(path: '/', builder: (_, __) => const NotificationsScreen()),
-      GoRoute(path: '/groups/:id', builder: (_, state) => Text('NHÓM ${state.pathParameters['id']}')),
+      GoRoute(path: '/groups/:id', builder: (_, state) => Scaffold(body: Text('NHÓM ${state.pathParameters['id']}'))),
     ]);
     await tester.pumpWidget(ProviderScope(
       overrides: [notificationsApiProvider.overrideWithValue(api)],
@@ -87,6 +87,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('unread-dot-n1')), findsOneWidget);
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('mất mạng: bấm thông báo vẫn mở nhóm, đánh dấu lỗi chỉ báo SnackBar', (tester) async {
+    api.pagesByCursor = {
+      null: NotificationPage(items: [notification('n1', data: {'groupId': 'g1'})], nextCursor: null),
+    };
+    api.failWith = Exception('mất mạng');
+    await pumpInbox(tester);
+
+    await tester.tap(find.text('Tiêu đề n1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('NHÓM g1'), findsOneWidget);
     expect(find.byType(SnackBar), findsOneWidget);
   });
 

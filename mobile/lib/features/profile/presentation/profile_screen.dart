@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -756,13 +758,35 @@ class ProfileScreen extends ConsumerWidget {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
-              // Huỷ token push TRƯỚC: lệnh huỷ cần JWT, mà signOut() xoá JWT ở cuối. Không bao giờ ném.
-              await ref.read(pushRegistrarProvider).unregister();
-              await ref.read(authServiceProvider).signOut();
-              await ref.read(profileStorageProvider).clear();
-              await ref.read(localStoreProvider).clearAll();
-              ref.invalidate(authStatusProvider);
-              ref.invalidate(userProfileNotifierProvider);
+              // Hộp chờ không đóng được: cho biết app đang làm việc (mất mạng có thể mất vài giây) và chặn
+              // bấm đăng xuất lần nữa.
+              unawaited(showDialog<void>(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => const PopScope(
+                  canPop: false,
+                  child: AlertDialog(
+                    content: Row(
+                      children: [
+                        CircularProgressIndicator(),
+                        SizedBox(width: 16),
+                        Expanded(child: Text('Đang đăng xuất...')),
+                      ],
+                    ),
+                  ),
+                ),
+              ));
+              try {
+                // Huỷ token push TRƯỚC: lệnh huỷ cần JWT, mà signOut() xoá JWT ở cuối. Không bao giờ ném.
+                await ref.read(pushRegistrarProvider).unregister();
+                await ref.read(authServiceProvider).signOut();
+                await ref.read(profileStorageProvider).clear();
+                await ref.read(localStoreProvider).clearAll();
+                ref.invalidate(authStatusProvider);
+                ref.invalidate(userProfileNotifierProvider);
+              } finally {
+                if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+              }
               if (context.mounted) {
                 context.go(AppRoute.login);
               }
@@ -797,6 +821,8 @@ class _EditProfileDialog extends StatefulWidget {
 }
 
 class _EditProfileDialogState extends State<_EditProfileDialog> {
+  static const _maxAvatarBytes = 5 * 1024 * 1024;
+
   late TextEditingController _nameController;
 
   String? _uploadedAvatarUrl;
@@ -855,15 +881,30 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
 
   /// Chỉ chọn ảnh để xem trước — chưa upload lên Cloudinary.
   Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-    );
+    void showError(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBarNow(
+        SnackBar(content: Text(message), backgroundColor: Theme.of(context).colorScheme.error),
+      );
+    }
 
-    if (pickedFile == null) return;
-
-    final bytes = await pickedFile.readAsBytes();
+    final XFile? pickedFile;
+    final Uint8List bytes;
+    try {
+      // Thu nhỏ ngay khi chọn: ảnh gốc của máy ảnh điện thoại thường vượt 5MB.
+      pickedFile = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1024, imageQuality: 80);
+      if (pickedFile == null) return;
+      bytes = await pickedFile.readAsBytes();
+    } catch (e) {
+      // Bị từ chối quyền truy cập ảnh, thư viện ảnh lỗi...
+      showError('Không mở được thư viện ảnh. Hãy kiểm tra quyền truy cập ảnh rồi thử lại.');
+      return;
+    }
+    if (bytes.length > _maxAvatarBytes) {
+      showError('Ảnh vượt quá giới hạn 5MB');
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _pickedImage = pickedFile;
       _pickedImageBytes = bytes;
@@ -874,7 +915,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   Future<String> _uploadImage(XFile file) async {
     final dio = widget.ref.read(dioProvider);
     final bytes = await file.readAsBytes();
-    if (bytes.length > 5 * 1024 * 1024) {
+    if (bytes.length > _maxAvatarBytes) {
       throw Exception('Ảnh vượt quá giới hạn 5MB');
     }
     final formData = FormData.fromMap({
