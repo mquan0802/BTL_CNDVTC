@@ -5,13 +5,16 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
-import { IsNull, LessThan, Repository } from 'typeorm';
+import { IsNull, LessThan, Not, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { env } from 'src/config/env';
 import { RefreshTokenEntity } from './entities/refresh-token.entity';
 import { UserEntity } from './entities/user.entity';
 import { JwtPayload } from './strategies/jwt.strategy';
 import { RefreshJwtPayload } from './strategies/jwt-refresh.strategy';
+
+/** Token vừa bị xoay vẫn đổi được trong khoảng này — phòng phản hồi /auth/refresh bị mất trên đường về. */
+const REFRESH_GRACE_MS = 60_000;
 
 @Injectable()
 export class AuthService {
@@ -41,7 +44,7 @@ export class AuthService {
       user = await this.userRepo.findOne({ where: { email: googleUser.email } });
       if (user) {
         user.googleId = googleUser.sub;
-        user.avatarUrl = googleUser.picture ?? user.avatarUrl;
+        user.avatarUrl = user.avatarUrl ?? googleUser.picture ?? null;
         user = await this.userRepo.save(user);
       } else {
         user = await this.userRepo.save(
@@ -53,12 +56,10 @@ export class AuthService {
           })
         );
       }
-    } else {
-      // Cập nhật avatar nếu đổi
-      if (googleUser.picture && googleUser.picture !== user.avatarUrl) {
-        user.avatarUrl = googleUser.picture;
-        user = await this.userRepo.save(user);
-      }
+    } else if (googleUser.picture && !user.avatarUrl) {
+      // Chỉ lấy ảnh Google khi chưa có ảnh — không đè ảnh người dùng tự chọn.
+      user.avatarUrl = googleUser.picture;
+      user = await this.userRepo.save(user);
     }
 
     this.assertActive(user);
@@ -111,7 +112,11 @@ export class AuthService {
       lock: { mode: 'pessimistic_write' }
     });
 
-    if (!stored || stored.revokedAt !== null || stored.expiresAt < new Date()) {
+    // Chỉ rotation còn đặt revokedAt (đăng xuất / khoá tài khoản XOÁ dòng). Token vừa bị xoay trong
+    // REFRESH_GRACE_MS vẫn đổi được: phản hồi /auth/refresh lần trước có thể đã mất (Render ngủ dậy chậm hơn
+    // timeout của app, 4G chập chờn) — không có cửa sổ này thì lần refresh kế tiếp 401 và người dùng bị đăng xuất.
+    const inGrace = stored?.revokedAt != null && Date.now() - stored.revokedAt.getTime() <= REFRESH_GRACE_MS;
+    if (!stored || (stored.revokedAt !== null && !inGrace) || stored.expiresAt < new Date()) {
       throw new UnauthorizedException('Refresh token đã hết hạn hoặc bị thu hồi');
     }
 
@@ -120,9 +125,11 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token không hợp lệ');
     }
 
-    // Rotation: thu hồi token cũ
-    stored.revokedAt = new Date();
-    await this.refreshTokenRepo.save(stored);
+    // Rotation: thu hồi token cũ (lần đổi trong cửa sổ ân hạn giữ nguyên mốc cũ để cửa sổ không bị kéo dài)
+    if (!inGrace) {
+      stored.revokedAt = new Date();
+      await this.refreshTokenRepo.save(stored);
+    }
 
     return this.issueTokens(user);
   }
@@ -141,13 +148,19 @@ export class AuthService {
     await this.userRepo.save(user);
 
     if (status === 'LOCKED') {
-      await this.refreshTokenRepo.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+      // Xoá (không đặt revokedAt) để cửa sổ ân hạn của rotation không cứu được token nào. Xoá cả device_tokens để
+      // tài khoản bị khoá không còn nhận push.
+      await this.refreshTokenRepo.delete({ userId });
+      await this.userRepo.manager.query(`DELETE FROM device_tokens WHERE user_id = $1`, [userId]);
     }
   }
 
   // ─── Sign-Out ──────────────────────────────────────────────────────────────
 
-  /** Thu hồi một refresh token cụ thể (QT-14). */
+  /**
+   * Thu hồi một refresh token cụ thể (QT-14) — xoá dòng, cùng các token đã bị xoay của user này để chúng không
+   * dùng được trong cửa sổ ân hạn.
+   */
   @Transactional()
   async signOut(rawRefreshToken: string): Promise<void> {
     const hash = this.hashToken(rawRefreshToken);
@@ -157,7 +170,8 @@ export class AuthService {
       where: { id: stored.userId },
       lock: { mode: 'pessimistic_write' }
     });
-    await this.refreshTokenRepo.update({ tokenHash: hash, revokedAt: IsNull() }, { revokedAt: new Date() });
+    await this.refreshTokenRepo.delete({ tokenHash: hash });
+    await this.refreshTokenRepo.delete({ userId: stored.userId, revokedAt: Not(IsNull()) });
   }
 
   /** Thu hồi toàn bộ refresh token của user — đăng xuất mọi thiết bị (Mục 7.1). */
@@ -167,7 +181,7 @@ export class AuthService {
       where: { id: userId },
       lock: { mode: 'pessimistic_write' }
     });
-    await this.refreshTokenRepo.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    await this.refreshTokenRepo.delete({ userId });
   }
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -182,6 +196,10 @@ export class AuthService {
       if (!payload?.sub || !payload.email) {
         throw new Error('Payload thiếu thông tin');
       }
+      // Email chưa xác minh thì không được dùng để gộp vào tài khoản có sẵn cùng email.
+      if (payload.email_verified === false) {
+        throw new UnauthorizedException('Email tài khoản Google chưa được xác minh');
+      }
       return { sub: payload.sub, email: payload.email, name: payload.name, picture: payload.picture };
     } catch (error) {
       // Ghi lý do thật của thư viện (sai audience, hết hạn, lệch giờ…) ở mức warn để lên Better Stack — 401 của bộ lọc
@@ -189,7 +207,9 @@ export class AuthService {
       // hoặc payload (email, tên) vào sau dấu đó, vd. "Invalid token signature: <jwt>".
       const reason = (error instanceof Error ? error.message : String(error)).split(':')[0].trim();
       this.logger.warn(`Google ID Token bị từ chối: ${reason}`);
-      throw new UnauthorizedException('Google ID Token không hợp lệ hoặc đã hết hạn');
+      throw error instanceof UnauthorizedException
+        ? error
+        : new UnauthorizedException('Google ID Token không hợp lệ hoặc đã hết hạn');
     }
   }
 

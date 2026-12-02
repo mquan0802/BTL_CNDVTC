@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { SwaggerDoc } from 'src/shared/utils';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
@@ -22,6 +22,8 @@ export class AuthController {
   @Post('google')
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
+  // Google tự xác thực (không đoán mật khẩu được) nên nới cho Wi-Fi chung / CGNAT nhiều người cùng một IP.
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @SwaggerDoc({ summary: 'Đăng nhập bằng Google ID Token' })
   googleSignIn(@Body() dto: GoogleSignInDto) {
     return this.authService.googleSignIn(dto.idToken);

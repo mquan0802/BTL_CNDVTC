@@ -51,6 +51,18 @@ export interface BuildVietQrParams {
   city?: string;
 }
 
+/**
+ * Tag 59/60 chỉ nhận ASCII: dấu tiếng Việt làm độ dài TLV (đếm theo code unit) lệch với byte thật và CRC tính
+ * sai bảng mã → app ngân hàng báo mã lỗi. Bỏ dấu (NFD rồi xoá dấu kết hợp — với tiếng Việt là U+0300–U+036F), đ/Đ → D, viết hoa.
+ */
+function toQrAscii(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/\p{Mn}/gu, '')
+    .replace(/[đĐ]/g, 'D')
+    .toUpperCase();
+}
+
 export function buildVietQrPayload(p: BuildVietQrParams): string {
   const beneficiaryBank = tlv('00', p.bankBin) + tlv('01', p.accountNumber);
   const merchantAccountInfo =
@@ -64,8 +76,8 @@ export function buildVietQrPayload(p: BuildVietQrParams): string {
     tlv('53', '704') +
     tlv('54', p.amount) +
     tlv('58', 'VN') +
-    tlv('59', p.accountName.slice(0, 25)) +
-    tlv('60', (p.city ?? 'Ha Noi').slice(0, 15)) +
+    tlv('59', toQrAscii(p.accountName).slice(0, 25)) +
+    tlv('60', toQrAscii(p.city ?? 'Ha Noi').slice(0, 15)) +
     tlv('62', additionalData) +
     '6304'; // tag + length của chính trường CRC, giá trị tính ngay dưới
 

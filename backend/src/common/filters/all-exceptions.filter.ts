@@ -7,6 +7,12 @@ import { BusinessException } from '../exceptions/business.exception';
 
 const PG_ERROR_MAP: Record<string, { status: number; errorCode: string; message: string }> = {
   '22P02': { status: HttpStatus.BAD_REQUEST, errorCode: 'INVALID_INPUT', message: 'Định dạng dữ liệu không hợp lệ' },
+  '22003': { status: HttpStatus.BAD_REQUEST, errorCode: 'NUMERIC_OUT_OF_RANGE', message: 'Số tiền quá lớn' },
+  '40P01': {
+    status: HttpStatus.CONFLICT,
+    errorCode: 'DEADLOCK_DETECTED',
+    message: 'Dữ liệu đang được cập nhật, vui lòng thử lại'
+  },
   '23503': {
     status: HttpStatus.BAD_REQUEST,
     errorCode: 'REFERENCE_NOT_FOUND',

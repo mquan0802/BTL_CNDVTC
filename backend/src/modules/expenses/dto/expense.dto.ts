@@ -25,12 +25,13 @@ export { SplitTypeDto } from './split-input.dto';
 
 @ValidatorConstraint({ name: 'isMoneyString', async: false })
 export class IsMoneyStringConstraint implements ValidatorConstraintInterface {
+  // Tối đa 15 chữ số (dưới 1 triệu tỷ VND) — số dài hơn làm tràn decimal khi cộng dồn, ra 500 thay vì 400.
   validate(value: unknown): boolean {
-    return typeof value === 'string' && isValidMoneyString(value);
+    return typeof value === 'string' && value.length <= 15 && isValidMoneyString(value);
   }
 
   defaultMessage(): string {
-    return 'amount must be a valid non-negative integer MoneyString (no decimals, no leading zeros except "0")';
+    return 'amount must be a valid non-negative integer MoneyString (no decimals, no leading zeros except "0", at most 15 digits)';
   }
 }
 

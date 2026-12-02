@@ -340,6 +340,7 @@ export class ExpensesService {
 
     if (touchesBalance) {
       const memberIds = await this.activeMemberIds(expense.groupId);
+      this.assertNoLeftMember(expense, shareEntities, memberIds);
       const payer = dto.paidByMemberId ?? expense.paidByMemberId;
       this.assertPayerIsMember(payer, memberIds);
 
@@ -396,6 +397,7 @@ export class ExpensesService {
     await this.groupsService.assertGroupWritable(expense.groupId);
 
     const shares = await this.shareRepo.find({ where: { expenseId: expense.id } });
+    this.assertNoLeftMember(expense, shares, await this.activeMemberIds(expense.groupId));
     const beforeData = this.toLedgerData(expense, shares);
 
     expense.status = 'DELETED';
@@ -460,6 +462,19 @@ export class ExpensesService {
   private async activeMemberIds(groupId: string): Promise<Set<string>> {
     const members = await this.groupsService.getActiveMembers(groupId);
     return new Set(members.map((m) => m.id));
+  }
+
+  /**
+   * Người rời nhóm phải có số dư 0 lúc rời và không còn cách nào cân lại sau đó. Xoá hoặc đổi số tiền/cách
+   * chia của khoản chi có họ (người trả hoặc người chia) sẽ làm số dư của họ lệch khỏi 0 vĩnh viễn — nên chặn.
+   */
+  private assertNoLeftMember(expense: ExpenseEntity, shares: ExpenseShareEntity[], memberIds: Set<string>): void {
+    if (!memberIds.has(expense.paidByMemberId) || shares.some((s) => !memberIds.has(s.groupMemberId))) {
+      throw new BusinessException(
+        ExpenseErrorCode.EXPENSE_INVOLVES_LEFT_MEMBER,
+        'Khoản chi có thành viên đã rời nhóm nên không thể xoá hoặc sửa số tiền/cách chia.'
+      );
+    }
   }
 
   private assertPayerIsMember(payerId: string, memberIds: Set<string>): void {

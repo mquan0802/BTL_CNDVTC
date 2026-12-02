@@ -198,7 +198,8 @@ export class RecurringService implements OnModuleInit {
     }
     for (const memberId of this.splitMemberIds(rule.defaultSplit)) {
       if (!activeIds.has(memberId)) {
-        throw new BadRequestException(`Thành viên chia tiền ${memberId} không hoạt động trong nhóm`);
+        // Câu này thành lý do tạm dừng và được push cho chủ nhóm — không đưa id thô vào.
+        throw new BadRequestException('Có thành viên trong cách chia đã rời nhóm — hãy sửa cách chia của lịch');
       }
     }
   }
@@ -228,7 +229,11 @@ export class RecurringService implements OnModuleInit {
     const rule = await this.lockRuleForOwner(ruleId, actorUserId);
     await this.groupsService.assertGroupWritable(rule.groupId);
     if (dto.title !== undefined) rule.title = dto.title.trim();
-    if (dto.cadence !== undefined) rule.frequency = dto.cadence;
+    if (dto.cadence !== undefined && dto.cadence !== rule.frequency) {
+      rule.frequency = dto.cadence;
+      // Ngày/tháng gốc cũ thuộc nhịp cũ (vd. ngày tạo của lịch hằng ngày) — neo lại theo kỳ kế tiếp đang hiện.
+      Object.assign(rule, this.schedulePartsOf(rule.nextRunAt));
+    }
     if (dto.nextRunAt !== undefined) {
       rule.nextRunAt = this.parseNextRunAt(dto.nextRunAt);
       Object.assign(rule, this.schedulePartsOf(rule.nextRunAt));

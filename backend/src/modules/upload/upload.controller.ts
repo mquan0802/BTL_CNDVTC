@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Delete,
   HttpCode,
@@ -28,7 +29,7 @@ const imageFileFilter = (
   callback: (error: Error | null, acceptFile: boolean) => void
 ): void => {
   if (!file.mimetype.startsWith('image/')) {
-    callback(new Error('Chỉ chấp nhận file ảnh'), false);
+    callback(new BadRequestException('Chỉ chấp nhận file ảnh'), false);
     return;
   }
 
@@ -68,6 +69,7 @@ export class UploadController {
     }
   })
   uploadOne(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: UserEntity) {
+    if (!file) throw new BadRequestException('Thiếu file ảnh');
     return this.cloudinaryService.uploadImage(file, user.id);
   }
 
@@ -94,6 +96,7 @@ export class UploadController {
     }
   })
   uploadMany(@UploadedFiles() files: Express.Multer.File[], @CurrentUser() user: UserEntity) {
+    if (!files?.length) throw new BadRequestException('Thiếu file ảnh');
     return Promise.all(files.map((file) => this.cloudinaryService.uploadImage(file, user.id)));
   }
 

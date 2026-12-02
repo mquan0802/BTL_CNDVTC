@@ -8,7 +8,8 @@ import { UserEntity } from './user.entity';
  *
  * Xoay vòng (rotation) và thu hồi (QT-14) qua cột `revoked_at`:
  * - NULL = token còn hiệu lực
- * - non-NULL = đã thu hồi (đăng xuất hoặc rotation)
+ * - non-NULL = đã bị rotation thay thế (còn đổi được trong 60 giây ân hạn, xem AuthService.refresh)
+ * Đăng xuất / khoá tài khoản XOÁ dòng chứ không đặt revoked_at.
  */
 @Entity('refresh_tokens')
 export class RefreshTokenEntity {

@@ -40,6 +40,14 @@ describe('buildVietQrPayload', () => {
     expect(buildVietQrPayload(base)).toBe(buildVietQrPayload(base));
   });
 
+  it('tên có dấu tiếng Việt → ASCII viết hoa, độ dài TLV và CRC đúng trên chuỗi ASCII', () => {
+    const payload = buildVietQrPayload({ ...base, accountName: 'Nguyễn Văn An', city: 'Đà Nẵng' });
+    expect(payload).toContain('5913NGUYEN VAN AN');
+    expect(payload).toContain('6007DA NANG');
+    expect(payload).toMatch(/^[\x20-\x7E]+$/);
+    expect(payload.slice(-4)).toBe(crc16CcittFalse(payload.slice(0, -4)));
+  });
+
   it('đổi số tiền thì CRC đổi theo — không phải hằng số dán cứng', () => {
     const a = buildVietQrPayload(base);
     const b = buildVietQrPayload({ ...base, amount: '200000' });
