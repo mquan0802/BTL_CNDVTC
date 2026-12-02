@@ -10,7 +10,9 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/money/money.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/card_back_button.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/safe_dropdown_form_field.dart';
 import '../../../core/widgets/shimmer.dart';
@@ -226,12 +228,22 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   @override
   Widget build(BuildContext context) {
     final lockedToGroup = widget.groupId != null;
+    final page = pageColor(Theme.of(context).colorScheme);
+    final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
+      backgroundColor: page,
       appBar: AppBar(
-        title: Text(_isEditing || _queuedLocalId != null
-            ? 'Sửa khoản chi'
-            : 'Thêm khoản chi'),
+        backgroundColor: page,
+        centerTitle: false,
+        leading: canPop ? const CardBackButton() : null,
+        leadingWidth: 56,
+        titleSpacing: canPop ? 4 : 20,
+        title: Text(
+            _isEditing || _queuedLocalId != null
+                ? 'Sửa khoản chi'
+                : 'Thêm khoản chi',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
         actions: [
           if (_canDelete)
             IconButton(
@@ -410,25 +422,26 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     // Chỉ có một nhóm thì chọn sẵn — không bắt người dùng mở dropdown chỉ để bấm đúng một dòng.
     final groupId = _selectedGroupId ?? (selectable.length == 1 ? selectable.first.id : null);
 
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
+    // Form bên dưới tự có lề ngang — ô chọn nhóm cùng lề để thẳng hàng với các thẻ của form.
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Thuộc nhóm',
-              style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          SafeDropdownFormField<String>(
-            initialValue: groupId,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-            hint: const Text('Chọn nhóm'),
-            items: [
-              for (final g in selectable)
-                DropdownMenuItem(value: g.id, child: Text(g.name)),
-            ],
-            onChanged: _onGroupChanged,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: _section([
+              _label('Thuộc nhóm'),
+              SafeDropdownFormField<String>(
+                initialValue: groupId,
+                decoration: _fieldDecoration(),
+                hint: const Text('Chọn nhóm'),
+                items: [
+                  for (final g in selectable)
+                    DropdownMenuItem(value: g.id, child: Text(g.name)),
+                ],
+                onChanged: _onGroupChanged,
+              ),
+            ]),
           ),
-          const SizedBox(height: 16),
           if (groupId != null)
             Expanded(
               child: AsyncValueView(
@@ -441,7 +454,6 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               ),
             ),
         ],
-      ),
     );
   }
 
@@ -532,21 +544,23 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     final connectivity = ref.watch(connectivityStateProvider);
     final offline = connectivity != ConnectivityState.online;
 
+    final colorScheme = Theme.of(context).colorScheme;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Tên khoản chi',
-              style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          _section([
+          _label('Tên khoản chi',
+              trailing: Text('${_titleController.text.length}/200',
+                  style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant))),
           TextField(
             controller: _titleController,
             maxLength: 200, // MaxLength của DTO máy chủ
-            decoration: const InputDecoration(
+            decoration: _fieldDecoration(
               hintText: 'Ví dụ: Cà phê Túi Mơ To, Homestay...',
-              border: OutlineInputBorder(),
-            ),
+            ).copyWith(counterText: ''),
             onChanged: (_) => setState(() {}),
           ),
           _serverHint(_changeBase?['title'] as String?, _titleController.text,
@@ -574,82 +588,108 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             ),
           ] else ...[
             const SizedBox(height: 16),
-            const Text('Số tiền (VNĐ)',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
+            _label('Số tiền (VNĐ)'),
             TextField(
               key: const Key('expense-amount-field'),
               controller: _amountController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, _noLeadingZeros],
-              decoration: InputDecoration(
-                border: const OutlineInputBorder(),
+              decoration: _fieldDecoration(
                 hintText: 'Ví dụ: 150000',
                 // Gõ 1500000 khó đếm số 0 — đọc lại "= 1.500.000 đ" ngay bên dưới.
                 helperText: _amountController.text.isEmpty
                     ? null
                     : '= ${formatVndForDisplay(_amountController.text)}',
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: tintColor(colorScheme),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text('VNĐ',
+                        style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.primary)),
+                  ),
+                ),
               ),
               onChanged: (_) => setState(() {}),
             ),
             _serverHint(_changeBase?['amount'] as String?, _amountController.text,
                 () => _amountController.text = _changeBase!['amount'] as String),
-            const SizedBox(height: 16),
-            const Text('Người trả tiền',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
+          ],
+          ]),
+          if (!isLocked) ...[
+          _section([
+            _label('Người trả tiền'),
             SafeDropdownFormField<String>(
               initialValue: _selectedPayerMemberId,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
+              decoration: _fieldDecoration(),
               items: [
-                for (final m in group.members)
-                  DropdownMenuItem(value: m.id, child: Text(m.displayName)),
+                for (var i = 0; i < group.members.length; i++)
+                  DropdownMenuItem(
+                    value: group.members[i].id,
+                    // Ô dropdown đo mục theo chiều ngang vô hạn — Row phải co theo nội dung, không Flexible.
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _avatar(group.members[i].displayName, i, radius: 12),
+                        const SizedBox(width: 10),
+                        Text(group.members[i].displayName),
+                      ],
+                    ),
+                  ),
               ],
               onChanged: (value) =>
                   setState(() => _selectedPayerMemberId = value),
             ),
             const SizedBox(height: 16),
-            const Text('Thời điểm chi',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => _pickSpentAt(context),
-              child: Text(_formatSpentAt(_spentAt)),
-            ),
-            const SizedBox(height: 20),
-            const Text('Phương thức chia',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
+            Row(
               children: [
-                for (final method in SplitMethod.values)
-                  ChoiceChip(
-                    label: Text(_splitMethodLabel(method)),
-                    selected: _splitMethod == method,
-                    onSelected: (_) => setState(() => _splitMethod = method),
+                const Expanded(
+                  child: Text('Thời điểm chi',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                ),
+                TextButton.icon(
+                  onPressed: () => _pickSpentAt(context),
+                  style: TextButton.styleFrom(
+                    backgroundColor: tintColor(colorScheme),
+                    foregroundColor: colorScheme.onSurface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.3)),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
+                  icon: Icon(Icons.calendar_today_rounded, size: 14, color: colorScheme.primary),
+                  label: Text(_formatSpentAt(_spentAt)),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
+          ]),
+          _section([
+            _label('Phương thức chia'),
+            _splitMethodSelector(colorScheme),
+            const SizedBox(height: 8),
             _buildSplitInputs(group),
             const SizedBox(height: 8),
             _buildSplitSummary(group, splitPreview!),
+          ]),
           ],
-          _buildCategoryPicker(group),
-          const SizedBox(height: 16),
-          const Text('Mô tả (không bắt buộc)',
-              style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          _section([
+          _label('Mô tả (không bắt buộc)'),
           TextField(
             key: const Key('expense-description-field'),
             controller: _descriptionController,
             maxLines: 3,
             maxLength: 1000,
-            decoration: const InputDecoration(
+            decoration: _fieldDecoration(
               hintText: 'Ghi chú thêm chi tiết cho khoản chi này...',
-              border: OutlineInputBorder(),
-            ),
+            ).copyWith(counterText: ''),
             onChanged: (_) => setState(() {}),
           ),
           _serverHint(
@@ -657,10 +697,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               _descriptionController.text,
               () => _descriptionController.text =
                   (_changeBase!['description'] as String?) ?? ''),
-          const SizedBox(height: 20),
-          const Text('Ảnh hóa đơn (không bắt buộc)',
-              style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          _buildCategoryPicker(group),
+          const SizedBox(height: 16),
+          _label('Ảnh hóa đơn (không bắt buộc)'),
           if (_pickedReceipt != null)
             Stack(
               children: [
@@ -723,7 +762,8 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                 ),
               ),
           ],
-          const SizedBox(height: 24),
+          ]),
+          const SizedBox(height: 8),
           if (_missingFields(isLocked) case final missing when missing.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -779,7 +819,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           SafeDropdownFormField<String?>(
             key: const Key('expense-category-field'),
             initialValue: _categoryId,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
+            decoration: _fieldDecoration(),
             items: [
               const DropdownMenuItem(value: null, child: Text('Không có danh mục')),
               for (final c in categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
@@ -1109,6 +1149,122 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         SplitMethod.exact => 'Tùy chỉnh',
       };
 
+  /// Một khối thẻ trắng của form.
+  Widget _section(List<Widget> children) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: cardDecoration(Theme.of(context).colorScheme),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+      );
+
+  /// Nhãn trường; [trailing] nằm sát phải (vd. bộ đếm ký tự).
+  Widget _label(String text, {Widget? trailing}) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(text,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            ),
+            if (trailing != null) trailing,
+          ],
+        ),
+      );
+
+  /// Ô nhập nền xám nhạt, không viền; viền màu chủ đạo khi đang gõ.
+  InputDecoration _fieldDecoration({String? hintText, String? helperText, Widget? suffixIcon}) {
+    final scheme = Theme.of(context).colorScheme;
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: color),
+        );
+    return InputDecoration(
+      hintText: hintText,
+      helperText: helperText,
+      hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: 0.7), fontSize: 13),
+      filled: true,
+      fillColor: pageColor(scheme),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: border(Colors.transparent),
+      enabledBorder: border(Colors.transparent),
+      focusedBorder: border(scheme.primary),
+      suffixIcon: suffixIcon,
+      suffixIconConstraints: const BoxConstraints(minHeight: 0, minWidth: 0),
+    );
+  }
+
+  Widget _avatar(String name, int index, {double radius = 16}) {
+    final (bg, fg) = avatarColors(index);
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: bg,
+      foregroundColor: fg,
+      child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: radius * 0.85)),
+    );
+  }
+
+  /// Chọn phương thức chia dạng phân đoạn: rãnh xám, ô đang chọn trắng nổi lên kèm dấu tích.
+  Widget _splitMethodSelector(ColorScheme scheme) => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            for (final method in SplitMethod.values)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: _splitMethod == method,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _splitMethod = method),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: _splitMethod == method
+                          ? BoxDecoration(
+                              color: cardColor(scheme),
+                              borderRadius: BorderRadius.circular(9),
+                              boxShadow: [
+                                BoxShadow(
+                                    color: scheme.shadow.withValues(alpha: 0.08),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 1)),
+                              ],
+                            )
+                          : null,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (_splitMethod == method) ...[
+                            Icon(Icons.check_rounded, size: 14, color: scheme.primary),
+                            const SizedBox(width: 4),
+                          ],
+                          Flexible(
+                            child: Text(
+                              _splitMethodLabel(method),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _splitMethod == method ? FontWeight.w700 : FontWeight.w500,
+                                color: _splitMethod == method ? scheme.primary : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
   Widget _buildSplitInputs(GroupDetail group) {
     switch (_splitMethod) {
       case SplitMethod.equal:
@@ -1139,34 +1295,47 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
                 child: Text(allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'),
               ),
             ),
-            for (final m in group.members)
-              CheckboxListTile(
-                title: Text(m.displayName),
-                value: _equalParticipants.contains(m.id),
-                onChanged: (checked) => setState(() {
-                  if (checked == true) {
-                    _equalParticipants.add(m.id);
-                  } else {
-                    _equalParticipants.remove(m.id);
-                  }
-                }),
+            for (final (i, m) in group.members.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                // Material riêng: tileColor/hiệu ứng chạm của ListTile vẽ lên Material gần nhất, không phải thẻ trắng.
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: CheckboxListTile(
+                  secondary: _avatar(m.displayName, i),
+                  title: Text(m.displayName,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                  tileColor: pageColor(Theme.of(context).colorScheme),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  visualDensity: VisualDensity.compact,
+                  value: _equalParticipants.contains(m.id),
+                  onChanged: (checked) => setState(() {
+                    if (checked == true) {
+                      _equalParticipants.add(m.id);
+                    } else {
+                      _equalParticipants.remove(m.id);
+                    }
+                  }),
+                ),
+                ),
               ),
           ],
         );
       case SplitMethod.exact:
         return Column(
           children: [
-            for (final m in group.members)
-              _amountRow(
-                  m.displayName, _controllerFor(_exactControllers, m.id)),
+            for (final (i, m) in group.members.indexed)
+              _amountRow(m.displayName, i,
+                  _controllerFor(_exactControllers, m.id)),
           ],
         );
       case SplitMethod.percentage:
         return Column(
           children: [
-            for (final m in group.members)
-              _percentRow(
-                  m.displayName, _controllerFor(_percentControllers, m.id)),
+            for (final (i, m) in group.members.indexed)
+              _percentRow(m.displayName, i,
+                  _controllerFor(_percentControllers, m.id)),
           ],
         );
     }
@@ -1177,20 +1346,21 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     return pool.putIfAbsent(memberId, () => TextEditingController());
   }
 
-  Widget _amountRow(String name, TextEditingController controller) {
+  Widget _amountRow(String name, int index, TextEditingController controller) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Expanded(child: Text(name)),
+          _avatar(name, index),
+          const SizedBox(width: 10),
+          Expanded(child: Text(name, overflow: TextOverflow.ellipsis)),
           SizedBox(
             width: 120,
             child: TextField(
               controller: controller,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, _noLeadingZeros],
-              decoration: const InputDecoration(
-                  isDense: true, border: OutlineInputBorder()),
+              decoration: _fieldDecoration().copyWith(isDense: true),
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -1199,12 +1369,14 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     );
   }
 
-  Widget _percentRow(String name, TextEditingController controller) {
+  Widget _percentRow(String name, int index, TextEditingController controller) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Expanded(child: Text(name)),
+          _avatar(name, index),
+          const SizedBox(width: 10),
+          Expanded(child: Text(name, overflow: TextOverflow.ellipsis)),
           SizedBox(
             width: 90,
             child: TextField(
@@ -1214,8 +1386,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))
               ],
-              decoration: const InputDecoration(
-                  isDense: true, suffixText: '%', border: OutlineInputBorder()),
+              decoration: _fieldDecoration().copyWith(isDense: true, suffixText: '%'),
               onChanged: (_) => setState(() {}),
             ),
           ),

@@ -524,7 +524,8 @@ void main() {
       await outbox.abortSend((await outbox.beginSend('u1'))!.localId);
       await pump(tester, expenseId: 'e1');
 
-      expect(find.text('A'), findsOneWidget);
+      // Chỉ xét ô nhập — chữ cái đầu trên avatar thành viên cũng có thể là "A".
+      expect(find.widgetWithText(TextField, 'A'), findsOneWidget);
       await tester.enterText(find.byType(TextField).at(0), 'B');
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Lưu thay đổi'));

@@ -34,11 +34,7 @@ class JoinRequestsBanner extends ConsumerWidget {
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => showModalBottomSheet<void>(
-            context: context,
-            isScrollControlled: true,
-            builder: (_) => _JoinRequestsSheet(groupId: groupId),
-          ),
+          onTap: () => showJoinRequestsSheet(context, groupId),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
@@ -56,6 +52,13 @@ class JoinRequestsBanner extends ConsumerWidget {
     );
   }
 }
+
+/// Danh sách người xin vào nhóm để duyệt / từ chối — mở từ banner hoặc từ thông báo GROUP_JOIN_REQUEST.
+Future<void> showJoinRequestsSheet(BuildContext context, String groupId) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _JoinRequestsSheet(groupId: groupId),
+    );
 
 class _JoinRequestsSheet extends ConsumerStatefulWidget {
   const _JoinRequestsSheet({required this.groupId});

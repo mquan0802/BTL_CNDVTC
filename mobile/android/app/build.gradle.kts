@@ -30,6 +30,15 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // CI: AGP không tự nhận ~/.android/debug.keystore trên runner mà sinh khoá ngẫu nhiên mỗi lần build
+            // (SHA-1 lạ → Google Sign-In hỏng). Trỏ thẳng file keystore có SHA-1 đã khai báo trong Firebase.
+            // Máy dev không đặt biến này → giữ keystore mặc định. Mật khẩu/alias giữ mặc định của debug key.
+            System.getenv("ANDROID_DEBUG_KEYSTORE")?.let { storeFile = file(it) }
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

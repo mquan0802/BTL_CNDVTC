@@ -142,6 +142,8 @@ Future<void> _pumpScreen(
   _FakeRecurringService? recurring,
   bool settle = true,
   String? openExpenseId,
+  String? openTarget,
+  String? openTargetId,
 }) async {
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1.0;
@@ -169,7 +171,12 @@ Future<void> _pumpScreen(
         networkStatusProvider.overrideWith(offline ? _OfflineStatus.new : _OnlineStatus.new),
         deviceOnlineProvider.overrideWith(deviceOffline ? _DeviceOffline.new : _DeviceOnline.new),
       ],
-      child: MaterialApp(home: GroupDetailScreen(groupId: detail.id, openExpenseId: openExpenseId)),
+      child: MaterialApp(home: GroupDetailScreen(
+        groupId: detail.id,
+        openExpenseId: openExpenseId,
+        openTarget: openTarget,
+        openTargetId: openTargetId,
+      )),
     ),
   );
   if (settle) await tester.pumpAndSettle();
@@ -214,6 +221,27 @@ void main() {
     Navigator.of(tester.element(find.byType(ExpenseDetailSheet))).pop();
     await tester.pumpAndSettle();
     expect(find.byType(ExpenseDetailSheet), findsNothing);
+  });
+
+  testWidgets('mở từ thông báo kỳ định kỳ đến hạn (open=recurring-run) → tự mở hộp nhập số tiền đúng kỳ', (tester) async {
+    PendingRecurringRun run(String id, String title) => PendingRecurringRun(
+          id: id,
+          ruleId: 'r-$id',
+          groupId: 'g1',
+          title: title,
+          periodKey: 'k',
+          scheduledFor: DateTime.utc(2026, 12, 1),
+          amount: '500000',
+        );
+    await _pumpScreen(
+      tester,
+      detail: groupDetail(members: _members),
+      recurring: _FakeRecurringService(pending: [run('run1', 'Tiền điện'), run('run2', 'Tiền nước')]),
+      openTarget: 'recurring-run',
+      openTargetId: 'run2',
+    );
+
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Tiền nước')), findsOneWidget);
   });
 
   testWidgets('mất mạng, nhóm có dữ liệu cục bộ: lúc đang đọc kho không chớp "chưa có dữ liệu ngoại tuyến"', (tester) async {

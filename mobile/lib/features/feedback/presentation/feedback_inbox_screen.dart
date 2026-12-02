@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/card_back_button.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../domain/feedback.dart';
 import 'feedback_inbox_notifier.dart';
@@ -60,28 +62,55 @@ class _FeedbackInboxScreenState extends ConsumerState<FeedbackInboxScreen> {
     final inbox = ref.watch(provider);
     final tag = _filter.tag;
 
+    final scheme = Theme.of(context).colorScheme;
+    final page = pageColor(scheme);
+    final canPop = Navigator.of(context).canPop();
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Phản hồi người dùng')),
+      backgroundColor: page,
+      appBar: AppBar(
+        backgroundColor: page,
+        centerTitle: true,
+        leading: canPop ? const CardBackButton() : null,
+        leadingWidth: 56,
+        title: const Text('Phản hồi người dùng', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      ),
       body: Column(
         children: [
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(
               children: [
                 for (final rating in <int?>[null, 1, 2, 3, 4, 5])
                   Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(rating == null ? 'Tất cả' : '$rating★'),
+                    padding: const EdgeInsets.only(right: 8),
+                    child: _FilterPill(
                       selected: _filter.rating == rating,
-                      onSelected: (_) => setState(() => _filter = (rating: rating, tag: _filter.tag)),
+                      onTap: () => setState(() => _filter = (rating: rating, tag: _filter.tag)),
+                      child: rating == null
+                          ? const Text('Tất cả')
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('$rating'),
+                                const SizedBox(width: 3),
+                                const Icon(Icons.star_rounded, size: 15, color: Colors.amber),
+                              ],
+                            ),
                     ),
                   ),
-                ActionChip(
-                  avatar: const Icon(Icons.label_outline, size: 18),
-                  label: Text('Nhãn: ${tag == null ? 'Tất cả' : feedbackTagLabel(tag)}'),
-                  onPressed: _pickTag,
+                _FilterPill(
+                  selected: tag != null,
+                  onTap: _pickTag,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.label_outline_rounded, size: 16),
+                      const SizedBox(width: 4),
+                      Text('Nhãn: ${tag == null ? 'Tất cả' : feedbackTagLabel(tag)}'),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -97,7 +126,7 @@ class _FeedbackInboxScreenState extends ConsumerState<FeedbackInboxScreen> {
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(provider.future),
                   child: ListView.builder(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     itemCount: state.items.length + (state.nextCursor == null ? 0 : 1),
                     itemBuilder: (context, index) {
                       if (index == state.items.length) {
@@ -123,6 +152,57 @@ class _FeedbackInboxScreenState extends ConsumerState<FeedbackInboxScreen> {
   }
 }
 
+/// Chip lọc dạng viên thuốc nền trắng; đang chọn thì nền nhạt màu chủ đạo, viền và dấu ✓ màu chủ đạo.
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({required this.selected, required this.onTap, required this.child});
+
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: selected
+          ? BoxDecoration(
+              color: tintColor(scheme),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+            )
+          : cardDecoration(scheme, radius: 20),
+      child: Material(
+        type: MaterialType.transparency,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? scheme.primary : scheme.onSurface,
+              ),
+              child: IconTheme.merge(
+                data: IconThemeData(color: selected ? scheme.primary : scheme.onSurfaceVariant),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selected) ...[const Icon(Icons.check_rounded, size: 16), const SizedBox(width: 4)],
+                    child,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Stars extends StatelessWidget {
   const _Stars(this.rating, {this.size = 18});
 
@@ -131,6 +211,7 @@ class _Stars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final empty = Theme.of(context).colorScheme.outlineVariant;
     return Semantics(
       label: '$rating sao',
       child: ExcludeSemantics(
@@ -138,13 +219,23 @@ class _Stars extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 1; i <= 5; i++)
-              Icon(i <= rating ? Icons.star_rounded : Icons.star_border_rounded, size: size, color: Colors.amber),
+              Icon(Icons.star_rounded, size: size, color: i <= rating ? Colors.amber : empty),
           ],
         ),
       ),
     );
   }
 }
+
+/// Màu (nền, chữ) cho từng nhãn: lỗi màu đỏ, khen ngợi màu xanh lá, còn lại pastel riêng; "Khác" màu xám.
+(Color, Color) _tagColors(ColorScheme scheme, String tag) => switch (tag) {
+      'BUG' => (scheme.error.withValues(alpha: 0.1), scheme.error),
+      'PRAISE' => avatarColors(0),
+      'SLOW' => avatarColors(1),
+      'POOR_UX' => avatarColors(2),
+      'FEATURE_REQUEST' => avatarColors(3),
+      _ => (pageColor(scheme), scheme.onSurfaceVariant),
+    };
 
 class _TagChips extends StatelessWidget {
   const _TagChips(this.tags);
@@ -153,16 +244,27 @@ class _TagChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Wrap(
       spacing: 6,
-      runSpacing: 4,
+      runSpacing: 6,
       children: [
         for (final t in tags)
-          Chip(
-            label: Text(feedbackTagLabel(t)),
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
+          Builder(builder: (context) {
+            final (bg, fg) = _tagColors(scheme, t);
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: fg.withValues(alpha: 0.25)),
+              ),
+              child: Text(
+                feedbackTagLabel(t),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg),
+              ),
+            );
+          }),
       ],
     );
   }
@@ -175,31 +277,62 @@ class _FeedbackCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
+    final scheme = Theme.of(context).colorScheme;
+    final muted = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
     final message = item.message;
-    return Card(
-      child: InkWell(
-        onTap: () => _showDetail(context),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    final name = item.username.trim();
+    final (avatarBg, avatarFg) = avatarColors(0);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DecoratedBox(
+        decoration: cardDecoration(scheme),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _showDetail(context),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Stars(item.rating),
-                  const Spacer(),
-                  Text(formatActivityTime(item.createdAt), style: small),
+                  Row(
+                    children: [
+                      _Stars(item.rating),
+                      const Spacer(),
+                      Text(formatActivityTime(item.createdAt), style: muted),
+                    ],
+                  ),
+                  if (item.tags.isNotEmpty) ...[const SizedBox(height: 10), _TagChips(item.tags)],
+                  if (message != null) ...[
+                    const SizedBox(height: 10),
+                    Text(message, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                  ),
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 12,
+                        backgroundColor: avatarBg,
+                        foregroundColor: avatarFg,
+                        child: Text(
+                          name.isEmpty ? '?' : name[0].toUpperCase(),
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('${item.username} · ${item.email}', overflow: TextOverflow.ellipsis, style: muted),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-              if (item.tags.isNotEmpty) ...[const SizedBox(height: 6), _TagChips(item.tags)],
-              if (message != null) ...[
-                const SizedBox(height: 6),
-                Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
-              ],
-              const SizedBox(height: 6),
-              Text('${item.username} · ${item.email}', style: small),
-            ],
+            ),
           ),
         ),
       ),
@@ -292,8 +425,7 @@ class _FeedbackDetail extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: message == null
-                    ? Text('Người dùng không để lại lời nhắn',
-                        style: muted?.copyWith(fontStyle: FontStyle.italic))
+                    ? Text('Người dùng không để lại lời nhắn', style: muted?.copyWith(fontStyle: FontStyle.italic))
                     : SelectableText(message, style: theme.textTheme.bodyMedium?.copyWith(height: 1.5)),
               ),
             ],

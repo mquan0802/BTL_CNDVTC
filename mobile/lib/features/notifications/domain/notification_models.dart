@@ -137,13 +137,35 @@ const notificationTypeLabels = <String, String>{
 String notificationTypeLabel(String type) => notificationTypeLabels[type] ?? type;
 
 /// Màn mở khi bấm vào một thông báo; `null` = không có màn đích (thông báo hệ thống).
-/// Thông báo khoản chi (có `expenseId`) mở nhóm rồi mở luôn bảng chi tiết khoản đó;
-/// lời mời kết bạn và nhắc nợ xuyên nhóm mở tab Bạn bè.
+/// Thông báo trong nhóm mở trang nhóm rồi mở luôn màn chi tiết của nó (xem [GroupOpenTarget]):
+/// khoản chi, thanh toán, kế hoạch trả nợ, đơn xin vào nhóm, kỳ định kỳ chờ nhập, lịch định kỳ.
+/// Lời mời kết bạn và nhắc nợ xuyên nhóm mở tab Bạn bè.
 String? routeForNotification(Map<String, String> data) {
   if (data['type'] == 'FRIEND_REQUEST' || data['friendId']?.isNotEmpty == true) return AppRoute.friends;
   final groupId = data['groupId'];
   if (groupId == null || groupId.isEmpty) return null;
-  final expenseId = data['expenseId'];
-  if (expenseId != null && expenseId.isNotEmpty) return '${AppRoute.groups}/$groupId?expenseId=$expenseId';
-  return '${AppRoute.groups}/$groupId';
+  final base = '${AppRoute.groups}/$groupId';
+  String? has(String key) => data[key]?.isNotEmpty == true ? Uri.encodeQueryComponent(data[key]!) : null;
+
+  final expenseId = has('expenseId');
+  if (expenseId != null) return '$base?expenseId=$expenseId';
+  final settlementId = has('settlementId');
+  if (settlementId != null) return '$base?open=${GroupOpenTarget.settlement}&id=$settlementId';
+  final runId = has('recurringRunId');
+  if (runId != null) return '$base?open=${GroupOpenTarget.recurringRun}&id=$runId';
+  return switch (data['type']) {
+    'DEBT_REMINDER' => '$base?open=${GroupOpenTarget.settlementPlan}',
+    'GROUP_JOIN_REQUEST' => '$base?open=${GroupOpenTarget.joinRequests}',
+    'RECURRING_RULE_PAUSED' => '$base?open=${GroupOpenTarget.recurringRules}',
+    _ => base,
+  };
+}
+
+/// Giá trị tham số `open` của route chi tiết nhóm — màn con tự mở khi vào nhóm từ thông báo.
+abstract final class GroupOpenTarget {
+  static const settlement = 'settlement';
+  static const settlementPlan = 'settlement-plan';
+  static const joinRequests = 'join-requests';
+  static const recurringRun = 'recurring-run';
+  static const recurringRules = 'recurring-rules';
 }

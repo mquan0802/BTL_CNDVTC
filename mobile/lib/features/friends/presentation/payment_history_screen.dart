@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/card_back_button.dart';
 import '../data/friends_service.dart';
 
 /// Lịch sử thanh toán (nút "Lịch sử" ở tab Bạn bè): mọi thanh toán đã hoàn tất mà mình trả hoặc nhận, ở mọi nhóm và
@@ -59,8 +61,24 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final page = pageColor(scheme);
+    final canPop = Navigator.of(context).canPop();
+    // Danh sách đã xếp mới nhất trước → các khoản cùng ngày nằm liền nhau; gom thành từng nhóm theo ngày.
+    final byDay = <(String, List<FriendPayment>)>[];
+    for (final p in _items) {
+      final day = formatDateForDisplay(p.occurredAt);
+      if (byDay.isEmpty || byDay.last.$1 != day) byDay.add((day, []));
+      byDay.last.$2.add(p);
+    }
     return Scaffold(
-      appBar: AppBar(title: const Text('Lịch sử thanh toán')),
+      backgroundColor: page,
+      appBar: AppBar(
+        backgroundColor: page,
+        centerTitle: true,
+        leading: canPop ? const CardBackButton() : null,
+        leadingWidth: 56,
+        title: const Text('Lịch sử thanh toán', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      ),
       body: _items.isEmpty && _error != null
           ? AppErrorView(failure: _error!, onRetry: () => _load(reset: true))
           : _items.isEmpty && _loading
@@ -85,7 +103,25 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
                               style: TextStyle(color: scheme.onSurfaceVariant),
                             ),
                           ),
-                        for (final p in _items) _PaymentTile(payment: p),
+                        for (final (day, payments) in byDay) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child:
+                                      Text(day, style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onSurface)),
+                                ),
+                                // Đếm trên phần đã tải: ngày cuối danh sách có thể còn giao dịch ở trang sau.
+                                Text(
+                                  '${payments.length} giao dịch',
+                                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                                ),
+                              ],
+                            ),
+                          ),
+                          for (final p in payments) _PaymentTile(payment: p),
+                        ],
                         if (_loading)
                           const Padding(
                             padding: EdgeInsets.all(16),
@@ -111,24 +147,45 @@ class _PaymentTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final p = payment;
     final amount = formatVndForDisplay(p.amount);
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      leading: CircleAvatar(
-        backgroundColor: p.paidByMe ? scheme.errorContainer : scheme.primaryContainer,
-        child: Icon(p.paidByMe ? Icons.north_east_rounded : Icons.south_west_rounded, size: 20),
-      ),
-      title: Text(
-        p.paidByMe ? 'Bạn đã trả ${p.counterpartName}' : '${p.counterpartName} đã trả bạn',
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-      subtitle: Text(
-        '${p.sourceLabel} · ${formatDateForDisplay(p.occurredAt)}',
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Text(
-        p.paidByMe ? '-$amount' : '+$amount',
-        style: TextStyle(fontWeight: FontWeight.w700, color: p.paidByMe ? scheme.error : scheme.primary),
+    // Mình trả: mũi tên đi ra, màu nợ; mình nhận: mũi tên đi vào, màu chủ đạo.
+    final color = p.paidByMe ? scheme.error : scheme.primary;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: cardDecoration(scheme),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.1), shape: BoxShape.circle),
+            child: Icon(p.paidByMe ? Icons.north_east_rounded : Icons.south_west_rounded, size: 20, color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.paidByMe ? 'Bạn đã trả ${p.counterpartName}' : '${p.counterpartName} đã trả bạn',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${p.sourceLabel} · ${formatDateForDisplay(p.occurredAt)}',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            p.paidByMe ? '-$amount' : '+$amount',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: color),
+          ),
+        ],
       ),
     );
   }

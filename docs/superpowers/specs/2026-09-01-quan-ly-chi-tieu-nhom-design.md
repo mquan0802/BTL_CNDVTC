@@ -155,14 +155,15 @@ Lý do dồn cho người trả: họ là người chủ động chi, việc ch�
 
 **Trường hợp trả hộ (Mục 7.4): người trả không nằm trong danh sách chia.** Khi đó người trả không có phần chia nào để nhận phần dư — phần dư dồn cho **người đầu tiên trong danh sách chia**, theo đúng thứ tự dữ liệu gửi lên (cố định, không ngẫu nhiên, để cùng một yêu cầu luôn cho cùng một kết quả). Người này không hề trả tiền nhưng lại gánh thêm 1 vài đồng do làm tròn, nên **giao diện hiển thị khoản chi phải chú thích rõ khoản chênh lệch này** (ví dụ ghi chú nhỏ cạnh phần chia của người đó) để tránh gây hiểu lầm là tính sai.
 
-### 6.4 Bốn kiểu chia tiền
+### 6.4 Ba kiểu chia tiền
 
 | Kiểu | Đầu vào | Kiểm tra hợp lệ |
 | --- | --- | --- |
 | **Chia đều** | Danh sách người tham gia | Ít nhất một người |
 | **Số tiền cụ thể** | Số tiền cho từng người | Tổng phải **bằng đúng** số tiền khoản chi, sai thì báo lỗi |
 | **Theo phần trăm** | Tỷ lệ cho từng người | Tổng phải **bằng đúng 100%**, sai thì báo lỗi; phần dư sau quy đổi dồn cho người trả |
-| **Theo suất** | Số tiền của từng suất (mỗi người nhập số tiền riêng); phần còn lại của tổng tiền về người trả | Tổng số tiền các suất không được lớn hơn tổng tiền |
+
+**Hiện trạng:** Kiểu **Theo suất** (`SHARE`: nhập số tiền từng người, phần còn lại về người trả) đã **bỏ hẳn** ngày 2026-11-24 vì gần như trùng *Số tiền cụ thể*. Migration `RemoveShareSplit` đổi khoản chi cũ sang `EXACT` (phần chia đã lưu vốn cộng đủ tổng), lịch tự động sang `EXACT` (phần còn lại cộng cho người trả), lịch cần xác nhận sang chia đều và **tạm dừng** để chủ nhóm sửa lại; ràng buộc `CHECK` không còn nhận `SHARE`. Mobile vẫn mở được khoản/thao tác chờ cũ kiểu `SHARE` (dạng *Tùy chỉnh*), máy chủ thì trả lỗi nếu gửi lên.
 
 Hệ thống **không tự điều chỉnh** dữ liệu sai. Tổng phần trăm bằng 99% là lỗi đầu vào, phải trả về lỗi cho người dùng, không được im lặng làm tròn.
 
@@ -408,7 +409,7 @@ Không tạo bản ghi `SETTLEMENT` nào, nên không thể lặp lại lỗi đ
 Nhu cầu ghi khoản với bạn bè mà không tạo nhóm (cho mượn, ăn chung lặt vặt) đã làm bằng **nhóm ẩn**, không theo module `PersonalDebts` bên dưới (đặc tả: [2026-11-18-nhom-an-no-ca-nhan-design.md](2026-11-18-nhom-an-no-ca-nhan-design.md), giao diện: [2026-11-19-ban-be-so-no-design.md](2026-11-19-ban-be-so-no-design.md)):
 
 - Mỗi **tập người tham gia** là một nhóm `groups.kind = 'HIDDEN'`, khóa duy nhất `member_key` (các `user_id` sắp tăng dần); tạo ở lần ghi đầu, dùng lại về sau; tập thành viên cố định. Nhóm ẩn **không có chủ nhóm** (mọi người là `MEMBER`), nên các route `@RequireRole(OWNER)` tự trả 403; không rời được, không hiện trong danh sách nhóm.
-- Vì về dữ liệu nó là một nhóm thường, mọi luồng tiền dùng lại nguyên vẹn: 4 kiểu chia, VietQR, cổng lắng nghe, xác nhận 2 bước, nhắc nợ, nhật ký, `LOCKED`, đồng bộ ngoại tuyến; số dư vẫn khép kín theo nhóm (QĐ-1).
+- Vì về dữ liệu nó là một nhóm thường, mọi luồng tiền dùng lại nguyên vẹn: 3 kiểu chia, VietQR, cổng lắng nghe, xác nhận 2 bước, nhắc nợ, nhật ký, `LOCKED`, đồng bộ ngoại tuyến; số dư vẫn khép kín theo nhóm (QĐ-1).
 - API `POST /hidden-groups` (tìm hoặc tạo nhóm ẩn cho một tập bạn bè), `GET /hidden-groups/expenses`, `GET /hidden-groups/debts`. Tab hiển thị tên **"Chi riêng"** (trong code là `debtBook`): thẻ tổng + danh sách khoản chi; trả nợ đi qua màn *Nợ với X* dùng chung với tab Bạn bè (Mục 7.15), trả theo từng nguồn (mỗi nhóm một dòng).
 
 #### Không làm (thay bằng nhóm ẩn ở trên): Module "Đòi nợ cá nhân" ngoài nhóm (Personal Debts)
@@ -931,7 +932,7 @@ Các quy tắc dưới đây phải được thực thi ở **phía máy chủ**
 | QT-15 | Nhắc nợ giới hạn một lần mỗi ngày cho mỗi cặp người. *Hiện thực:* nhắc tay theo cặp (chủ nợ, người nợ) bằng khóa chính `personal_debt_reminders`; lịch nhắc tự động theo (người nợ, nhóm, ngày) bằng `debt_reminder_sends` (Mục 7.5, 7.6) |
 | QT-16 | Khoản chi `LOCKED` vẫn cho sửa mô tả, danh mục và ảnh hóa đơn; mọi lần sửa phải vào nhật ký |
 | QT-17 | Thanh toán không được vượt quá `min(nợ ròng của người được yêu cầu, phần nhóm đang nợ người yêu cầu)`, kiểm tại lúc tạo |
-| QT-18 | Mỗi cặp thành viên trong một nhóm chỉ có tối đa một yêu cầu thanh toán ở trạng thái `PENDING` |
+| QT-18 | Mỗi cặp thành viên trong một nhóm chỉ có tối đa một yêu cầu thanh toán đang mở (`PENDING` hoặc `AWAITING_CONFIRMATION`) |
 | QT-19 | Cập nhật khoản chi phải kèm số phiên bản đúng, sai phiên bản thì từ chối |
 | QT-20 | Chủ nhóm không thể rời nhóm khi chưa chuyển quyền cho thành viên khác |
 | QT-22 | Không thể tạo thanh toán khi thiết bị đang ngoại tuyến |
@@ -1039,7 +1040,7 @@ Rẻ để viết, giá trị cao nhất. Các ca bắt buộc:
 - Chia đều cho 1 người → toàn bộ số tiền.
 - Chia theo phần trăm với tổng 99% → **báo lỗi**, không tự làm tròn.
 - Chia theo số tiền cụ thể lệch tổng → **báo lỗi**.
-- Chia theo suất với trọng số không đều → phân bổ đúng tỷ lệ, phần dư về người trả.
+- Gửi kiểu chia `SHARE` (đã bỏ) → báo lỗi `INVALID_SPLIT`.
 - Netting với A→B→C như ví dụ đề bài → đúng **một** giao dịch A→C.
 - Netting nhóm 6 người số dư lẫn lộn → số giao dịch **≤ n−1**.
 - Netting khi mọi số dư bằng 0 → không sinh giao dịch nào.
@@ -1088,7 +1089,7 @@ Rẻ để viết, giá trị cao nhất. Các ca bắt buộc:
 
 Chín kịch bản viết sẵn, chạy lại đầy đủ trước buổi bảo vệ. Kịch bản 3, 4 và 8 cần **hai máy Android thật** đã cấp quyền đọc thông báo và một tài khoản ngân hàng thật:
 
-1. Nhóm du lịch 4 người, 6 khoản chi với đủ 4 kiểu chia, cân bằng công nợ bằng gợi ý tối ưu.
+1. Nhóm du lịch 4 người, 6 khoản chi với đủ 3 kiểu chia, cân bằng công nợ bằng gợi ý tối ưu.
 2. Nhóm ở trọ với chi tiêu định kỳ tiền điện cần xác nhận số tiền.
 3. **A quét VietQR trên màn hình B bằng app ngân hàng thật, chuyển 2.000đ.** Thông báo hiện trên máy B, vài giây sau thanh toán tự chuyển `COMPLETED` và số dư cập nhật — **không ai gõ gì**. Chạy tiếp một lần nữa với số tiền **thiếu** để thấy hệ thống ghi đúng số thực nhận.
 4. Dùng Postman: sửa một byte trong thân yêu cầu mà giữ nguyên chữ ký → `401`, và `WEBHOOK_EVENT` **vẫn ghi lại** yêu cầu giả mạo; gửi lại đúng một yêu cầu hợp lệ cũ → `200` nhưng số dư **không đổi**; lấy yêu cầu cũ sửa `X-Timestamp` thành giờ hiện tại → `401` ngay ở lớp chữ ký.
@@ -1148,7 +1149,7 @@ Các nội dung sau nằm ngoài phạm vi triển khai nhưng nên được tr�
 
 | Mục | Trạng thái | Ghi chú |
 | --- | --- | --- |
-| 6. Lõi số dư, 4 kiểu chia, tối ưu thanh toán | Đã làm | Số dư cộng bằng SQL trên `decimal`, không lưu |
+| 6. Lõi số dư, 3 kiểu chia, tối ưu thanh toán | Đã làm | Số dư cộng bằng SQL trên `decimal`, không lưu |
 | 7.1 Xác thực | Đã làm | + giới hạn đăng nhập 10 lần/phút. Thiếu nút đăng xuất mọi thiết bị |
 | 7.2 Kết bạn, mời vào nhóm | Đã làm | Duyệt theo cấu hình nhóm, không theo loại lời mời; chưa quét QR trong ứng dụng |
 | 7.3 Nhãn nhóm | Đã làm | Từ 2026-11-24: chọn nhãn khi tạo nhóm ("Loại nhóm"), gắn/gỡ có nút Lưu, quản lý (xóa hẳn) riêng, lọc bằng dropdown. Chưa dùng biểu tượng, chưa đổi tên/màu |

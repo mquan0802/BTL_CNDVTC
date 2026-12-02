@@ -20,13 +20,18 @@ import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/shimmer.dart';
 import '../../balances/presentation/balances_tab.dart';
 import '../../balances/presentation/pending_banner.dart';
+import '../../balances/presentation/settlement_detail_screen.dart';
 import '../../balances/presentation/settlement_plan_screen.dart';
 import '../../expenses/data/expenses_service.dart';
 import '../../expenses/domain/debt_label.dart';
 import '../../expenses/presentation/expense_detail_sheet.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../../recurring/presentation/debt_reminder_screen.dart';
+import '../../notifications/domain/notification_models.dart';
+import '../../recurring/data/recurring_service.dart';
+import '../../recurring/domain/recurring_models.dart';
 import '../../recurring/presentation/recurring_pending_banner.dart';
+import '../../recurring/presentation/recurring_rules_screen.dart';
 import '../../search/data/expense_search_service.dart';
 import '../../search/presentation/expense_filter_sheet.dart';
 import '../../sync/presentation/conflict_screen.dart';
@@ -42,12 +47,16 @@ import 'queued_expense_sheet.dart';
 /// thành viên nên tô màu ổn định theo vị trí trong danh sách.
 
 class GroupDetailScreen extends ConsumerWidget {
-  const GroupDetailScreen({required this.groupId, this.openExpenseId, super.key});
+  const GroupDetailScreen({required this.groupId, this.openExpenseId, this.openTarget, this.openTargetId, super.key});
 
   final String groupId;
 
   /// Mở từ thông báo khoản chi: có khoản này trong dữ liệu nhóm thì tự mở bảng chi tiết của nó.
   final String? openExpenseId;
+
+  /// Mở từ thông báo khác: một giá trị [GroupOpenTarget] (+ [openTargetId] nếu cần) — tự mở màn con đó một lần.
+  final String? openTarget;
+  final String? openTargetId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,10 +70,13 @@ class GroupDetailScreen extends ConsumerWidget {
     final serverDown = ref.watch(networkStatusProvider) == NetworkStatus.offline;
     final syncFailed = ref.watch(groupSyncMetaProvider(groupId)).value?.lastSyncFailed ?? false;
     final engine = ref.read(groupSyncEngineProvider);
+    final page = pageColor(Theme.of(context).colorScheme);
 
     return Scaffold(
+      backgroundColor: page,
       // AppBar nằm ở Scaffold ngoài để không cuộn theo danh sách bên dưới.
       appBar: AppBar(
+        backgroundColor: page,
         title: Text(group?.name ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           // Nhóm ẩn (Sổ nợ): không đổi tên, không rời, không lưu trữ — backend cũng chặn.
@@ -94,7 +106,12 @@ class GroupDetailScreen extends ConsumerWidget {
               ),
       ),
       body: group != null
-          ? _GroupDetailBody(group: group, openExpenseId: openExpenseId)
+          ? _OpenTargetOnce(
+              group: group,
+              target: openTarget,
+              id: openTargetId,
+              child: _GroupDetailBody(group: group, openExpenseId: openExpenseId),
+            )
           : !storeLoaded
               ? const _GroupDetailSkeleton()
               : deviceOffline
@@ -131,6 +148,61 @@ class GroupDetailScreen extends ConsumerWidget {
                           : const _GroupDetailSkeleton(),
     );
   }
+}
+
+/// Vào nhóm từ thông báo: dữ liệu nhóm có rồi thì mở màn con [target] đúng một lần (quay lại thì ở trang nhóm).
+/// Mục không còn (kỳ định kỳ đã xử lý, không phải trưởng nhóm…) thì chỉ ở lại trang nhóm.
+class _OpenTargetOnce extends ConsumerStatefulWidget {
+  const _OpenTargetOnce({required this.group, required this.target, required this.id, required this.child});
+
+  final GroupDetail group;
+  final String? target;
+  final String? id;
+  final Widget child;
+
+  @override
+  ConsumerState<_OpenTargetOnce> createState() => _OpenTargetOnceState();
+}
+
+class _OpenTargetOnceState extends ConsumerState<_OpenTargetOnce> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.target != null) WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+  }
+
+  Future<void> _open() async {
+    if (!mounted) return;
+    final group = widget.group;
+    final id = widget.id;
+    Future<void> push(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    switch (widget.target) {
+      case GroupOpenTarget.settlement when id != null:
+        await push(SettlementDetailScreen(group: group, settlementId: id));
+      case GroupOpenTarget.settlementPlan:
+        await push(SettlementPlanScreen(group: group));
+      case GroupOpenTarget.joinRequests when group.isOwner:
+        await showJoinRequestsSheet(context, group.id);
+      case GroupOpenTarget.recurringRules:
+        await push(RecurringRulesScreen(group: group));
+      case GroupOpenTarget.recurringRun when id != null:
+        // Provider autoDispose: giữ một listener tới khi có kết quả, kẻo bị huỷ giữa chừng.
+        final sub = ref.listenManual(pendingRecurringRunsProvider.future, (_, __) {});
+        List<PendingRecurringRun> runs;
+        try {
+          runs = await sub.read();
+        } catch (_) {
+          runs = const [];
+        } finally {
+          sub.close();
+        }
+        final run = runs.where((r) => r.id == id).firstOrNullSafe();
+        if (run != null && mounted) await resolvePendingRecurringRun(context, ref, run);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Khung màn Chi tiết nhóm khi chưa có dữ liệu — khớp bố cục thật (thẻ tổng,
@@ -220,7 +292,7 @@ class _GroupDetailBody extends ConsumerWidget {
                         _ActionTile(
                           icon: Icons.add_rounded,
                           label: 'Thêm chi',
-                          style: _ActionTileStyle.filled,
+                          highlighted: true,
                           onTap: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
                             if (result is ExpenseChangeResult) ref.read(groupSyncEngineProvider).refresh(group.id);
                           }),
@@ -230,7 +302,6 @@ class _GroupDetailBody extends ConsumerWidget {
                       _ActionTile(
                         icon: Icons.qr_code_2_rounded,
                         label: 'Giải quyết nợ',
-                        style: _ActionTileStyle.tinted,
                         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                           builder: (_) => SettlementPlanScreen(group: group),
                         )),
@@ -240,7 +311,6 @@ class _GroupDetailBody extends ConsumerWidget {
                       _ActionTile(
                         icon: Icons.notifications_none_rounded,
                         label: 'Nhắc nợ',
-                        style: _ActionTileStyle.outlined,
                         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                           builder: (_) => DebtReminderScreen(groupId: group.id, groupName: group.name),
                         )),
@@ -258,24 +328,45 @@ class _GroupDetailBody extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: TabBar(
-                // 3 tab chia đều cả chiều ngang; đệm nhỏ để "Khoản chi (123)" vẫn vừa máy hẹp.
-                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                labelColor: colorScheme.primary,
-                unselectedLabelColor: colorScheme.onSurfaceVariant,
-                indicatorColor: BrandColors.of(context).fill,
-                tabs: [
-                  Tab(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(finance != null ? 'Khoản chi (${finance.expenseCount})' : 'Khoản chi'),
-                    ),
+              // Thanh tab dạng phân đoạn: rãnh xám, tab đang chọn là viên trắng nổi lên.
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: TabBar(
+                  // 3 tab chia đều cả chiều ngang; đệm nhỏ để "Khoản chi (123)" vẫn vừa máy hẹp.
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  labelColor: colorScheme.onSurface,
+                  unselectedLabelColor: colorScheme.onSurfaceVariant,
+                  labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  dividerHeight: 0,
+                  splashBorderRadius: BorderRadius.circular(9),
+                  indicator: BoxDecoration(
+                    color: cardColor(colorScheme),
+                    borderRadius: BorderRadius.circular(9),
+                    boxShadow: [
+                      BoxShadow(color: colorScheme.shadow.withValues(alpha: 0.08), blurRadius: 4, offset: const Offset(0, 1)),
+                    ],
                   ),
-                  const Tab(text: 'Số dư'),
-                  const Tab(text: 'Nhật ký'),
-                ],
+                  tabs: [
+                    Tab(
+                      height: 32,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(finance != null ? 'Khoản chi (${finance.expenseCount})' : 'Khoản chi'),
+                      ),
+                    ),
+                    const Tab(height: 32, text: 'Số dư'),
+                    const Tab(height: 32, text: 'Nhật ký'),
+                  ],
+                ),
               ),
             ),
+            const SizedBox(height: 4),
             Expanded(
               child: TabBarView(
                 children: [
@@ -292,59 +383,65 @@ class _GroupDetailBody extends ConsumerWidget {
   }
 }
 
-enum _ActionTileStyle { filled, tinted, outlined }
-
-/// Nút thao tác dạng thẻ: icon phía trên, nhãn bên dưới, chiều cao cố định để 3 nút bằng nhau.
+/// Nút thao tác dạng thẻ (cùng kiểu Trang chủ): nút chính tô màu chủ đạo, icon trong vòng tròn mờ; nút phụ là
+/// thẻ trắng, icon màu chủ đạo trong ô vuông nhạt. Chiều cao cố định để 3 nút bằng nhau.
 class _ActionTile extends StatelessWidget {
   const _ActionTile({
     required this.icon,
     required this.label,
-    required this.style,
     required this.onTap,
+    this.highlighted = false,
   });
 
   final IconData icon;
   final String label;
-  final _ActionTileStyle style;
   final VoidCallback onTap;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-
-    final (Color background, Color foreground, Color border) = switch (style) {
-      _ActionTileStyle.filled => (BrandColors.of(context).fill, BrandColors.of(context).onFill, BrandColors.of(context).fill),
-      _ActionTileStyle.tinted => (
-          colorScheme.primary.withValues(alpha: 0.08),
-          colorScheme.primary,
-          colorScheme.primary.withValues(alpha: 0.25),
-        ),
-      _ActionTileStyle.outlined => (colorScheme.surface, colorScheme.onSurface, colorScheme.outlineVariant),
-    };
+    final brand = BrandColors.of(context);
+    final fg = highlighted ? brand.onFill : colorScheme.onSurface;
 
     return Expanded(
-      child: Material(
-        color: background,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            height: 68,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: foreground, size: 22),
-                const SizedBox(height: 6),
-                Text(
-                  label,
-                  style: TextStyle(color: foreground, fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-              ],
+      child: DecoratedBox(
+        decoration: highlighted
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [BoxShadow(color: brand.fill.withValues(alpha: 0.22), blurRadius: 12, offset: const Offset(0, 4))],
+              )
+            : cardDecoration(colorScheme),
+        child: Material(
+          color: highlighted ? brand.fill : cardColor(colorScheme),
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: 76,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: highlighted ? brand.onFill.withValues(alpha: 0.18) : tintColor(colorScheme),
+                      shape: highlighted ? BoxShape.circle : BoxShape.rectangle,
+                      borderRadius: highlighted ? null : BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, color: highlighted ? brand.onFill : colorScheme.primary, size: 18),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -975,9 +1072,7 @@ class _ExpenseRow extends ConsumerWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(16),
+        decoration: cardDecoration(colorScheme).copyWith(
           border: dead || conflict ? Border.all(color: colorScheme.error) : null,
         ),
         child: Row(

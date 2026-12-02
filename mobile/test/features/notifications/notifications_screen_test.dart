@@ -128,6 +128,23 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
+  testWidgets('lọc "Chưa đọc" chỉ còn thông báo chưa đọc; "Tất cả" hiện lại đủ', (tester) async {
+    api.unread = 1;
+    api.pagesByCursor = {
+      null: NotificationPage(items: [notification('n1'), notification('n2', read: true)], nextCursor: null),
+    };
+    await pumpInbox(tester);
+
+    await tester.tap(find.text('Chưa đọc'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tiêu đề n1'), findsOneWidget);
+    expect(find.text('Tiêu đề n2'), findsNothing);
+
+    await tester.tap(find.text('Tất cả'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tiêu đề n2'), findsOneWidget);
+  });
+
   testWidgets('hộp thư rỗng → câu báo rõ ràng', (tester) async {
     await pumpInbox(tester);
 

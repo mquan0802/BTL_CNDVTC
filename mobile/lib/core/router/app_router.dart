@@ -121,7 +121,26 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => GroupDetailScreen(
               groupId: state.pathParameters['id']!,
               openExpenseId: state.uri.queryParameters['expenseId'],
+              openTarget: state.uri.queryParameters['open'],
+              openTargetId: state.uri.queryParameters['id'],
             ),
+          ),
+
+          // Hai màn dưới mở chi tiết nhóm ('/groups/:id', trong shell) nên phải nằm TRONG shell:
+          // đặt ngoài shell rồi push route trong shell → go_router dựng trang shell thứ hai cùng
+          // pageKey (ValueKey(route.hashCode)) → assert '!keyReservation.contains(key)' của Navigator.
+          // ── Hộp thư thông báo ──
+          GoRoute(
+            path: AppRoute.notifications,
+            name: 'notifications',
+            builder: (context, state) => const NotificationsScreen(),
+          ),
+
+          // ── Bạn cần trả: người mình đang nợ trên mọi nhóm (spec 2026-11-14) ──
+          GoRoute(
+            path: AppRoute.payables,
+            name: 'payables',
+            builder: (context, state) => const PayablesScreen(),
           ),
         ],
       ),
@@ -164,20 +183,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           conflictLocalId: state.uri.queryParameters['conflictLocalId'],
           compensateLocalId: state.uri.queryParameters['compensateLocalId'],
         ),
-      ),
-
-      // ── Hộp thư thông báo (ngoài shell, có nút quay lại) ──
-      GoRoute(
-        path: AppRoute.notifications,
-        name: 'notifications',
-        builder: (context, state) => const NotificationsScreen(),
-      ),
-
-      // ── Bạn cần trả: người mình đang nợ trên mọi nhóm (spec 2026-11-14) ──
-      GoRoute(
-        path: AppRoute.payables,
-        name: 'payables',
-        builder: (context, state) => const PayablesScreen(),
       ),
 
       // ── Trạng thái đồng bộ: thao tác chờ, đang gửi, xung đột (G3-8) ──

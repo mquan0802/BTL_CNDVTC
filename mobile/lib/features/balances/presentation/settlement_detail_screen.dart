@@ -6,6 +6,8 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/card_back_button.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/balances_service.dart';
@@ -46,8 +48,17 @@ class SettlementDetailScreen extends ConsumerWidget {
     final detailAsync = ref.watch(settlementDetailProvider(settlementId));
     final scheme = Theme.of(context).colorScheme;
 
+    final page = pageColor(scheme);
+    final canPop = Navigator.of(context).canPop();
     return Scaffold(
-      appBar: AppBar(title: const Text('Chi tiết thanh toán')),
+      backgroundColor: page,
+      appBar: AppBar(
+        backgroundColor: page,
+        centerTitle: true,
+        leading: canPop ? const CardBackButton() : null,
+        leadingWidth: 56,
+        title: const Text('Chi tiết thanh toán', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      ),
       body: detailAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(child: Text('Không tải được: ${userMessage(err)}')),
@@ -134,48 +145,92 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     final service = ref.read(balancesServiceProvider);
     final warnings = ref.watch(settlementBankWarningsProvider(detail.id)).value ?? 0;
 
+    final members = widget.group.members;
+    // Màu avatar theo vị trí thành viên trong nhóm — trùng màu với avatar người đó ở tab Số dư.
+    (Color, Color) colorsOf(String memberId) => avatarColors(members.indexWhere((m) => m.id == memberId).clamp(0, 99));
+    final infoRows = [
+      if (detail.actualAmount != null && detail.actualAmount != detail.amount)
+        _InfoRow(
+            icon: Icons.account_balance_wallet_outlined,
+            label: 'Thực nhận',
+            value: formatVndForDisplay(detail.actualAmount!)),
+      _InfoRow(
+        icon: Icons.credit_card_rounded,
+        label: 'Phương thức',
+        value: detail.paymentMethod == 'GATEWAY' ? 'VietQR' : 'Thủ công',
+      ),
+      _InfoRow(icon: Icons.schedule_rounded, label: 'Tạo lúc', value: formatDateTimeForDisplay(detail.createdAt)),
+      if (detail.confirmedAt != null)
+        _InfoRow(
+          icon: Icons.check_circle_outline_rounded,
+          label: 'Hoàn tất lúc',
+          value: formatDateTimeForDisplay(detail.confirmedAt!),
+        ),
+    ];
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Thẻ chính: trạng thái, số tiền, ai chuyển → ai nhận.
           Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: scheme.outlineVariant),
-            ),
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+            decoration: cardDecoration(scheme, radius: 20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _StatusPill(status: detail.status, label: widget.statusLabel),
+                const SizedBox(height: 12),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    formatVndForDisplay(detail.amount),
+                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                ),
                 Row(
                   children: [
                     Expanded(
-                        child: Text(widget.nameOf(detail.payerMemberId),
-                            style: const TextStyle(fontWeight: FontWeight.w600))),
-                    Icon(Icons.arrow_forward_rounded, size: 18, color: scheme.onSurfaceVariant),
+                      child: _Party(
+                        role: 'NGƯỜI CHUYỂN',
+                        name: widget.nameOf(detail.payerMemberId),
+                        colors: colorsOf(detail.payerMemberId),
+                      ),
+                    ),
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(color: pageColor(scheme), shape: BoxShape.circle),
+                      child: Icon(Icons.arrow_forward_rounded, size: 18, color: scheme.onSurfaceVariant),
+                    ),
                     Expanded(
-                      child: Text(
-                        widget.nameOf(detail.payeeMemberId),
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      child: _Party(
+                        role: 'NGƯỜI NHẬN',
+                        name: widget.nameOf(detail.payeeMemberId),
+                        colors: colorsOf(detail.payeeMemberId),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(formatVndForDisplay(detail.amount),
-                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text(widget.statusLabel, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 12),
-                if (detail.actualAmount != null && detail.actualAmount != detail.amount)
-                  _InfoRow(label: 'Thực nhận', value: formatVndForDisplay(detail.actualAmount!)),
-                _InfoRow(label: 'Phương thức', value: detail.paymentMethod == 'GATEWAY' ? 'VietQR' : 'Thủ công'),
-                _InfoRow(label: 'Tạo lúc', value: formatDateTimeForDisplay(detail.createdAt)),
-                if (detail.confirmedAt != null)
-                  _InfoRow(label: 'Hoàn tất lúc', value: formatDateTimeForDisplay(detail.confirmedAt!)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Thẻ thông tin: mỗi dòng một ô icon nhạt + nhãn + giá trị, kẻ ngăn giữa các dòng.
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: cardDecoration(scheme, radius: 20),
+            child: Column(
+              children: [
+                for (var i = 0; i < infoRows.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                  infoRows[i],
+                ],
               ],
             ),
           ),
@@ -287,9 +342,80 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
+/// Nhãn trạng thái dạng viên thuốc: hoàn tất màu chủ đạo, đang chờ màu hổ phách, từ chối/hủy màu lỗi.
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.status, required this.label});
 
+  final String status;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (icon, fg, bg) = switch (status) {
+      'COMPLETED' => (Icons.check_circle_rounded, scheme.primary, tintColor(scheme)),
+      'REJECTED' || 'CANCELLED' => (Icons.cancel_rounded, scheme.error, scheme.error.withValues(alpha: 0.1)),
+      _ => (Icons.schedule_rounded, avatarColors(1).$2, avatarColors(1).$1),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: fg),
+          const SizedBox(width: 6),
+          Flexible(child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg))),
+        ],
+      ),
+    );
+  }
+}
+
+/// Một bên của thanh toán: avatar chữ cái đầu, vai trò (chữ hoa nhỏ), tên.
+class _Party extends StatelessWidget {
+  const _Party({required this.role, required this.name, required this.colors});
+
+  final String role;
+  final String name;
+  final (Color, Color) colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        CircleAvatar(
+          radius: 22,
+          backgroundColor: colors.$1,
+          foregroundColor: colors.$2,
+          child: Text(
+            name.isEmpty ? '?' : name[0].toUpperCase(),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          role,
+          style: TextStyle(fontSize: 11, letterSpacing: 0.4, color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+        ),
+      ],
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
   final String label;
   final String value;
 
@@ -297,12 +423,25 @@ class _InfoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          Text(label, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
-          const Spacer(),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: pageColor(scheme), borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(width: 12),
+          Text(label, style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
     );

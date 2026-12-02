@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../features/notifications/presentation/notification_bell.dart';
+import '../theme/app_theme.dart';
 
 /// Header chung cho 4 tab chính: [leading] tuỳ chọn, tiêu đề lớn, [actions] dạng icon, chuông thông báo cuối.
 /// Tiêu đề tự cắt khi chật (máy hẹp, chữ phóng to) để các nút bên phải luôn đủ chỗ.
@@ -32,7 +33,8 @@ class TabHeader extends StatelessWidget {
             ),
           ),
           for (final action in actions) ...[action, const SizedBox(width: 8)],
-          const NotificationBell(),
+          // Chuông trong ô tròn nền trắng, nổi lên nền trang như các thẻ.
+          DecoratedBox(decoration: cardDecoration(colorScheme, radius: 20), child: const NotificationBell()),
         ],
       ),
     );

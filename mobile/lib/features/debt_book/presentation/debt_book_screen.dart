@@ -8,6 +8,7 @@ import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/tab_header.dart';
 import '../../../core/offline/cache/sync_models.dart';
 import '../../../core/offline/queue/outbox_store.dart';
@@ -192,7 +193,7 @@ class _DebtBookScreenState extends ConsumerState<DebtBookScreen> {
     }
 
     return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLowest,
+      backgroundColor: pageColor(colorScheme),
       floatingActionButton: FloatingActionButton(
         heroTag: 'debt-book-fab',
         tooltip: 'Ghi khoản',
@@ -226,26 +227,46 @@ class _DebtBookScreenState extends ConsumerState<DebtBookScreen> {
                       const SizedBox(height: 16),
                       Row(
                         children: [
+                          // Ô tìm dạng viên thuốc nền trắng, không viền — nổi lên nền trang bằng bóng nhẹ như các thẻ.
                           Expanded(
-                            child: TextField(
-                              onChanged: _onSearchChanged,
-                              textInputAction: TextInputAction.search,
-                              decoration: InputDecoration(
-                                hintText: 'Tìm theo tên khoản chi',
-                                prefixIcon: const Icon(Icons.search_rounded),
-                                isDense: true,
-                                filled: true,
-                                fillColor: colorScheme.surface,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                            child: DecoratedBox(
+                              decoration: cardDecoration(colorScheme, radius: 24),
+                              child: TextField(
+                                onChanged: _onSearchChanged,
+                                textInputAction: TextInputAction.search,
+                                decoration: InputDecoration(
+                                  hintText: 'Tìm theo tên khoản chi',
+                                  hintStyle: TextStyle(color: colorScheme.onSurfaceVariant),
+                                  prefixIcon: Icon(Icons.search_rounded, color: colorScheme.onSurfaceVariant),
+                                  isDense: true,
+                                  filled: true,
+                                  fillColor: cardColor(colorScheme),
+                                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(24),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          IconButton.outlined(
-                            tooltip: 'Lọc',
-                            isSelected: _filter.hasConditions,
-                            onPressed: _openFilterSheet,
-                            icon: const Icon(Icons.tune_rounded),
+                          const SizedBox(width: 10),
+                          // Nút lọc tròn nền trắng; đang lọc thì nền nhạt màu chủ đạo, icon màu chủ đạo.
+                          DecoratedBox(
+                            decoration: cardDecoration(colorScheme, radius: 24),
+                            child: IconButton(
+                              tooltip: 'Lọc',
+                              isSelected: _filter.hasConditions,
+                              onPressed: _openFilterSheet,
+                              style: IconButton.styleFrom(
+                                fixedSize: const Size(48, 48),
+                                backgroundColor:
+                                    _filter.hasConditions ? tintColor(colorScheme) : cardColor(colorScheme),
+                                foregroundColor: colorScheme.onSurface,
+                              ),
+                              icon: const Icon(Icons.tune_rounded),
+                              selectedIcon: Icon(Icons.tune_rounded, color: colorScheme.primary),
+                            ),
                           ),
                         ],
                       ),
@@ -405,50 +426,50 @@ class _DebtFigureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(
+    return DecoratedBox(
+      decoration: cardDecoration(scheme),
+      child: Material(
+        type: MaterialType.transparency,
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: scheme.onSurface),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  formatVndForDisplay(amount.toString()),
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                caption,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-              ),
-            ],
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatVndForDisplay(amount.toString()),
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  caption,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -456,7 +477,8 @@ class _DebtFigureCard extends StatelessWidget {
   }
 }
 
-/// Một khoản chia nhiều dòng: tên + số tiền; những người cùng khoản; ai trả (phần của mình) + ngày chi.
+/// Thẻ một khoản: ô icon + tên + số tiền; những người cùng khoản; kẻ ngăn; ai trả (phần của mình) + ngày chi.
+/// Người khác trả thì dòng "ai trả" tô màu nợ — đó là phần mình đang nợ.
 class _ExpenseTile extends StatelessWidget {
   const _ExpenseTile({required this.item, this.onTap});
 
@@ -471,70 +493,103 @@ class _ExpenseTile extends StatelessWidget {
     final state = item.syncState;
     final struck = state == SyncState.dead || state == SyncState.pendingDelete;
     final showChip = state != SyncState.synced;
+    // Màu ô icon cố định theo tên khoản (không theo vị trí — thêm khoản mới không làm đổi màu các khoản cũ).
+    final (iconBg, iconFg) = avatarColors(item.title.codeUnits.fold(0, (a, b) => a + b));
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CircleAvatar(
-              backgroundColor: scheme.secondaryContainer,
-              child: const Icon(Icons.receipt_long_rounded, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DecoratedBox(
+        decoration: cardDecoration(scheme),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(12)),
+                        child: Icon(Icons.description_outlined, size: 22, color: iconFg),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item.title,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: struck ? TextDecoration.lineThrough : null,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  formatVndForDisplay(item.amount),
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                                ),
+                              ],
+                            ),
+                            if (item.otherMemberNames.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Icon(Icons.people_alt_outlined, size: 15, color: scheme.onSurfaceVariant),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      'Với ${item.otherMemberNames.join(', ')}',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (showChip) ...[const SizedBox(height: 6), SyncChip(state: state)],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                  ),
+                  Row(
                     children: [
                       Expanded(
                         child: Text(
-                          item.title,
+                          payer,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            decoration: struck ? TextDecoration.lineThrough : null,
-                          ),
+                          style: item.paidByMe
+                              ? TextStyle(fontSize: 13, color: scheme.onSurface)
+                              : TextStyle(fontSize: 13, color: scheme.error),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(formatVndForDisplay(item.amount), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                  if (item.otherMemberNames.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Icon(Icons.people_alt_outlined, size: 14, color: scheme.onSurfaceVariant),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            'Với ${item.otherMemberNames.join(', ')}',
-                            overflow: TextOverflow.ellipsis,
-                            style: muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Expanded(child: Text(payer, overflow: TextOverflow.ellipsis, style: muted)),
                       const SizedBox(width: 8),
                       Text(formatDateForDisplay(item.spentAt), style: muted),
                     ],
                   ),
-                  if (showChip) ...[const SizedBox(height: 4), SyncChip(state: state)],
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

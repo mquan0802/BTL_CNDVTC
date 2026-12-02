@@ -170,6 +170,21 @@ void main() {
       expect(routeForNotification({'type': 'DEBT_REMINDER', 'friendId': 'u1'}), '/friends');
     });
 
+    test('routeForNotification: thông báo trong nhóm mở thẳng màn chi tiết của nó (đúng data backend gửi)', () {
+      for (final type in ['SETTLEMENT_AWAITING_CONFIRMATION', 'SETTLEMENT_CONFIRMED', 'SETTLEMENT_REJECTED']) {
+        expect(routeForNotification({'type': type, 'groupId': 'g1', 'settlementId': 's1'}),
+            '/groups/g1?open=settlement&id=s1');
+      }
+      expect(routeForNotification({'type': 'DEBT_REMINDER', 'groupId': 'g1'}), '/groups/g1?open=settlement-plan');
+      expect(routeForNotification({'type': 'GROUP_JOIN_REQUEST', 'groupId': 'g1', 'requesterId': 'u1'}),
+          '/groups/g1?open=join-requests');
+      expect(routeForNotification({'type': 'RECURRING_EXPENSE_DUE', 'groupId': 'g1', 'recurringRunId': 'r1'}),
+          '/groups/g1?open=recurring-run&id=r1');
+      expect(routeForNotification({'type': 'RECURRING_RULE_PAUSED', 'groupId': 'g1', 'recurringRuleId': 'p1'}),
+          '/groups/g1?open=recurring-rules');
+      expect(routeForNotification({'type': 'GROUP_MEMBER_ADDED', 'groupId': 'g1'}), '/groups/g1');
+    });
+
     test('nhãn loại: đủ 12 loại của backend; loại lạ thì hiện nguyên mã', () {
       const backendTypes = [
         'DEBT_REMINDER',

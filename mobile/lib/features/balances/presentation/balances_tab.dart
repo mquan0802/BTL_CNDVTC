@@ -11,6 +11,7 @@ import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/privacy/amount_visibility.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../../bank_listener/presentation/listener_hints.dart';
 import '../../groups/data/groups_service.dart';
@@ -65,6 +66,8 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
     final finance = ref.watch(groupFinanceProvider(group.id));
     final myMemberId = myMemberIdOf(group, ref.watch(userProfileNotifierProvider).value?.id);
     final names = {for (final m in group.members) m.id: m.displayName};
+    // Màu avatar theo vị trí trong danh sách thành viên — ổn định dù thứ tự số dư đổi.
+    final colorIndex = {for (var i = 0; i < group.members.length; i++) group.members[i].id: i};
     final hidden = ref.watch(amountsHiddenProvider);
 
     return finance.when(
@@ -82,7 +85,7 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                 children: [
                   if (nudge != null)
                     Card(
@@ -105,6 +108,7 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
                       _BalanceRow(
                         name: names[row.key] ?? row.key,
                         isMe: row.key == myMemberId,
+                        colorIndex: colorIndex[row.key] ?? 0,
                         balance: parseMoney(row.value, allowNegative: true),
                         hidden: hidden,
                       ),
@@ -131,44 +135,100 @@ class _BalancesTabState extends ConsumerState<BalancesTab> {
   }
 }
 
-/// Một dòng số dư: nói bằng chữ "được nhận / cần trả / đã cân bằng" thay cho dấu +/- phải tự suy.
+/// Một thẻ số dư: nhãn chữ "được nhận / cần trả / đã cân bằng" kèm số có dấu. Thẻ của mình tô nhạt màu chủ đạo.
 class _BalanceRow extends StatelessWidget {
-  const _BalanceRow({required this.name, required this.isMe, required this.balance, required this.hidden});
+  const _BalanceRow({
+    required this.name,
+    required this.isMe,
+    required this.colorIndex,
+    required this.balance,
+    required this.hidden,
+  });
 
   final String name;
   final bool isMe;
+  final int colorIndex;
   final BigInt balance;
   final bool hidden;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final brand = BrandColors.of(context);
     final (label, color) = balance > BigInt.zero
         ? ('được nhận', scheme.primary)
         : balance < BigInt.zero
             ? ('cần trả', scheme.error)
             : ('đã cân bằng', scheme.onSurfaceVariant);
+    final (avatarBg, avatarFg) = isMe ? (brand.fill, brand.onFill) : avatarColors(colorIndex);
 
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        backgroundColor: scheme.secondaryContainer,
-        foregroundColor: scheme.onSecondaryContainer,
-        child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold)),
-      ),
-      title: Text(
-        isMe ? '$name (Bạn)' : name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontWeight: isMe ? FontWeight.w700 : FontWeight.w500),
-      ),
-      subtitle: Text(label, style: TextStyle(color: color)),
-      trailing: balance == BigInt.zero
-          ? null
-          : Text(
-              maskAmount(formatVndForDisplay(balance.abs().toString()), hidden: hidden),
-              style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 16),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: isMe
+          ? BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: scheme.primary.withValues(alpha: 0.3)),
+            )
+          : cardDecoration(scheme),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: avatarBg,
+            foregroundColor: avatarFg,
+            child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        isMe ? '$name (Bạn)' : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                      ),
+                    ),
+                    if (isMe) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(color: brand.fill, borderRadius: BorderRadius.circular(6)),
+                        child: Text(
+                          'BẠN',
+                          style: TextStyle(color: brand.onFill, fontSize: 9, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+                ),
+              ],
             ),
+          ),
+          if (balance != BigInt.zero) ...[
+            const SizedBox(width: 8),
+            Text(
+              maskAmount(formatVndSigned(balance.toString()), hidden: hidden),
+              style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

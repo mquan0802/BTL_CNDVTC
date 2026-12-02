@@ -26,19 +26,6 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-/// Nền trang hơi xám, thẻ trắng nổi lên trên — lấy từ bảng màu của theme (giao diện tối đảo lại cho thẻ sáng hơn nền).
-Color _pageColor(ColorScheme c) => c.brightness == Brightness.light ? c.surfaceContainerLow : c.surface;
-Color _cardColor(ColorScheme c) => c.brightness == Brightness.light ? c.surfaceContainerLowest : c.surfaceContainer;
-
-BoxDecoration _cardDecoration(ColorScheme c, {double radius = 16}) => BoxDecoration(
-      color: _cardColor(c),
-      borderRadius: BorderRadius.circular(radius),
-      boxShadow: [BoxShadow(color: c.shadow.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 2))],
-    );
-
-/// Nền nhạt cho ô icon/avatar trên thẻ trắng: màu chủ đạo pha mờ (primaryContainer của bảng fidelity gần trùng màu đậm).
-Color _tint(ColorScheme c) => c.primary.withValues(alpha: 0.12);
-
 /// Lời chào theo giờ trong ngày.
 String greetingFor(DateTime now) => switch (now.hour) {
       < 11 => 'Chào buổi sáng,',
@@ -51,7 +38,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _pageColor(Theme.of(context).colorScheme),
+      backgroundColor: pageColor(Theme.of(context).colorScheme),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -113,7 +100,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   decoration: BoxDecoration(
                     color: online ? BrandColors.of(context).fill : colorScheme.outline,
                     shape: BoxShape.circle,
-                    border: Border.all(color: _pageColor(colorScheme), width: 2),
+                    border: Border.all(color: pageColor(colorScheme), width: 2),
                   ),
                 ),
               ),
@@ -144,7 +131,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const SizedBox(width: 8),
           // Chuông đặt trong ô vuông bo góc nền trắng như các thẻ.
           Container(
-            decoration: _cardDecoration(colorScheme, radius: 14),
+            decoration: cardDecoration(colorScheme, radius: 14),
             child: const NotificationBell(),
           ),
         ],
@@ -403,10 +390,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final brand = BrandColors.of(context);
     // Nút chính tô màu chủ đạo; nút phụ là thẻ trắng, icon màu chủ đạo trong ô vuông nhạt.
-    final bg = isHighlighted ? brand.fill : _cardColor(colorScheme);
+    final bg = isHighlighted ? brand.fill : cardColor(colorScheme);
     final fg = isHighlighted ? brand.onFill : colorScheme.onSurface;
     final iconFg = isHighlighted ? brand.onFill : colorScheme.primary;
-    final iconBg = isHighlighted ? brand.onFill.withValues(alpha: 0.16) : _tint(colorScheme);
+    final iconBg = isHighlighted ? brand.onFill.withValues(alpha: 0.16) : tintColor(colorScheme);
     return Expanded(
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -542,7 +529,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(colorScheme, radius: 18),
+      decoration: cardDecoration(colorScheme, radius: 18),
       child: const Shimmer(
         child: Row(
           children: [
@@ -597,7 +584,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     // Material trong DecoratedBox: hiệu ứng chạm vẽ trên nền thẻ (InkWell bọc ngoài Container thì bị nền che mất).
     return DecoratedBox(
-      decoration: _cardDecoration(colorScheme, radius: 18),
+      decoration: cardDecoration(colorScheme, radius: 18),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -612,7 +599,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: _tint(colorScheme),
+                    color: tintColor(colorScheme),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Center(

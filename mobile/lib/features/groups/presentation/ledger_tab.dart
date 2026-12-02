@@ -6,6 +6,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/offline/cache/ledger_cache.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/shimmer.dart';
@@ -402,7 +403,7 @@ class _LedgerRow extends StatelessWidget {
             Expanded(
               child: Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: colorScheme.surfaceContainerLow, borderRadius: BorderRadius.circular(16)),
+                decoration: cardDecoration(colorScheme),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

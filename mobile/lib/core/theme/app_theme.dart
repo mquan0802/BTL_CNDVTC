@@ -87,6 +87,31 @@ class AppTheme {
   }
 }
 
+/// Nền trang hơi xám, thẻ trắng nổi lên trên — lấy từ bảng màu của theme (giao diện tối đảo lại cho thẻ sáng hơn nền).
+Color pageColor(ColorScheme c) => c.brightness == Brightness.light ? c.surfaceContainerLow : c.surface;
+Color cardColor(ColorScheme c) => c.brightness == Brightness.light ? c.surfaceContainerLowest : c.surfaceContainer;
+
+BoxDecoration cardDecoration(ColorScheme c, {double radius = 16}) => BoxDecoration(
+      color: cardColor(c),
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: [BoxShadow(color: c.shadow.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 2))],
+    );
+
+/// Cặp (nền, chữ) pastel cho avatar chữ cái đầu của thành viên, chọn theo vị trí trong danh sách thành viên.
+/// Chữ đậm cùng tông nên đọc được cả ở giao diện tối.
+(Color, Color) avatarColors(int index) => _avatarPalette[index % _avatarPalette.length];
+
+const _avatarPalette = [
+  (Color(0xFFDCFCE7), Color(0xFF15803D)),
+  (Color(0xFFFEF3C7), Color(0xFFB45309)),
+  (Color(0xFFEDE9FE), Color(0xFF6D28D9)),
+  (Color(0xFFDBEAFE), Color(0xFF1D4ED8)),
+  (Color(0xFFFCE7F3), Color(0xFFBE185D)),
+];
+
+/// Nền nhạt cho ô icon/avatar trên thẻ trắng: màu chủ đạo pha mờ (primaryContainer của bảng fidelity gần trùng màu đậm).
+Color tintColor(ColorScheme c) => c.primary.withValues(alpha: 0.12);
+
 /// Màu chủ đạo **đúng như admin chọn**, cho các khối tô màu ([fill]) và chữ đặt trên khối đó ([onFill] — đen hoặc
 /// trắng, bên nào tương phản cao hơn theo WCAG). Widget tự vẽ (thẻ tổng, avatar…) lấy qua [BrandColors.of].
 @immutable
