@@ -64,14 +64,17 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
     if (_busy.contains(key)) return;
     setState(() => _busy.add(key));
     final messenger = ScaffoldMessenger.of(context);
+    // Đọc trước mọi `await`: người dùng rời màn giữa chừng thì `ref` không còn dùng được — đọc sau
+    // sẽ ném lỗi, biến lệnh đã thành công thành câu báo lỗi và bỏ lượt làm mới kho.
+    final engine = ref.read(groupSyncEngineProvider);
     try {
       await action();
-      await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
-      ref.invalidate(suggestionsProvider(widget.group.id));
+      await engine.refresh(widget.group.id, force: true);
+      if (mounted) ref.invalidate(suggestionsProvider(widget.group.id));
     } catch (e) {
       final code = _errorCodeText(e);
       if (code == 'INVALID_TRANSITION' || code == 'AMOUNT_EXCEEDS_LIMIT') {
-        await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
+        await engine.refresh(widget.group.id, force: true);
       }
       messenger.showSnackBarNow(SnackBar(content: Text(_errorText(e))));
     } finally {
@@ -160,9 +163,9 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           if (!balanced) ...[
             Row(
               children: [
-                Expanded(child: _StatTile(label: 'Bạn cần chuyển', value: formatVndCompact(toPay.toString()))),
+                Expanded(child: _StatTile(label: 'Bạn cần chuyển', value: formatVndForDisplay(toPay.toString()))),
                 const SizedBox(width: 12),
-                Expanded(child: _StatTile(label: 'Bạn sẽ nhận', value: formatVndCompact(toReceive.toString()))),
+                Expanded(child: _StatTile(label: 'Bạn sẽ nhận', value: formatVndForDisplay(toReceive.toString()))),
               ],
             ),
             const SizedBox(height: 8),
@@ -358,7 +361,8 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
       ];
 
   Future<void> _openPaymentQr(CachedSettlement s) async {
-    final changed = await Navigator.of(context).push<bool>(
+    final engine = ref.read(groupSyncEngineProvider);
+    await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => PaymentQrScreen(
           settlementId: s.id,
@@ -367,10 +371,9 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
         ),
       ),
     );
-    if (changed == true) {
-      await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
-      ref.invalidate(suggestionsProvider(widget.group.id));
-    }
+    // Luôn làm mới, kể cả bấm Back: trong lúc mở QR khoản có thể đã được trả / hết hạn / tạo mã mới.
+    await engine.refresh(widget.group.id, force: true);
+    if (mounted) ref.invalidate(suggestionsProvider(widget.group.id));
   }
 
   /// Gợi ý → tạo thẳng một PENDING do mình là người trả, rồi mở QR luôn.
@@ -379,6 +382,7 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
     if (_busy.contains(key)) return;
     setState(() => _busy.add(key));
     final messenger = ScaffoldMessenger.of(context);
+    final engine = ref.read(groupSyncEngineProvider);
     try {
       final detail = await ref.read(balancesServiceProvider).createSelfPay(
             widget.group.id,
@@ -395,8 +399,8 @@ class _SettlementPlanScreenState extends ConsumerState<SettlementPlanScreen> {
           ),
         ),
       );
-      await ref.read(groupSyncEngineProvider).refresh(widget.group.id, force: true);
-      ref.invalidate(suggestionsProvider(widget.group.id));
+      await engine.refresh(widget.group.id, force: true);
+      if (mounted) ref.invalidate(suggestionsProvider(widget.group.id));
     } catch (e) {
       messenger.showSnackBarNow(SnackBar(content: Text(_errorText(e))));
     } finally {
@@ -768,7 +772,7 @@ class _RequestSheetState extends ConsumerState<_RequestSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(20)),
                 child: Text(
-                  selected == null ? 'Chọn người trả trước' : 'Tối đa ${formatVndCompact(cap)}',
+                  selected == null ? 'Chọn người trả trước' : 'Tối đa ${formatVndForDisplay(cap)}',
                   style: TextStyle(fontSize: 12, color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -862,7 +866,7 @@ class _DebtorCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                Text(formatVndCompact(owed), style: TextStyle(fontWeight: FontWeight.w700, color: scheme.error)),
+                Text(formatVndForDisplay(owed), style: TextStyle(fontWeight: FontWeight.w700, color: scheme.error)),
                 const SizedBox(width: 8),
                 Icon(
                   selected ? Icons.check_circle : Icons.circle_outlined,

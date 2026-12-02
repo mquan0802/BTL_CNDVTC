@@ -215,15 +215,18 @@ class _GroupDetailBody extends ConsumerWidget {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      _ActionTile(
-                        icon: Icons.add_rounded,
-                        label: 'Thêm chi',
-                        style: _ActionTileStyle.filled,
-                        onTap: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
-                          if (result is ExpenseChangeResult) ref.read(groupSyncEngineProvider).refresh(group.id);
-                        }),
-                      ),
-                      const SizedBox(width: 10),
+                      // Nhóm đã lưu trữ: máy chủ từ chối khoản chi mới — không mời người dùng thêm.
+                      if (group.status != 'ARCHIVED') ...[
+                        _ActionTile(
+                          icon: Icons.add_rounded,
+                          label: 'Thêm chi',
+                          style: _ActionTileStyle.filled,
+                          onTap: () => context.push('${AppRoute.createExpense}?groupId=${group.id}').then((result) {
+                            if (result is ExpenseChangeResult) ref.read(groupSyncEngineProvider).refresh(group.id);
+                          }),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
                       _ActionTile(
                         icon: Icons.qr_code_2_rounded,
                         label: 'Giải quyết nợ',
@@ -461,10 +464,10 @@ class _SummaryCard extends ConsumerWidget {
   /// null khi chưa có khoản chi nào — ẩn dòng "Gần nhất".
   final DateTime? latestSpentAt;
 
-  /// Chữ trên chip: số tiền tôi phải trả / được nhận trong nhóm này, đổi sang nghìn cho gọn.
+  /// Chữ trên chip: số tiền tôi phải trả / được nhận trong nhóm này — đủ từng đồng, vì là số cần trả.
   static String _myBalanceChipText(BigInt balance, {required bool hidden}) {
     if (balance == BigInt.zero) return 'Bạn đã cân bằng';
-    final amount = maskAmount(formatVndCompact(balance.abs().toString()), hidden: hidden);
+    final amount = maskAmount(formatVndForDisplay(balance.abs().toString()), hidden: hidden);
     return balance.isNegative ? 'Bạn phải trả $amount' : 'Bạn được nhận $amount';
   }
 
@@ -847,7 +850,7 @@ class _TransactionsTabState extends ConsumerState<_TransactionsTab> {
         message: _filter.isEmpty ? 'Nhóm chưa có khoản chi nào' : 'Không tìm thấy khoản chi nào khớp',
         icon: _filter.isEmpty ? Icons.inbox_outlined : Icons.search_off_rounded,
         // Cùng đường đi với nút "Thêm chi" phía trên.
-        actionLabel: _filter.isEmpty ? 'Thêm khoản chi đầu tiên' : null,
+        actionLabel: _filter.isEmpty && widget.group.status != 'ARCHIVED' ? 'Thêm khoản chi đầu tiên' : null,
         onAction: () => context.push('${AppRoute.createExpense}?groupId=${widget.group.id}').then((result) {
           if (result is ExpenseChangeResult) ref.read(groupSyncEngineProvider).refresh(widget.group.id);
         }),
@@ -1033,7 +1036,7 @@ class _ExpenseRow extends ConsumerWidget {
               children: [
                 // Tổng khoản chi: trung tính, không dấu — để tách khỏi phần ròng của bạn bên dưới.
                 Text(
-                  formatVndCompact(item.amount),
+                  formatVndForDisplay(item.amount),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurface,
@@ -1043,7 +1046,7 @@ class _ExpenseRow extends ConsumerWidget {
                 const SizedBox(height: 2),
                 if (myNet != null)
                   Text(
-                    '${maskAmount(formatVndCompactSigned(myNet.amount), hidden: hidden)} · ${myNet.label}',
+                    '${maskAmount(formatVndSigned(myNet.amount), hidden: hidden)} · ${myNet.label}',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,

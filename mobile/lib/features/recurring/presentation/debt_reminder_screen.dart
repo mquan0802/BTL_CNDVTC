@@ -103,6 +103,8 @@ class _DebtReminderScreenState extends ConsumerState<DebtReminderScreen> {
           .read(recurringServiceProvider)
           .remindDebtors(widget.groupId, memberIds: all ? null : _selected.toList(), all: all);
       messenger.showSnackBarNow(SnackBar(content: Text(remindResultMessage(result))));
+      // Đã đóng màn trong lúc gửi: `_load` sẽ setState trên màn đã hủy — ném lỗi, biến thành công thành câu báo lỗi.
+      if (!mounted) return;
       _selected.clear();
       await _load();
     } catch (e) {

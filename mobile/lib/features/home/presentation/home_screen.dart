@@ -86,11 +86,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   // ─── Balance Card ────────────────────────────────────────────────────────
 
+  /// Số dư của tôi trong nhóm, tự tính từ kho — cùng nguồn với tab Nhóm, nên đổi ngay khi thêm chi /
+  /// thanh toán. `myBalance` máy chủ gửi kèm danh sách chỉ mới lại khi đồng bộ danh sách nhóm,
+  /// nên chỉ dùng khi nhóm chưa từng đồng bộ trên máy.
+  String? _myBalanceOf(GroupSummary group) {
+    final finance = ref.watch(groupFinanceProvider(group.id)).value;
+    if (finance == null || !finance.synced) return group.myBalance;
+    return finance.balanceOfUser(ref.watch(userProfileNotifierProvider).value?.id);
+  }
+
   Widget _buildBalanceCard(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final hidden = ref.watch(amountsHiddenProvider);
     final groups = ref.watch(myGroupsProvider).value;
-    final summary = groups == null ? null : summarizeBalances(groups);
+    final summary = groups == null ? null : summarizeBalances(groups, balanceOf: _myBalanceOf);
     // null = danh sách nhóm chưa tải xong (khung shimmer); '—' = có nhóm chưa có số dư, không đoán số.
     String? show(BigInt Function(BalanceSummary s) pick) =>
         groups == null ? null : summary == null ? '—' : formatVndSigned(pick(summary).toString());
@@ -536,7 +545,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         : amount.isNegative
             ? 'Bạn nợ'
             : 'Bạn cần nhận';
-    final display = maskAmount(formatVndCompactSigned(myBalance), hidden: ref.watch(amountsHiddenProvider));
+    final display = maskAmount(formatVndSigned(myBalance), hidden: ref.watch(amountsHiddenProvider));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -610,7 +619,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ],
               ),
             ),
-            if (group.myBalance != null) _buildGroupBalance(context, group.myBalance!),
+            if (_myBalanceOf(group) case final balance?) _buildGroupBalance(context, balance),
             const SizedBox(width: 4),
             Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
           ],

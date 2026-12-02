@@ -129,8 +129,8 @@ class _RecurringRuleDetailScreenState extends ConsumerState<RecurringRuleDetailS
     setState(() => _busy = true);
     try {
       await action();
-      ref.invalidate(recurringRulesProvider(widget.group.id));
       if (!mounted) return;
+      ref.invalidate(recurringRulesProvider(widget.group.id));
       if (done != null) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(done)));
       if (popAfter) Navigator.of(context).pop();
     } on Object catch (e) {

@@ -65,6 +65,16 @@ void main() {
     expect(r.map((e) => e.summary.id).toList(), ['1']);
   });
 
+  test('"Đến ngày" giữ trọn ngày cuối (bộ chọn ngày trả về 00:00)', () {
+    final items = [
+      _e('1', 'Sáng ngày cuối', spentAt: DateTime(2026, 9, 5, 9)),
+      _e('2', 'Tối ngày cuối', spentAt: DateTime(2026, 9, 5, 23, 59)),
+      _e('3', 'Ngày kế tiếp', spentAt: DateTime(2026, 9, 6)),
+    ];
+    final r = applyExpenseFilter(items, ExpenseSearchFilter(to: DateTime(2026, 9, 5)));
+    expect(r.map((e) => e.summary.id).toSet(), {'1', '2'});
+  });
+
   test('luôn loại khoản DELETED và sắp mới nhất trước', () {
     final items = [
       _e('a', 'Cũ', spentAt: DateTime.utc(2026, 9, 1)),

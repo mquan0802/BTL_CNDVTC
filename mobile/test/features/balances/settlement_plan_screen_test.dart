@@ -448,7 +448,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Người trả'), findsOneWidget);
-    expect(find.text('50k'), findsOneWidget);
+    expect(find.text('50.000 đ'), findsOneWidget);
     expect(find.byIcon(Icons.circle_outlined), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('debtor-b')));

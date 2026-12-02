@@ -38,10 +38,15 @@ class ExpenseSearchFilter {
       (statuses == null || statuses!.isEmpty) &&
       (q == null || q!.isEmpty);
 
+  /// [to] là ngày chọn (giờ 00:00) nhưng nghĩa là "hết ngày đó" — mốc 00:00 ngày kế tiếp (loại trừ).
+  DateTime? get toExclusive => to == null ? null : DateTime(to!.year, to!.month, to!.day + 1);
+
   Map<String, dynamic> toQueryParameters() {
     return {
-      if (from != null) 'from': from!.toIso8601String(),
-      if (to != null) 'to': to!.toIso8601String(),
+      // Gửi kèm múi giờ (UTC) — chuỗi local không offset bị server hiểu theo giờ server.
+      if (from != null) 'from': from!.toUtc().toIso8601String(),
+      // Server so `spentAt <= to`, nên gửi mốc cuối cùng của ngày.
+      if (to != null) 'to': toExclusive!.subtract(const Duration(milliseconds: 1)).toUtc().toIso8601String(),
       if (paidByMemberIds.isNotEmpty) 'paidByMemberIds': paidByMemberIds.join(','),
       if (sharedByMemberIds.isNotEmpty) 'sharedByMemberIds': sharedByMemberIds.join(','),
       if (statuses != null && statuses!.isNotEmpty) 'statuses': statuses!.join(','),

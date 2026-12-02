@@ -138,6 +138,7 @@ class _GroupLabelsSheetState extends ConsumerState<_GroupLabelsSheet> {
     setState(() => _busy = true);
     try {
       final label = await _service.createLabel(title, color: _color);
+      if (!mounted) return;
       ref.invalidate(myLabelsProvider);
       _title.clear();
       _createError = null;
@@ -167,7 +168,7 @@ class _GroupLabelsSheetState extends ConsumerState<_GroupLabelsSheet> {
     try {
       await _service.deleteLabel(label.id);
       widget.onChanged();
-      ref.invalidate(myLabelsProvider);
+      if (mounted) ref.invalidate(myLabelsProvider);
     } on Object catch (e) {
       _showError(e);
     } finally {

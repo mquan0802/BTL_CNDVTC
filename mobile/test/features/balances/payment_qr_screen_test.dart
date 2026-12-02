@@ -180,6 +180,30 @@ void main() {
       expect(find.textContaining('BTL999999'), findsOneWidget);
     });
 
+    testWidgets('Tạo mã mới thất bại → báo lỗi (PAYMENT_QR_ACTIVE dùng nguyên văn câu máy chủ), không nuốt lỗi', (tester) async {
+      final service = _RecordingBalancesService()..expiresAt = DateTime.now().subtract(const Duration(seconds: 1));
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [balancesServiceProvider.overrideWithValue(service)],
+          child: const MaterialApp(home: PaymentQrScreen(settlementId: 's1', amount: '100000', payeeName: 'Bình')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      service.throwOnCreate = httpError(409, code: 'PAYMENT_QR_ACTIVE');
+      await tester.tap(find.text('Tạo mã mới'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('lỗi 409'), findsOneWidget);
+      expect(find.text('Mã QR đã hết hạn'), findsOneWidget); // vẫn ở màn cũ, bấm lại được
+    });
+
     testWidgets('listener ghi nhận tiền ra: màn đổi sang "đang xử lý", nút tự báo bị khoá', (tester) async {
       final service = await _pump(tester);
       service.statusOnPoll = 'AWAITING_CONFIRMATION';

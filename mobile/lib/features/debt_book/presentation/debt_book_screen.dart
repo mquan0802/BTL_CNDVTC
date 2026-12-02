@@ -95,7 +95,7 @@ class _DebtBookScreenState extends ConsumerState<DebtBookScreen> {
       final groupId = await ref.read(debtBookServiceProvider).openHiddenGroup(friendIds);
       if (!mounted) return;
       await context.push('${AppRoute.createExpense}?groupId=$groupId');
-      refreshDebtViews(ref);
+      if (mounted) refreshDebtViews(ref);
     } catch (error) {
       messenger.showSnackBarNow(SnackBar(content: Text(userMessage(error))));
     }
@@ -122,10 +122,12 @@ class _DebtBookScreenState extends ConsumerState<DebtBookScreen> {
   /// Khoản chi: kéo nhóm ẩn của khoản về máy rồi mở bảng chi tiết khoản sẵn có (xem, sửa) — không vào màn nhóm.
   Future<void> _openExpense(DebtBookExpense item) async {
     final messenger = ScaffoldMessenger.of(context);
+    // Đọc hết trước `await` — rời màn giữa chừng thì `ref` không còn dùng được.
+    final groups = ref.read(groupsRepositoryProvider);
+    final finance = ref.read(groupFinanceRepositoryProvider);
     await ref.read(groupSyncEngineProvider).refresh(item.groupId, force: true);
-    final group = await ref.read(groupsRepositoryProvider).watchGroupDetail(item.groupId).first;
-    final expenses =
-        await ref.read(groupFinanceRepositoryProvider).watchExpenses(item.groupId, const ExpenseSearchFilter()).first;
+    final group = await groups.watchGroupDetail(item.groupId).first;
+    final expenses = await finance.watchExpenses(item.groupId, const ExpenseSearchFilter()).first;
     final expense = expenses.items.where((e) => e.summary.id == item.id).firstOrNull;
     if (!mounted) return;
     if (group == null || expense == null) {
@@ -144,11 +146,11 @@ class _DebtBookScreenState extends ConsumerState<DebtBookScreen> {
       onEdit: canEdit
           ? () async {
               await context.push('${AppRoute.createExpense}?groupId=${group.id}&expenseId=${item.id}');
-              refreshDebtViews(ref);
+              if (mounted) refreshDebtViews(ref);
             }
           : null,
     );
-    refreshDebtViews(ref);
+    if (mounted) refreshDebtViews(ref);
   }
 
   Future<void> _openPeople(List<FriendDebt> owing) async {
