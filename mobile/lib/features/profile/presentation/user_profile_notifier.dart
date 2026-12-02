@@ -38,7 +38,8 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
     final data = ref.read(profileStorageProvider);
 
     final remote = await service.getOwnProfile();
-    final updated = _mergeServerData(state.value ?? cached, remote);
+    // `unwrapPrevious`: sau `invalidate` (đổi phiên), state đang tải vẫn mang hồ sơ của phiên trước.
+    final updated = _mergeServerData(state.unwrapPrevious().value ?? cached, remote);
     await data.saveProfile(updated);
     return updated;
   }
@@ -86,17 +87,24 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
   /// Bật/Tắt thông báo và lưu cache.
   /// Ghép dữ liệu server (`id`, `displayName`, `email`, `avatarUrl`) vào
   /// profile hiện có, giữ nguyên các tuỳ chọn chỉ lưu local (giao diện,
-  /// tiền tệ, ngôn ngữ).
+  /// tiền tệ, ngôn ngữ). Các tuỳ chọn này nằm trong cache hồ sơ của từng tài khoản (đăng nhập mới
+  /// là xóa), nên hồ sơ hiện có thuộc tài khoản KHÁC thì bắt đầu từ bản trắng.
   UserProfile _mergeServerData(UserProfile? current, Map<String, dynamic> remote) {
-    final base = current ??
-        const UserProfile(id: '', name: '', email: '');
+    final remoteId = remote['id'] as String?;
+    final base = current != null && (remoteId == null || current.id == remoteId)
+        ? current
+        : const UserProfile(id: '', name: '', email: '');
 
-    return base.copyWith(
-      id: remote['id'] as String?,
-      name: remote['displayName'] as String?,
-      email: remote['email'] as String?,
-      avatarUrl: remote['avatarUrl'] as String?,
-      isAdmin: remote['isAdmin'] as bool?,
+    return UserProfile(
+      id: remoteId ?? base.id,
+      name: remote['displayName'] as String? ?? base.name,
+      email: remote['email'] as String? ?? base.email,
+      // Gán thẳng (kể cả null — đã gỡ ảnh): `copyWith` không xóa được về null.
+      avatarUrl: remote.containsKey('avatarUrl') ? remote['avatarUrl'] as String? : base.avatarUrl,
+      themePreference: base.themePreference,
+      currency: base.currency,
+      language: base.language,
+      isAdmin: remote['isAdmin'] as bool? ?? base.isAdmin,
     );
   }
 }

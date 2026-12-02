@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { config as loadEnv } from 'dotenv';
 import { Provider, Type } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { configureTransactionalContext, createTransactionalDataSource } from 'src/database/transactional.config';
@@ -118,7 +119,9 @@ export async function createIntegrationModule(opts?: {
         useFactory: () => ({ type: 'postgres' as const, ...TEST_DB, entities: ENTITIES, synchronize: false }),
         dataSourceFactory: createTransactionalDataSource
       }),
-      TypeOrmModule.forFeature(ENTITIES)
+      TypeOrmModule.forFeature(ENTITIES),
+      // Controller có @UseGuards(ThrottlerGuard) (vd. cổng thông báo ngân hàng) cần module này; ở app nó do AuthModule nạp.
+      ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }])
     ],
     controllers: opts?.controllers ?? [],
     providers: [

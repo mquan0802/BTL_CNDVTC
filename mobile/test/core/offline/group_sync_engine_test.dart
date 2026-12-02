@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/core/offline/cache/group_sync_engine.dart';
 import 'package:group_expense/core/offline/cache/sync_models.dart';
@@ -18,6 +20,21 @@ class _FailsOnSecondCall extends FakeSyncApi {
       throw connectionError();
     }
     return super.getChanges(groupId, since: since, limit: limit);
+  }
+}
+
+/// Lần gọi `listMyGroups` đầu (phiên A) chờ [gate] rồi trả nhóm của A — lượt kéo còn đang bay lúc đổi tài khoản.
+/// Các lần sau (phiên B) trả [groups].
+class _GatedGroups extends FakeGroupsService {
+  final gate = Completer<void>();
+  var _first = true;
+
+  @override
+  Future<List<GroupSummary>> listMyGroups() async {
+    if (!_first) return super.listMyGroups();
+    _first = false;
+    await gate.future;
+    return const [GroupSummary(id: 'gA', name: 'Nhóm của A', avatarUrl: null, status: 'ACTIVE', myRole: 'OWNER')];
   }
 }
 
@@ -121,6 +138,24 @@ void main() {
     final list = (await store.get(Boxes.groups, Boxes.listKey))!['items'] as List<dynamic>;
     expect(list, isEmpty);
     expect(await store.get(Boxes.groups, Boxes.ledgerKey('g1')), isNull);
+  });
+
+  test('đổi phiên giữa lượt kéo danh sách nhóm → bỏ kết quả phiên cũ, lượt của phiên mới chạy riêng', () async {
+    final slow = _GatedGroups();
+    engine = GroupSyncEngine(store: store, syncApi: api, groups: slow);
+
+    final oldPass = engine.syncMyGroups();
+    await store.clearAll();
+    engine.resetSession();
+    final newPass = engine.syncMyGroups();
+    expect(identical(newPass, oldPass), isFalse);
+
+    await newPass;
+    slow.gate.complete();
+    await oldPass;
+
+    expect((await store.get(Boxes.groups, Boxes.listKey))!['items'], isEmpty);
+    expect(await store.get(Boxes.groups, Boxes.detailKey('gA')), isNull);
   });
 
   test('syncMyGroups lưu danh sách, mốc đồng bộ và làm mới từng nhóm', () async {

@@ -463,7 +463,7 @@ class _BalanceLabel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text(maskAmount('$sign${formatVndCompact(balance)}', hidden: hidden),
+        Text(maskAmount('$sign${formatVndForDisplay(balance)}', hidden: hidden),
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
         const SizedBox(height: 4),
         Text(label, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),

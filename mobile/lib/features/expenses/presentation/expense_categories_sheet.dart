@@ -41,7 +41,7 @@ class _ExpenseCategoriesSheetState extends ConsumerState<ExpenseCategoriesSheet>
     setState(() => _busy = true);
     try {
       await action();
-      ref.invalidate(groupCategoriesProvider(widget.groupId));
+      if (mounted) ref.invalidate(groupCategoriesProvider(widget.groupId));
       return true;
     } on Object catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(userMessage(e))));
@@ -57,6 +57,7 @@ class _ExpenseCategoriesSheetState extends ConsumerState<ExpenseCategoriesSheet>
     setState(() => _busy = true);
     try {
       await _service.create(widget.groupId, name);
+      if (!mounted) return;
       ref.invalidate(groupCategoriesProvider(widget.groupId));
       _name.clear();
       _createError = null;

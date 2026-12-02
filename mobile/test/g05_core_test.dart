@@ -43,7 +43,7 @@ void main() {
       ),
     );
 
-    expect(find.text('9007199254740k'), findsOneWidget);
+    expect(find.text('9.007.199.254,7 tr'), findsOneWidget);
     expect(find.text('ready'), findsOneWidget);
   });
 
@@ -174,6 +174,15 @@ void main() {
       throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 400)),
     );
     expect(storage.accessToken, 'fresh-access');
+  });
+
+  test('AuthInterceptor: gửi lại request tải tệp (FormData) sau khi làm mới token thành công', () async {
+    final storage = MemoryTokenStorage(accessToken: 'expired', refreshToken: 'refresh-1');
+    final adapter = RefreshingAdapter().._protectedFailures = 1;
+    final form = FormData.fromMap({'file': MultipartFile.fromBytes([1, 2, 3], filename: 'a.jpg')});
+
+    await clientWith(storage, adapter).post<void>('/upload', data: form);
+    expect(adapter.retryCalls, 1);
   });
 
   test('userMessage: lỗi API và phiên hết hạn ra câu tiếng Việt đọc được', () {

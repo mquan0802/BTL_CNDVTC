@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { AuthService } from './auth.service';
 import { RefreshTokenEntity } from './entities/refresh-token.entity';
 import { UserEntity } from './entities/user.entity';
@@ -62,7 +62,8 @@ const mockUserRepo = () => ({
   findOne: jest.fn(),
   save: jest.fn(),
   create: jest.fn(),
-  update: jest.fn()
+  update: jest.fn(),
+  manager: { query: jest.fn() }
 });
 
 const mockRefreshTokenRepo = () => ({
@@ -134,8 +135,8 @@ describe('AuthService', () => {
       expect(result.user.email).toBe('test@example.com');
     });
 
-    it('trả token cho user đã có tài khoản, cập nhật avatar nếu đổi', async () => {
-      const existingUser = makeUser({ avatarUrl: 'https://old-avatar.com' });
+    it('user đã có tài khoản nhưng chưa có ảnh → lấy ảnh Google', async () => {
+      const existingUser = makeUser({ avatarUrl: null });
       const updatedUser = makeUser({ avatarUrl: 'https://example.com/avatar.png' });
       userRepo.findOne.mockResolvedValueOnce(existingUser);
       userRepo.save.mockResolvedValue(updatedUser);
@@ -152,6 +153,33 @@ describe('AuthService', () => {
       // refreshTokenRepo.save được gọi riêng để lưu refresh token
       expect(refreshTokenRepo.save).toHaveBeenCalledTimes(1);
       expect(result.user.avatarUrl).toBe('https://example.com/avatar.png');
+    });
+
+    it('không đè ảnh người dùng tự chọn bằng ảnh Google (cả khi gộp tài khoản theo email)', async () => {
+      userRepo.findOne.mockResolvedValueOnce(makeUser({ avatarUrl: 'https://cloudinary/mine.png' }));
+      refreshTokenRepo.create.mockReturnValue(makeRefreshToken());
+      refreshTokenRepo.save.mockResolvedValue(makeRefreshToken());
+
+      const result = await service.googleSignIn('valid-id-token');
+      expect(userRepo.save).not.toHaveBeenCalled();
+      expect(result.user.avatarUrl).toBe('https://cloudinary/mine.png');
+
+      userRepo.findOne.mockResolvedValueOnce(null);
+      userRepo.findOne.mockResolvedValueOnce(makeUser({ googleId: null, avatarUrl: 'https://cloudinary/mine.png' }));
+      userRepo.save.mockImplementation((u) => Promise.resolve(u as UserEntity));
+      await service.googleSignIn('valid-id-token');
+      expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ avatarUrl: 'https://cloudinary/mine.png' }));
+    });
+
+    it('từ chối Google token có email chưa xác minh', async () => {
+      mockVerifyIdToken.mockResolvedValueOnce({
+        getPayload: () => ({ sub: 'google-sub-2', email: 'test@example.com', email_verified: false })
+      });
+
+      await expect(service.googleSignIn('valid-id-token')).rejects.toThrow(
+        new UnauthorizedException('Email tài khoản Google chưa được xác minh')
+      );
+      expect(userRepo.findOne).not.toHaveBeenCalled();
     });
 
     it('không gọi save user khi avatar không thay đổi', async () => {
@@ -284,11 +312,24 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('refreshToken');
     });
 
-    it('ném UnauthorizedException khi token đã bị thu hồi (QT-14)', async () => {
+    it('ném UnauthorizedException khi token đã bị xoay quá 60 giây (QT-14)', async () => {
       userRepo.findOne.mockResolvedValue(makeUser());
-      refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken({ revokedAt: new Date() }));
+      refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken({ revokedAt: new Date(Date.now() - 61_000) }));
 
       await expect(service.refresh('revoked-token', payload)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('token vừa bị xoay trong 60 giây vẫn đổi được (phản hồi lần trước bị mất), không kéo dài mốc thu hồi', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
+      refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken({ revokedAt: new Date(Date.now() - 30_000) }));
+      refreshTokenRepo.create.mockReturnValue(makeRefreshToken());
+
+      const result = await service.refresh('just-rotated-token', payload);
+
+      expect(result).toHaveProperty('refreshToken');
+      // save duy nhất là lưu token MỚI, không đụng revokedAt của token cũ
+      expect(refreshTokenRepo.save).toHaveBeenCalledTimes(1);
+      expect(refreshTokenRepo.save).toHaveBeenCalledWith(expect.objectContaining({ revokedAt: null }));
     });
 
     it('ném UnauthorizedException khi token không tìm thấy trong DB', async () => {
@@ -326,11 +367,11 @@ describe('AuthService', () => {
   });
 
   describe('setAccountStatus', () => {
-    it('khóa tài khoản và thu hồi mọi refresh token đang hoạt động', async () => {
+    it('khóa tài khoản: XOÁ mọi refresh token (không để ân hạn cứu) và mọi device token (hết nhận push)', async () => {
       const user = makeUser();
       userRepo.findOne.mockResolvedValue(user);
       userRepo.save.mockResolvedValue({ ...user, status: 'LOCKED' });
-      refreshTokenRepo.update.mockResolvedValue({ affected: 2 } as any);
+      refreshTokenRepo.delete.mockResolvedValue({ affected: 2 } as any);
 
       await service.setAccountStatus(user.id, 'LOCKED');
 
@@ -339,28 +380,29 @@ describe('AuthService', () => {
         lock: { mode: 'pessimistic_write' }
       });
       expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'LOCKED' }));
-      expect(refreshTokenRepo.update).toHaveBeenCalledWith(
-        { userId: user.id, revokedAt: IsNull() },
-        { revokedAt: expect.any(Date) }
+      expect(refreshTokenRepo.delete).toHaveBeenCalledWith({ userId: user.id });
+      expect(refreshTokenRepo.update).not.toHaveBeenCalled();
+      expect((userRepo as unknown as { manager: { query: jest.Mock } }).manager.query).toHaveBeenCalledWith(
+        'DELETE FROM device_tokens WHERE user_id = $1',
+        [user.id]
       );
     });
 
-    it('mở khóa không phục hồi refresh token đã bị thu hồi', async () => {
+    it('mở khóa không phục hồi refresh token đã bị xoá', async () => {
       const user = makeUser();
       userRepo.findOne.mockResolvedValueOnce(user).mockResolvedValueOnce({ ...user, status: 'LOCKED' });
       userRepo.save.mockResolvedValue(user);
-      refreshTokenRepo.update.mockResolvedValue({ affected: 1 } as any);
 
       await service.setAccountStatus(user.id, 'LOCKED');
       await service.setAccountStatus(user.id, 'ACTIVE');
 
       userRepo.findOne.mockResolvedValue(user);
-      refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken({ revokedAt: new Date() }));
+      refreshTokenRepo.findOne.mockResolvedValue(null);
 
       await expect(service.refresh('old-refresh-token', { sub: user.id, tokenId: 'old-token-id' })).rejects.toThrow(
         UnauthorizedException
       );
-      expect(refreshTokenRepo.update).toHaveBeenCalledTimes(1);
+      expect(refreshTokenRepo.delete).toHaveBeenCalledTimes(1);
       expect(refreshTokenRepo.save).not.toHaveBeenCalled();
     });
   });
@@ -392,10 +434,10 @@ describe('AuthService', () => {
   // ── signOut ────────────────────────────────────────────────────────────────
 
   describe('signOut', () => {
-    it('cập nhật revoked_at cho token tương ứng', async () => {
+    it('xoá token tương ứng và các token đã bị xoay của user (không còn đổi được trong ân hạn)', async () => {
       refreshTokenRepo.findOne.mockResolvedValue(makeRefreshToken());
       userRepo.findOne.mockResolvedValue(makeUser());
-      refreshTokenRepo.update.mockResolvedValue({ affected: 1 } as any);
+      refreshTokenRepo.delete.mockResolvedValue({ affected: 1 } as any);
 
       await service.signOut('some-refresh-token');
 
@@ -403,10 +445,9 @@ describe('AuthService', () => {
         where: { id: 'user-uuid-1' },
         lock: { mode: 'pessimistic_write' }
       });
-      expect(refreshTokenRepo.update).toHaveBeenCalledWith(
-        { tokenHash: expect.any(String), revokedAt: IsNull() },
-        { revokedAt: expect.any(Date) }
-      );
+      expect(refreshTokenRepo.delete).toHaveBeenCalledWith({ tokenHash: expect.any(String) });
+      expect(refreshTokenRepo.delete).toHaveBeenCalledWith({ userId: 'user-uuid-1', revokedAt: Not(IsNull()) });
+      expect(refreshTokenRepo.update).not.toHaveBeenCalled();
     });
 
     it('token không tồn tại thì không truy vấn cập nhật DB', async () => {
@@ -414,7 +455,7 @@ describe('AuthService', () => {
 
       await service.signOut('unknown-token');
 
-      expect(refreshTokenRepo.update).not.toHaveBeenCalled();
+      expect(refreshTokenRepo.delete).not.toHaveBeenCalled();
     });
   });
 
@@ -423,14 +464,11 @@ describe('AuthService', () => {
   describe('signOutAll', () => {
     it('thu hồi toàn bộ token của user', async () => {
       userRepo.findOne.mockResolvedValue(makeUser());
-      refreshTokenRepo.update.mockResolvedValue({ affected: 3 } as any);
+      refreshTokenRepo.delete.mockResolvedValue({ affected: 3 } as any);
 
       await service.signOutAll('user-uuid-1');
 
-      expect(refreshTokenRepo.update).toHaveBeenCalledWith(
-        { userId: 'user-uuid-1', revokedAt: IsNull() },
-        { revokedAt: expect.any(Date) }
-      );
+      expect(refreshTokenRepo.delete).toHaveBeenCalledWith({ userId: 'user-uuid-1' });
       expect(userRepo.findOne).toHaveBeenCalledWith({
         where: { id: 'user-uuid-1' },
         lock: { mode: 'pessimistic_write' }

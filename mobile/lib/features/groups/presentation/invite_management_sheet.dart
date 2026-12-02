@@ -55,7 +55,7 @@ class _InviteManagementSheet extends ConsumerWidget {
     if (!context.mounted) return;
     try {
       await ref.read(groupInvitesServiceProvider).rotateInviteLink(groupId, expiresAt: expiresAt);
-      ref.invalidate(_inviteLinkProvider(groupId));
+      if (context.mounted) ref.invalidate(_inviteLinkProvider(groupId));
     } on ApiException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(e.message)));
@@ -68,7 +68,7 @@ class _InviteManagementSheet extends ConsumerWidget {
     if (expiresAt == null || !context.mounted) return;
     try {
       await ref.read(groupInvitesServiceProvider).createQrInvite(groupId, expiresAt);
-      ref.invalidate(_qrInvitesProvider(groupId));
+      if (context.mounted) ref.invalidate(_qrInvitesProvider(groupId));
     } on ApiException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(e.message)));
@@ -79,7 +79,7 @@ class _InviteManagementSheet extends ConsumerWidget {
   Future<void> _revokeQr(BuildContext context, WidgetRef ref, String inviteId) async {
     try {
       await ref.read(groupInvitesServiceProvider).revokeQrInvite(groupId, inviteId);
-      ref.invalidate(_qrInvitesProvider(groupId));
+      if (context.mounted) ref.invalidate(_qrInvitesProvider(groupId));
     } on ApiException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text(e.message)));

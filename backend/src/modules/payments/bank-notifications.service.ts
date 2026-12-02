@@ -37,10 +37,11 @@ export class BankNotificationsService {
     private readonly reconciliationService: ReconciliationService
   ) {}
 
-  /** Bốn lớp theo đúng thứ tự Mục 4.3. Lớp 0–2 hỏng thì ghi bằng chứng rồi ném 401. */
+  /**
+   * Bốn lớp theo đúng thứ tự Mục 4.3. Lớp 0–2 hỏng thì ném 401; chỉ ghi bằng chứng khi yêu cầu đến từ một thiết
+   * bị có thật (xem `reject`). Việc dọn chạy sau lớp chữ ký để yêu cầu rác không kích được câu UPDATE toàn bảng.
+   */
   async receive(input: IncomingBankNotification): Promise<BankEventOutcome> {
-    await this.sweepRetention();
-
     // Lớp 0 — cơ chế DUY NHẤT làm cho nút Thu hồi thiết bị có tác dụng (Mục 4.3). Hai mã riêng vì
     // máy xử lý ngược nhau (Mục 12.4): không biết thiết bị thì tự đăng ký mới; bị thu hồi thì không.
     const device = await this.listenerDevicesService.findById(input.deviceId);
@@ -55,6 +56,7 @@ export class BankNotificationsService {
       return this.reject(input, BankEventFailure.BAD_SIGNATURE, 'Chữ ký không hợp lệ');
     }
     await this.listenerDevicesService.touch(device.id);
+    await this.sweepRetention();
 
     // Lớp 2 — so X-Timestamp (lúc ký lần gửi này), không bao giờ so postedAt.
     if (!isTimestampFresh(input.timestamp, Date.now())) {
@@ -198,8 +200,18 @@ export class BankNotificationsService {
     }
   }
 
-  /** Ghi bằng chứng (khoá NULL — xem migration ExtendWebhookEvents) rồi ném 401 kèm mã để máy biết làm gì. */
+  /**
+   * Ghi bằng chứng (khoá NULL — xem migration ExtendWebhookEvents) rồi ném 401 kèm mã để máy biết làm gì.
+   * UNKNOWN_DEVICE / BAD_SIGNATURE thì KHÔNG ghi: endpoint công khai, ai cũng gửi được — ghi dòng cho mọi yêu cầu
+   * rác là để người lạ lấp bảng webhook_events. Chỉ log (không lộ chữ ký/nội dung).
+   */
   private async reject(input: IncomingBankNotification, reason: BankEventFailure, message: string): Promise<never> {
+    if (reason === BankEventFailure.UNKNOWN_DEVICE || reason === BankEventFailure.BAD_SIGNATURE) {
+      if (reason === BankEventFailure.UNKNOWN_DEVICE) {
+        this.logger.warn(`Thiết bị không xác định: ${(input.deviceId ?? '').slice(0, 64)}`);
+      }
+      throw new BusinessException(reason, message, HttpStatus.UNAUTHORIZED);
+    }
     await this.webhookEventRepo.save(
       this.webhookEventRepo.create({
         idempotencyKey: null,

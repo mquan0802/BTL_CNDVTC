@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/core/offline/cache/group_sync_engine.dart';
 import 'package:group_expense/core/auth/auth_service.dart';
+import 'package:group_expense/core/network/dio_client.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/queue/outbox_store.dart';
@@ -54,12 +57,17 @@ void main() {
   late _CountingEngine engine;
   late _LoggingSender sender;
   late ProviderContainer container;
+  late _FakeServer server;
 
   Future<void> pump(WidgetTester tester) async {
     connectivity = StreamController<bool>();
     log = <String>[];
     engine = _CountingEngine(log);
     sender = _LoggingSender(log);
+    server = _FakeServer();
+    final dio = Dio(BaseOptions(baseUrl: 'http://test.local'))
+      ..httpClientAdapter = server
+      ..interceptors.add(NetworkStatusInterceptor((s) => container.read(networkStatusProvider.notifier).set(s)));
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -68,6 +76,7 @@ void main() {
           groupSyncEngineProvider.overrideWithValue(engine),
           outboxSenderProvider.overrideWithValue(sender),
           authServiceProvider.overrideWithValue(_SignedInAuth()),
+          dioProvider.overrideWithValue(dio),
         ],
         child: const MaterialApp(home: OfflineShell(child: Text('nội dung'))),
       ),
@@ -140,6 +149,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(engine.syncAllCalls, 0);
+  });
+
+  testWidgets('mạng máy có lại và máy chủ sống → đồng bộ ngay, không chờ nhịp thăm dò 20 giây', (tester) async {
+    await pump(tester);
+    connectivity.add(false);
+    await tester.pumpAndSettle();
+    server.up = true;
+
+    connectivity.add(true);
+    await tester.pumpAndSettle();
+
+    expect(server.paths, ['/health']);
+    expect(container.read(networkStatusProvider), NetworkStatus.online);
+    expect(engine.syncAllCalls, 1);
   });
 
   testWidgets('server không phản hồi nhưng máy vẫn có mạng: KHÔNG hiện thanh Ngoại tuyến', (tester) async {
@@ -252,6 +275,24 @@ void main() {
     expect(api.keys.length, 1);
     expect(await outbox.pending('u1'), isEmpty);
   });
+}
+
+/// Máy chủ mặc định không với tới được; `up = true` thì mọi request trả 200.
+class _FakeServer implements HttpClientAdapter {
+  bool up = false;
+  final paths = <String>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    paths.add(options.path);
+    if (!up) throw DioException.connectionError(requestOptions: options, reason: 'offline');
+    return ResponseBody.fromString('{}', 200, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _SignedOutAuth implements AuthService {

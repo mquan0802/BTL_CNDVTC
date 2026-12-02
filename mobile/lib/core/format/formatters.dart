@@ -1,10 +1,22 @@
-/// Hiển thị gọn cho chỗ chật (thẻ, nhãn): từ 1.000 đ trở lên đổi sang đơn vị nghìn.
-/// VD 6.000.000 → `6000k`, 350.000 → `350k`. Dưới 1.000 đ giữ nguyên `x đ`.
-/// Phần lẻ dưới 1k bị cắt bỏ — chỉ dùng cho số tóm tắt, không dùng cho số tiền cần chính xác.
+/// Hiển thị gọn cho số TÓM TẮT (tổng chi trên thẻ), làm tròn: dưới 1.000 đ giữ `x đ`;
+/// dưới 1 triệu → nghìn (33.334 → `33k`, 1.999 → `2k`); từ 1 triệu → triệu, một chữ số lẻ
+/// kiểu vi-VN (12.500.000 → `12,5 tr`, 6.000.000 → `6 tr`). Số tiền cần chính xác
+/// (phải trả, tối đa, số dư, từng khoản chi) dùng [formatVndForDisplay].
 String formatVndCompact(String moneyString) {
   final value = BigInt.parse(moneyString);
   final abs = value.abs();
-  final body = abs < BigInt.from(1000) ? '$abs đ' : '${abs ~/ BigInt.from(1000)}k';
+  final thousands = (abs + BigInt.from(500)) ~/ BigInt.from(1000);
+  final String body;
+  if (abs < BigInt.from(1000)) {
+    body = '$abs đ';
+  } else if (thousands < BigInt.from(1000)) {
+    body = '${thousands}k';
+  } else {
+    final tenths = (abs + BigInt.from(50000)) ~/ BigInt.from(100000);
+    final whole = _groupThousands(tenths ~/ BigInt.from(10));
+    final fraction = tenths % BigInt.from(10);
+    body = fraction == BigInt.zero ? '$whole tr' : '$whole,$fraction tr';
+  }
   return '${value.isNegative ? '-' : ''}$body';
 }
 
@@ -15,25 +27,20 @@ String formatVndSigned(String moneyString) {
   return value > BigInt.zero ? '+$formatted' : formatted;
 }
 
-/// Như [formatVndCompact] nhưng luôn có dấu: `+` cho số dương, `-` cho số âm.
-String formatVndCompactSigned(String moneyString) {
-  final value = BigInt.parse(moneyString);
-  final compact = formatVndCompact(moneyString);
-  return value > BigInt.zero ? '+$compact' : compact;
-}
-
-String formatVndForDisplay(String moneyString) {
-  final value = BigInt.parse(moneyString);
-  final isNegative = value.isNegative;
-  final digits = value.abs().toString();
+/// 1234567 → `1.234.567`.
+String _groupThousands(BigInt value) {
+  final digits = value.toString();
   final groups = <String>[];
-
   for (var end = digits.length; end > 0; end -= 3) {
     final start = end - 3 < 0 ? 0 : end - 3;
     groups.insert(0, digits.substring(start, end));
   }
+  return groups.join('.');
+}
 
-  return '${isNegative ? '-' : ''}${groups.join('.')} đ';
+String formatVndForDisplay(String moneyString) {
+  final value = BigInt.parse(moneyString);
+  return '${value.isNegative ? '-' : ''}${_groupThousands(value.abs())} đ';
 }
 
 String formatDateForDisplay(DateTime value) {
@@ -61,6 +68,8 @@ String formatActivityTime(DateTime value) {
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
 
+  // Ngày tương lai (đồng hồ lệch, dữ liệu cũ) — tránh "-1 ngày trước".
+  if (daysAgo < 0) return formatDateTimeForDisplay(local);
   if (daysAgo == 0) return 'Hôm nay $hour:$minute';
   if (daysAgo == 1) return 'Hôm qua $hour:$minute';
   return '$daysAgo ngày trước';

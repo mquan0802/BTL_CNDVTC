@@ -23,7 +23,7 @@ void main() {
 
   // Nạp dữ liệu TRONG thân testWidgets, không trong setUp: khóa tuần tự của OutboxStore tạo ở zone
   // của setUp sẽ kẹt ngoài vùng FakeAsync và làm treo các lệnh ghi sau đó (biên bản G3-7, lỗi gốc 1).
-  Future<void> seed() async {
+  Future<void> seed({String reason = 'EXPENSE_LOCKED', bool withServer = true}) async {
     store = InMemoryLocalStore();
     outbox = OutboxStore(store);
     sender = CountingOutboxSender();
@@ -35,11 +35,11 @@ void main() {
       preview: {...srv(status: 'ACTIVE'), 'amount': '130000'},
       clientTimestamp: DateTime.utc(2026, 11, 2),
     );
-    await outbox.markConflict(localId, reason: 'EXPENSE_LOCKED', status: 400, message: 'x', server: srv());
+    await outbox.markConflict(localId, reason: reason, status: 400, message: 'x', server: withServer ? srv() : null);
   }
 
-  Future<void> pump(WidgetTester tester) async {
-    await seed();
+  Future<void> pump(WidgetTester tester, {String reason = 'EXPENSE_LOCKED', bool withServer = true}) async {
+    await seed(reason: reason, withServer: withServer);
     tester.view.physicalSize = const Size(800, 2000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -74,6 +74,55 @@ void main() {
     final op = (await outbox.pending('u1')).single;
     expect(op.discard, DiscardReason.userKeptServer);
     expect(op.conflict, isNull);
+    expect(sender.flushes, 1);
+  });
+
+  testWidgets('không lấy được bản máy chủ → không hiện "Gửi lại" (không có gì để rebase)', (tester) async {
+    await pump(tester, reason: 'VERSION_CONFLICT', withServer: false);
+    expect(find.text('Không lấy được bản trên máy chủ.'), findsOneWidget);
+    expect(find.text('Gửi lại'), findsNothing);
+    expect(find.text('Giữ bản máy chủ'), findsOneWidget);
+  });
+
+  testWidgets('bấm "Gửi lại" hai lần liền → chỉ đóng màn xung đột, không đóng luôn màn bên dưới', (tester) async {
+    await seed(reason: 'GROUP_ARCHIVED');
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        localStoreProvider.overrideWithValue(store),
+        outboxStoreProvider.overrideWithValue(outbox),
+        outboxSenderProvider.overrideWithValue(sender),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => Scaffold(body: Builder(builder: (context) {
+                  return TextButton(
+                    onPressed: () => Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => ConflictScreen(localId: localId))),
+                    child: const Text('màn trạng thái'),
+                  );
+                }))),
+              ),
+              child: const Text('màn gốc'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('màn gốc'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('màn trạng thái'));
+    await tester.pumpAndSettle();
+
+    // Gọi thẳng hai lần liền, trước khi lần đầu kịp chờ xong (bấm đúp nhanh hơn một khung hình).
+    final resend = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Gửi lại')).onPressed!;
+    resend();
+    resend();
+    await tester.pumpAndSettle();
+
+    expect(find.text('màn trạng thái'), findsOneWidget);
     expect(sender.flushes, 1);
   });
 }

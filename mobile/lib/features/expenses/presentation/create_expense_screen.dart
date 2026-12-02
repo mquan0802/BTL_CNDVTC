@@ -122,6 +122,15 @@ class CreateExpenseScreen extends ConsumerStatefulWidget {
 
 const _receiptThumbLabel = 'Ảnh hóa đơn, chạm để phóng to';
 
+/// "0150000" → "150000": `parseMoney` chỉ nhận chuỗi chuẩn hóa, số 0 thừa ở đầu làm phần chia
+/// lỗi ngầm (nút Lưu xám không rõ lý do). Giữ nguyên một chữ "0" để còn báo "lớn hơn 0".
+final _noLeadingZeros = TextInputFormatter.withFunction((oldValue, newValue) {
+  final text = newValue.text.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+  return text == newValue.text
+      ? newValue
+      : TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+});
+
 class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
@@ -170,7 +179,31 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     _titleController.dispose();
     _descriptionController.dispose();
     _amountController.dispose();
+    for (final c in [..._exactControllers.values, ..._percentControllers.values]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  /// Đổi nhóm (mở từ Trang chủ): người trả, danh mục, phần chia đều là id của nhóm cũ — bỏ hết.
+  void _onGroupChanged(String? groupId) {
+    if (groupId == _selectedGroupId) return;
+    final stale = [..._exactControllers.values, ..._percentControllers.values];
+    setState(() {
+      _selectedGroupId = groupId;
+      _selectedPayerMemberId = null;
+      _categoryId = null;
+      _exactControllers.clear();
+      _percentControllers.clear();
+      _equalParticipants.clear();
+      _participantsGroupId = null;
+    });
+    // Ô nhập cũ còn gắn controller tới hết khung hình này — hủy sau đó.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final c in stale) {
+        c.dispose();
+      }
+    });
   }
 
   /// Sửa một khoản đã có trên máy chủ: khoản đã đồng bộ, hoặc gộp tay một xung đột.
@@ -216,6 +249,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               loading: (context) => _formSkeleton(),
               data: (group) {
                 if (group == null) return _groupMissing();
+                // Máy chủ từ chối mọi ghi vào nhóm đã lưu trữ — đừng để người dùng nhập rồi mới hỏng ngầm.
+                if (group.status == 'ARCHIVED') {
+                  return const EmptyStateView(
+                      message: 'Nhóm đã lưu trữ — không thêm hay sửa khoản chi được nữa',
+                      icon: Icons.archive_outlined);
+                }
                 if (widget.expenseId != null) {
                   return AsyncValueView(
                     value: ref.watch(_editSourceProvider((
@@ -387,7 +426,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               for (final g in selectable)
                 DropdownMenuItem(value: g.id, child: Text(g.name)),
             ],
-            onChanged: (value) => setState(() => _selectedGroupId = value),
+            onChanged: _onGroupChanged,
           ),
           const SizedBox(height: 16),
           if (groupId != null)
@@ -424,13 +463,12 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
     }
     final shares = sharesOf(json);
     switch (json['splitType']) {
-      case 'EXACT' || 'SHARE': // phần chia đã lưu của SHARE cũ cộng đúng bằng tổng → mở lại dạng EXACT
+      // Phần chia đã lưu của SHARE cũ / PERCENTAGE cộng đúng bằng tổng → mở lại dạng EXACT.
+      // PERCENTAGE: máy chủ không lưu % gốc; để trống ô % thì phần chia báo lỗi, khóa cả nút Lưu.
+      case 'EXACT' || 'SHARE' || 'PERCENTAGE':
         _splitMethod = SplitMethod.exact;
         shares.forEach(
             (id, amount) => _controllerFor(_exactControllers, id).text = amount);
-      case 'PERCENTAGE':
-        // Không điền lại được % gốc — giữ kiểu chia, để trống ô nhập.
-        _splitMethod = SplitMethod.percentage;
       default:
         _splitMethod = SplitMethod.equal;
         _equalParticipants.addAll(shares.keys);
@@ -504,6 +542,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
           const SizedBox(height: 8),
           TextField(
             controller: _titleController,
+            maxLength: 200, // MaxLength của DTO máy chủ
             decoration: const InputDecoration(
               hintText: 'Ví dụ: Cà phê Túi Mơ To, Homestay...',
               border: OutlineInputBorder(),
@@ -542,7 +581,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
               key: const Key('expense-amount-field'),
               controller: _amountController,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, _noLeadingZeros],
               decoration: InputDecoration(
                 border: const OutlineInputBorder(),
                 hintText: 'Ví dụ: 150000',
@@ -606,6 +645,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             key: const Key('expense-description-field'),
             controller: _descriptionController,
             maxLines: 3,
+            maxLength: 1000,
             decoration: const InputDecoration(
               hintText: 'Ghi chú thêm chi tiết cho khoản chi này...',
               border: OutlineInputBorder(),
@@ -755,12 +795,19 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   List<String> _missingFields(bool isLocked) => [
         if (_titleController.text.trim().isEmpty) 'tên khoản chi',
         if (!isLocked && _amountController.text.isEmpty) 'số tiền',
+        if (!isLocked && _amountController.text == '0') 'số tiền lớn hơn 0',
       ];
 
   Future<void> _submit(GroupDetail group) async {
     final isLocked = _isEditing && _status == 'LOCKED';
 
     if (!isLocked) {
+      // Máy chủ từ chối số tiền 0 — chặn ở đây, đừng để báo "Đã thêm" rồi mới hỏng ngầm.
+      if (_amountController.text == '0') {
+        ScaffoldMessenger.of(context).showSnackBarNow(
+            const SnackBar(content: Text('Số tiền phải lớn hơn 0')));
+        return;
+      }
       final preview = _currentPreview();
       if (preview.error != null || preview.shares == null) {
         ScaffoldMessenger.of(context).showSnackBarNow(
@@ -1141,7 +1188,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
             child: TextField(
               controller: controller,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, _noLeadingZeros],
               decoration: const InputDecoration(
                   isDense: true, border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
@@ -1242,21 +1289,26 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   }
 
   Future<void> _pickSpentAt(BuildContext context) async {
+    // Không cho chọn tương lai; khoản cũ lỡ có ngày tương lai thì mở lịch ở hôm nay
+    // (initialDate vượt lastDate là assert).
+    final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
-      initialDate: _spentAt,
+      initialDate: _spentAt.isAfter(now) ? now : _spentAt,
       firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
+      lastDate: now,
     );
     if (date == null || !context.mounted) return;
 
     final time = await showTimePicker(
         context: context, initialTime: TimeOfDay.fromDateTime(_spentAt));
-    if (time == null) return;
+    if (time == null || !mounted) return;
 
+    final picked =
+        DateTime(date.year, date.month, date.day, time.hour, time.minute);
     setState(() {
-      _spentAt =
-          DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      // Chọn hôm nay nhưng giờ chưa tới → lấy giờ hiện tại.
+      _spentAt = picked.isAfter(DateTime.now()) ? DateTime.now() : picked;
     });
   }
 

@@ -41,7 +41,7 @@ class _FriendDebtScreenState extends ConsumerState<FriendDebtScreen> {
       final groupId = await ref.read(debtBookServiceProvider).openHiddenGroup([friendId]);
       if (!mounted) return;
       await context.push('${AppRoute.createExpense}?groupId=$groupId');
-      refreshDebtViews(ref);
+      if (mounted) refreshDebtViews(ref);
     } catch (e) {
       messenger.showSnackBarNow(SnackBar(content: Text(userMessage(e))));
     }
@@ -52,8 +52,9 @@ class _FriendDebtScreenState extends ConsumerState<FriendDebtScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(friendsServiceProvider).remindDebt(widget.friendId);
-      if (mounted) setState(() => _reminded = true);
       messenger.showSnackBarNow(const SnackBar(content: Text('Đã gửi lời nhắc trả nợ')));
+      if (!mounted) return;
+      setState(() => _reminded = true);
       ref.invalidate(friendDebtSummariesProvider);
     } catch (e) {
       messenger.showSnackBarNow(SnackBar(content: Text(userMessage(e))));
@@ -188,14 +189,18 @@ class _FriendDebtSourceCardState extends ConsumerState<FriendDebtSourceCard> {
     if (_busy.contains(key)) return;
     setState(() => _busy.add(key));
     final messenger = ScaffoldMessenger.of(context);
+    // Đọc trước mọi `await`: thẻ có thể bị gỡ khỏi cây giữa chừng, lúc đó `ref` không còn dùng được.
+    final engine = ref.read(groupSyncEngineProvider);
     try {
       await action();
     } catch (e) {
       messenger.showSnackBarNow(SnackBar(content: Text(_errorText(e))));
     } finally {
-      await ref.read(groupSyncEngineProvider).refresh(groupId, force: true);
-      refreshDebtViews(ref);
-      if (mounted) setState(() => _busy.remove(key));
+      await engine.refresh(groupId, force: true);
+      if (mounted) {
+        refreshDebtViews(ref);
+        setState(() => _busy.remove(key));
+      }
     }
   }
 

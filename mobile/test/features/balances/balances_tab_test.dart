@@ -101,20 +101,20 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    // Dấu +/- đã thay bằng chữ "được nhận / cần trả" nên cả hai dòng đều là "50k".
-    expect(find.text('50k'), findsNWidgets(2));
+    // Dấu +/- đã thay bằng chữ "được nhận / cần trả" nên cả hai dòng đều là "50.000 đ".
+    expect(find.text('50.000 đ'), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('Ẩn số tiền'));
     await tester.pumpAndSettle();
     expect(find.text('***'), findsNWidgets(2));
-    expect(find.text('50k'), findsNothing);
+    expect(find.text('50.000 đ'), findsNothing);
     expect(find.text('Bình'), findsOneWidget);
     expect(await readAmountsHidden(store), isTrue);
 
     await tester.tap(find.byTooltip('Hiện số tiền'));
     await tester.pumpAndSettle();
     expect(find.text('***'), findsNothing);
-    expect(find.text('50k'), findsNWidgets(2));
+    expect(find.text('50.000 đ'), findsNWidgets(2));
     expect(await readAmountsHidden(store), isFalse);
   });
 
@@ -134,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('***'), findsNWidgets(2));
-    expect(find.text('50k'), findsNothing);
+    expect(find.text('50.000 đ'), findsNothing);
   });
 
   testWidgets('nhóm đã cân bằng hiện trạng thái rỗng', (tester) async {

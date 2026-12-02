@@ -27,13 +27,15 @@ List<CachedExpense> applyExpenseFilter(Iterable<CachedExpense> items, ExpenseSea
   final rawQ = filter.q?.trim();
   final q = rawQ == null || rawQ.isEmpty ? null : foldVietnamese(rawQ);
   final statuses = filter.statuses;
+  // "Đến ngày" là cả ngày đó: loại từ 00:00 ngày kế tiếp trở đi.
+  final toExclusive = filter.toExclusive;
 
   final result = items.where((e) {
     final s = e.summary;
     if (s.status == 'DELETED') return false;
     if (statuses != null && statuses.isNotEmpty && !statuses.contains(s.status)) return false;
     if (filter.from != null && s.spentAt.isBefore(filter.from!)) return false;
-    if (filter.to != null && s.spentAt.isAfter(filter.to!)) return false;
+    if (toExclusive != null && !s.spentAt.isBefore(toExclusive)) return false;
     if (filter.paidByMemberIds.isNotEmpty && !filter.paidByMemberIds.contains(s.paidByMemberId)) return false;
     if (filter.sharedByMemberIds.isNotEmpty &&
         !s.shares.any((share) => filter.sharedByMemberIds.contains(share.groupMemberId))) {

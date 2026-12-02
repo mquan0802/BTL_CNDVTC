@@ -10,12 +10,13 @@ class BalanceSummary {
   final BigInt payable;
 }
 
-/// `null` khi có nhóm chưa có `myBalance` (máy chủ cũ) — hiện "—" thay vì đoán số.
-BalanceSummary? summarizeBalances(List<GroupSummary> groups) {
+/// `null` khi có nhóm chưa có số dư (máy chủ cũ) — hiện "—" thay vì đoán số.
+/// [balanceOf] mặc định lấy `myBalance` máy chủ gửi kèm danh sách nhóm.
+BalanceSummary? summarizeBalances(List<GroupSummary> groups, {String? Function(GroupSummary group)? balanceOf}) {
   var receivable = BigInt.zero;
   var payable = BigInt.zero;
   for (final group in groups) {
-    final raw = group.myBalance;
+    final raw = balanceOf == null ? group.myBalance : balanceOf(group);
     if (raw == null) return null;
     final value = BigInt.parse(raw);
     if (value.isNegative) {

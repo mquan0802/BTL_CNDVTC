@@ -128,11 +128,14 @@ class _PaymentQrScreenState extends ConsumerState<PaymentQrScreen> {
           ],
         ),
       );
-      if (confirmed != true) return;
+      if (confirmed != true || !mounted) return;
     }
     setState(() => _refreshing = true);
+    final messenger = ScaffoldMessenger.of(context);
     try {
       await _loadIntent(ref.read(balancesServiceProvider).createPaymentIntent(widget.settlementId, refresh: true));
+    } catch (e) {
+      messenger.showSnackBarNow(SnackBar(content: Text(_errorText(e))));
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -143,13 +146,22 @@ class _PaymentQrScreenState extends ConsumerState<PaymentQrScreen> {
     return inner is ApiException ? inner.errorCode : null;
   }
 
+  /// PAYMENT_QR_ACTIVE: máy chủ đã ghi sẵn số phút phải chờ trong câu báo — dùng nguyên văn.
+  String _errorText(Object e) {
+    final inner = e is DioException ? e.error : e;
+    if (inner is ApiException && inner.errorCode == 'PAYMENT_QR_ACTIVE') return inner.message;
+    return settlementErrorMessage(_errorCodeText(e));
+  }
+
   Future<void> _markPaid() async {
     setState(() => _markingPaid = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(balancesServiceProvider).markPaid(widget.settlementId);
+      // Rời màn giữa chừng: `ref` hết dùng được — đã thành công, đừng biến thành câu báo lỗi.
+      if (!mounted) return;
       ref.invalidate(settlementDetailProvider(widget.settlementId));
-      if (mounted) Navigator.of(context).pop(true);
+      Navigator.of(context).pop(true);
     } catch (e) {
       messenger.showSnackBarNow(SnackBar(content: Text(settlementErrorMessage(_errorCodeText(e)))));
     } finally {

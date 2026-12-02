@@ -166,7 +166,7 @@ class _BalanceRow extends StatelessWidget {
       trailing: balance == BigInt.zero
           ? null
           : Text(
-              maskAmount(formatVndCompact(balance.abs().toString()), hidden: hidden),
+              maskAmount(formatVndForDisplay(balance.abs().toString()), hidden: hidden),
               style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 16),
             ),
     );

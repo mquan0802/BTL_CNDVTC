@@ -146,7 +146,7 @@ describe('POST /payments/bank-notifications — bốn lớp phòng vệ (Postgre
     });
   });
 
-  it('sửa một byte thân yêu cầu, giữ nguyên chữ ký → 401 BAD_SIGNATURE, vẫn ghi bằng chứng, log không lộ chữ ký (demo bước 2)', async () => {
+  it('sửa một byte thân yêu cầu, giữ nguyên chữ ký → 401 BAD_SIGNATURE, KHÔNG ghi dòng (endpoint công khai), log không lộ chữ ký (demo bước 2)', async () => {
     const ctx = await setup();
     const { raw, headers } = signedRequest(ctx.deviceA, { pkg: ctx.pkg, rawText: creditText(ctx.refCode, '30,000') });
     const warn = jest.spyOn(Logger.prototype, 'warn');
@@ -157,7 +157,7 @@ describe('POST /payments/bank-notifications — bốn lớp phòng vệ (Postgre
     expect((await settlementOf(ctx.settlementId)).status).toBe('PENDING');
     expect(
       await countEvents(`ref_code = $1 AND failure_reason = 'BAD_SIGNATURE' AND idempotency_key IS NULL`, [ctx.refCode])
-    ).toBe(1);
+    ).toBe(0);
     expect(warn).toHaveBeenCalled();
     const logged = JSON.stringify(warn.mock.calls);
     expect(logged).not.toContain(headers['X-Signature']);
@@ -240,6 +240,7 @@ describe('POST /payments/bank-notifications — bốn lớp phòng vệ (Postgre
 
     expect([unknown.status, bodyOf(unknown).errorCode]).toEqual([401, 'UNKNOWN_DEVICE']);
     expect([garbage.status, bodyOf(garbage).errorCode]).toEqual([401, 'UNKNOWN_DEVICE']);
+    expect(await countEvents(`ref_code = $1`, [ctx.refCode])).toBe(0);
   });
 
   it('phản hồi 401 STALE_TIMESTAMP mang header Date đúng giờ server — máy dựa vào đó để tự bù giờ (Mục 12.3)', async () => {
@@ -374,8 +375,12 @@ describe('POST /payments/bank-notifications — bốn lớp phòng vệ (Postgre
     const ancient = await insertOld(31 * 24, null);
     const processedRecent = await insertOld(2, 1);
 
-    // Bị từ chối ở lớp 0, nhưng việc dọn chạy trước mọi lớp.
+    // Yêu cầu rác (lớp 0) không kích việc dọn; yêu cầu qua được lớp chữ ký thì có.
     await post('{"pkg":"vn.test","rawText":"x","postedAt":1}', { 'X-Device-Id': 'khong-phai-uuid' });
+    expect(await rawTextOf(processedOld)).toBe('noi dung cu');
+    const ctx = await setup();
+    const valid = signedRequest(ctx.deviceA, { pkg: ctx.pkg, rawText: creditText(ctx.refCode, '30,000') });
+    await post(valid.raw, valid.headers);
 
     expect(await rawTextOf(processedOld)).toBeNull();
     expect(await rawTextOf(pendingOld)).toBe('noi dung cu');

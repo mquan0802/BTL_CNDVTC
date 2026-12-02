@@ -230,6 +230,79 @@ void main() {
     expect(find.text('Đã thêm khoản chi'), findsOneWidget);
   });
 
+  testWidgets('số tiền: bỏ số 0 thừa ở đầu; số tiền 0 → báo "lớn hơn 0", không xếp hàng', (tester) async {
+    await pump(tester);
+    await tester.enterText(find.byType(TextField).at(0), 'Ăn trưa');
+    await tester.enterText(find.byKey(const Key('expense-amount-field')), '0150000');
+    await tester.pump();
+    expect(find.widgetWithText(TextField, '150000'), findsOneWidget);
+    expect(find.text('= 150.000 đ'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('expense-amount-field')), '000');
+    await tester.pumpAndSettle();
+    expect(find.text('Còn thiếu: số tiền lớn hơn 0'), findsOneWidget);
+    await tester.ensureVisible(find.text('Lưu khoản chi'));
+    await tester.tap(find.text('Lưu khoản chi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Số tiền phải lớn hơn 0'), findsOneWidget);
+    expect(await outbox.pending('u1'), isEmpty);
+  });
+
+  testWidgets('mở từ Trang chủ, đổi nhóm → bỏ người trả và phần chia của nhóm cũ', (tester) async {
+    final otherMembers = [
+      GroupMember(id: 'n1', userId: 'u1', displayName: 'An', avatarUrl: null, role: 'OWNER', joinedAt: DateTime.utc(2026)),
+      GroupMember(id: 'n2', userId: 'u3', displayName: 'Chi', avatarUrl: null, role: 'MEMBER', joinedAt: DateTime.utc(2026)),
+    ];
+    await store.putAll(Boxes.groups, {
+      Boxes.listKey: {
+        'items': [
+          const GroupSummary(id: 'g1', name: 'Chuyến đi Đà Lạt', avatarUrl: null, status: 'ACTIVE', myRole: 'OWNER')
+              .toJson(),
+          const GroupSummary(id: 'g2', name: 'Phòng trọ', avatarUrl: null, status: 'ACTIVE', myRole: 'OWNER').toJson(),
+        ],
+      },
+      Boxes.detailKey('g2'): groupDetail(id: 'g2', name: 'Phòng trọ', members: otherMembers).toJson(),
+    });
+    await pump(tester, groupId: null);
+
+    await tester.tap(find.text('Chọn nhóm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chuyến đi Đà Lạt').last);
+    await tester.pumpAndSettle();
+    // Nhóm cũ: người trả là Bình, chia "Tùy chỉnh" có nhập phần của An.
+    await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bình').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tùy chỉnh'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2), '30000');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Chuyến đi Đà Lạt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phòng trọ').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).at(0), 'Tiền điện');
+    await tester.enterText(find.byKey(const Key('expense-amount-field')), '100000');
+    await tester.enterText(find.byType(TextField).at(2), '60000');
+    await tester.enterText(find.byType(TextField).at(3), '40000');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Lưu khoản chi'));
+    await tester.tap(find.text('Lưu khoản chi'));
+    await tester.pumpAndSettle();
+
+    final op = (await outbox.pending('u1')).single;
+    expect(op.groupId, 'g2');
+    expect(op.body['paidByMemberId'], 'n1');
+    expect(op.body['split'], {
+      'kind': 'EXACT',
+      'amounts': {'n1': '60000', 'n2': '40000'},
+    });
+  });
+
   testWidgets('máy có mạng nhưng máy chủ chết: nút ảnh vô hiệu đúng lý do; lưu báo đúng lý do', (tester) async {
     await pump(tester, offline: false, serverDown: true);
 
@@ -412,6 +485,31 @@ void main() {
       expect(find.text('Theo suất'), findsNothing);
       expect(find.widgetWithText(TextField, '30000'), findsOneWidget);
       expect(find.widgetWithText(TextField, '70000'), findsOneWidget);
+    });
+
+    testWidgets('khoản chia % đã đồng bộ (máy chủ không lưu % gốc) → mở dạng Tùy chỉnh, vẫn sửa và lưu được', (tester) async {
+      await store.putAll(Boxes.expenses, {
+        Boxes.itemKey('g1', 'e1'): {
+          ...synced(),
+          ...expenseJson('e1', 'Ăn trưa', amount: '100000', shares: {'m1': '30000', 'm2': '70000'}),
+          'splitType': 'PERCENTAGE',
+        },
+      });
+      await pump(tester, expenseId: 'e1');
+
+      expect(find.widgetWithText(TextField, '30000'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(0), 'Ăn tối');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Lưu thay đổi'));
+      await tester.tap(find.text('Lưu thay đổi'));
+      await tester.pumpAndSettle();
+
+      final op = (await outbox.pending('u1')).single;
+      expect(op.body['title'], 'Ăn tối');
+      expect(op.preview['shares'], [
+        {'groupMemberId': 'm1', 'amount': '30000'},
+        {'groupMemberId': 'm2', 'amount': '70000'},
+      ]);
     });
 
     testWidgets('thay đổi trước đã gửi đi mà chưa rõ kết quả → không cho sửa tiếp, giữ form', (tester) async {

@@ -11,10 +11,18 @@ import '../../expenses/presentation/create_expense_screen.dart';
 import '../domain/conflict_view.dart';
 
 /// Màn xung đột kiểu git (spec G3-8, Mục 7.3): hai bản cạnh nhau, người dùng chọn hoặc gộp tay.
-class ConflictScreen extends ConsumerWidget {
+class ConflictScreen extends ConsumerStatefulWidget {
   const ConflictScreen({required this.localId, super.key});
 
   final String localId;
+
+  @override
+  ConsumerState<ConflictScreen> createState() => _ConflictScreenState();
+}
+
+class _ConflictScreenState extends ConsumerState<ConflictScreen> {
+  /// Chặn bấm lần hai khi lần đầu còn chờ: hai lần `maybePop` sẽ đóng luôn màn bên dưới.
+  bool _busy = false;
 
   Future<bool> _confirm(BuildContext context, String action) async =>
       await showDialog<bool>(
@@ -30,33 +38,44 @@ class ConflictScreen extends ConsumerWidget {
       ) ??
       false;
 
-  Future<void> _act(BuildContext context, WidgetRef ref, OutboxOp op, ConflictAction action) async {
-    final outbox = ref.read(outboxStoreProvider);
-    final server = op.conflict!.server;
-    void openForm(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
-    switch (action) {
-      case ConflictAction.merge:
-        openForm(CreateExpenseScreen(groupId: op.groupId, conflictLocalId: op.localId));
-        return;
-      case ConflictAction.compensate:
-        openForm(CreateExpenseScreen(groupId: op.groupId, compensateLocalId: op.localId));
-        return;
-      case ConflictAction.resend:
-        await outbox.rebase(op.localId, server: server!, preview: rebasePreview(server, op.preview, op.body));
-      case ConflictAction.keepServer:
-        if (!await _confirm(context, action.label)) return;
-        await outbox.markDiscard(op.localId, DiscardReason.userKeptServer);
-      case ConflictAction.discard:
-        if (!await _confirm(context, action.label)) return;
-        await outbox.remove(op.localId);
+  Future<void> _act(OutboxOp op, ConflictAction action) async {
+    if (_busy) return;
+    _busy = true;
+    var closing = false;
+    try {
+      final outbox = ref.read(outboxStoreProvider);
+      final server = op.conflict!.server;
+      void openForm(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+      switch (action) {
+        case ConflictAction.merge:
+          openForm(CreateExpenseScreen(groupId: op.groupId, conflictLocalId: op.localId));
+          return;
+        case ConflictAction.compensate:
+          openForm(CreateExpenseScreen(groupId: op.groupId, compensateLocalId: op.localId));
+          return;
+        case ConflictAction.resend:
+          // build() không hiện "Gửi lại" khi thiếu bản máy chủ; vẫn chặn ở đây cho chắc.
+          if (server == null) return;
+          await outbox.rebase(op.localId, server: server, preview: rebasePreview(server, op.preview, op.body));
+        case ConflictAction.keepServer:
+          if (!await _confirm(context, action.label)) return;
+          await outbox.markDiscard(op.localId, DiscardReason.userKeptServer);
+        case ConflictAction.discard:
+          if (!await _confirm(context, action.label)) return;
+          await outbox.remove(op.localId);
+      }
+      unawaited(ref.read(outboxSenderProvider).flush());
+      // Giữ `_busy`: màn đang đóng, không nhận thêm thao tác nào.
+      closing = true;
+      if (mounted) unawaited(Navigator.of(context).maybePop());
+    } finally {
+      if (!closing) _busy = false;
     }
-    unawaited(ref.read(outboxSenderProvider).flush());
-    if (context.mounted) unawaited(Navigator.of(context).maybePop());
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final op = ref.watch(outboxOpProvider(localId)).value;
+  Widget build(BuildContext context) {
+    final op = ref.watch(outboxOpProvider(widget.localId)).value;
     final conflict = op?.conflict;
     if (op == null || conflict == null) {
       return Scaffold(
@@ -104,10 +123,11 @@ class ConflictScreen extends ConsumerWidget {
               ],
             ),
           const SizedBox(height: 24),
-          for (final action in advice.actions) ...[
+          // Không lấy được bản máy chủ thì không có gì để gửi lại lên trên.
+          for (final action in advice.actions.where((a) => server != null || a != ConflictAction.resend)) ...[
             action == ConflictAction.merge
-                ? FilledButton(onPressed: () => _act(context, ref, op, action), child: Text(action.label))
-                : OutlinedButton(onPressed: () => _act(context, ref, op, action), child: Text(action.label)),
+                ? FilledButton(onPressed: () => _act(op, action), child: Text(action.label))
+                : OutlinedButton(onPressed: () => _act(op, action), child: Text(action.label)),
             const SizedBox(height: 8),
           ],
         ],

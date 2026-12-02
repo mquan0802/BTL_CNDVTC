@@ -37,9 +37,11 @@ final groupSyncEngineProvider = Provider<GroupSyncEngine>(
 /// chỉ để lọc hàng đợi theo chủ — và trong test không override hồ sơ, treo luôn
 /// `pumpAndSettle`. `.value` null khi chưa có phiên hoặc hồ sơ chưa tải xong, đúng
 /// nghĩa "chưa biết ai đang dùng" — không có gì để tính vào hàng đợi lúc đó.
+/// `unwrapPrevious`: sau `invalidate` (đổi tài khoản) Riverpod giữ hồ sơ CŨ suốt lúc tải/lỗi — đọc thẳng
+/// `.value` sẽ gửi hàng đợi của người trước bằng JWT của người sau.
 Future<String?> readCurrentUserId(Ref ref) async {
   try {
-    return ref.read(userProfileNotifierProvider).value?.id;
+    return ref.read(userProfileNotifierProvider).unwrapPrevious().value?.id;
   } on Object {
     return null;
   }
@@ -53,7 +55,7 @@ final outboxStoreProvider = Provider<OutboxStore>((ref) => OutboxStore(ref.watch
 /// Chỉ đụng tới hồ sơ khi đã đăng nhập — `OfflineShell` bọc cả màn đăng nhập, dựng hồ sơ lúc đó sẽ gọi `/users/me` thừa.
 final outboxSnapshotProvider = StreamProvider.autoDispose<OutboxSnapshot>((ref) {
   final signedIn = ref.watch(authStatusProvider).value == AuthStatus.authenticated;
-  final owner = signedIn ? ref.watch(userProfileNotifierProvider.select((p) => p.value?.id)) : null;
+  final owner = signedIn ? ref.watch(userProfileNotifierProvider.select((p) => p.unwrapPrevious().value?.id)) : null;
   return ref.watch(outboxStoreProvider).watchSnapshot(() async => owner);
 });
 

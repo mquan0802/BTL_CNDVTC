@@ -56,6 +56,10 @@ Map<String, dynamic> expenseChangeFromResponse(Map<String, dynamic> d) => {
 /// khi có thay đổi chen vào giữa lúc lấy bản máy chủ và lúc gửi lại.
 const maxResendsPerFlush = 3;
 
+/// Một thao tác lỗi tạm thời (5xx…) liên tiếp từng này lần thì các lượt sau chỉ thử nó một lần rồi bỏ qua,
+/// gửi tiếp các thao tác phía sau — một khoản chi hỏng không được chặn cả hàng đợi.
+const maxConsecutiveTransientFailures = 5;
+
 /// Gửi hàng đợi lên máy chủ (spec G3-7, Mục 5). Không bao giờ ném lỗi ra ngoài.
 class OutboxSender {
   OutboxSender({
@@ -86,6 +90,12 @@ class OutboxSender {
   bool _again = false;
   int _retryStep = 0;
   Timer? _retryTimer;
+
+  // ponytail: đếm trong bộ nhớ, tắt app là đếm lại từ 0; lưu vào OutboxOp nếu cần bền qua lần mở app.
+  final _transientFailures = <String, int>{};
+
+  /// Thao tác bỏ qua trong lượt đang chạy (đã lỗi tạm thời quá [maxConsecutiveTransientFailures] lần).
+  final _skipThisPass = <String>{};
 
   /// Một lượt một lúc. Gọi khi đang chạy thì nhận lại lượt đó, và lượt đó chạy thêm một vòng
   /// để không sót thao tác vừa xếp hàng.
@@ -118,9 +128,10 @@ class OutboxSender {
     final owner = await _currentUserId();
     if (owner == null) return;
     final sentGroups = <String>{};
+    _skipThisPass.clear();
     try {
       for (;;) {
-        final op = await _outbox.beginSend(owner);
+        final op = await _outbox.beginSend(owner, skip: _skipThisPass);
         if (op == null) return;
         final stop = op.op == OutboxOp.createExpense
             ? await _sendCreate(op, sentGroups)
@@ -231,6 +242,7 @@ class OutboxSender {
 
   void _sent(OutboxOp op, Set<String> sentGroups) {
     sentGroups.add(op.groupId);
+    _transientFailures.remove(op.localId);
     _retryStep = 0;
     cancelRetry();
   }
@@ -240,6 +252,11 @@ class OutboxSender {
     if (kind == SendFailure.retryLater) {
       AppLogger.warning('Gửi thao tác ${op.localId} lỗi tạm thời: $code', context: 'Outbox');
       _scheduleRetry();
+      final failures = _transientFailures[op.localId] = (_transientFailures[op.localId] ?? 0) + 1;
+      if (failures >= maxConsecutiveTransientFailures) {
+        _skipThisPass.add(op.localId);
+        return false;
+      }
     }
     return true;
   }

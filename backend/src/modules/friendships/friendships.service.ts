@@ -36,6 +36,11 @@ export class FriendshipsService {
     }
 
     const existingPending = await this.findPendingBetween(senderId, receiverId);
+    // Người kia đã mời mình trước → hai bên cùng muốn kết bạn: chấp nhận luôn lời mời đó thay vì báo trùng.
+    if (existingPending?.senderId === receiverId) {
+      await this.acceptRequest(senderId, existingPending.id);
+      return Object.assign(existingPending, { status: 'ACCEPTED' as const });
+    }
     if (existingPending) {
       throw new BusinessException(
         'FRIEND_REQUEST_ALREADY_PENDING',
@@ -60,15 +65,33 @@ export class FriendshipsService {
     });
   }
 
+  /**
+   * Bấm "Chấp nhận" hai lần (double tap, mạng gửi lại) phải ra cùng một kết quả: chỉ request nào chuyển được
+   * PENDING → ACCEPTED (UPDATE có điều kiện) mới tạo dòng bạn bè; request đến sau thấy đã ACCEPTED thì trả thành công.
+   */
   async acceptRequest(userId: string, requestId: string): Promise<void> {
-    const request = await this.findPendingRequestAsReceiver(userId, requestId);
+    const request = await this.findRequestAsReceiver(userId, requestId);
+    if (request.status === 'ACCEPTED') return;
+    if (request.status !== 'PENDING') throw this.notPending();
 
-    request.status = 'ACCEPTED';
-    request.respondedAt = new Date();
-    await this.friendRequestRepo.save(request);
+    const { affected } = await this.friendRequestRepo.update(
+      { id: requestId, status: 'PENDING' },
+      { status: 'ACCEPTED', respondedAt: new Date() }
+    );
+    if (affected !== 1) {
+      const current = await this.friendRequestRepo.findOne({ where: { id: requestId } });
+      if (current?.status === 'ACCEPTED') return;
+      throw this.notPending();
+    }
 
     const [userLowId, userHighId] = this.normalizePair(request.senderId, request.receiverId);
-    await this.friendshipRepo.save(this.friendshipRepo.create({ userLowId, userHighId, friendDate: new Date() }));
+    await this.friendshipRepo
+      .createQueryBuilder()
+      .insert()
+      .into(FriendshipEntity)
+      .values({ userLowId, userHighId, friendDate: new Date() })
+      .orIgnore()
+      .execute();
   }
 
   async declineRequest(userId: string, requestId: string): Promise<void> {
@@ -131,6 +154,12 @@ export class FriendshipsService {
   }
 
   private async findPendingRequestAsReceiver(userId: string, requestId: string): Promise<FriendRequestEntity> {
+    const request = await this.findRequestAsReceiver(userId, requestId);
+    if (request.status !== 'PENDING') throw this.notPending();
+    return request;
+  }
+
+  private async findRequestAsReceiver(userId: string, requestId: string): Promise<FriendRequestEntity> {
     const request = await this.friendRequestRepo.findOne({ where: { id: requestId } });
     if (!request) {
       throw new NotFoundException('Lời mời kết bạn không tồn tại');
@@ -138,10 +167,11 @@ export class FriendshipsService {
     if (request.receiverId !== userId) {
       throw new ForbiddenException('Bạn không có quyền xử lý lời mời này');
     }
-    if (request.status !== 'PENDING') {
-      throw new BusinessException('FRIEND_REQUEST_NOT_PENDING', 'Lời mời này đã được xử lý');
-    }
     return request;
+  }
+
+  private notPending(): BusinessException {
+    return new BusinessException('FRIEND_REQUEST_NOT_PENDING', 'Lời mời này đã được xử lý');
   }
 
   private async findPendingBetween(userIdA: string, userIdB: string): Promise<FriendRequestEntity | null> {

@@ -1,5 +1,6 @@
-import { Body, Controller, Headers, HttpCode, HttpStatus, Post, RawBodyRequest, Req } from '@nestjs/common';
+import { Body, Controller, Headers, HttpCode, HttpStatus, Post, RawBodyRequest, Req, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Request } from 'express';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { SwaggerDoc } from 'src/shared/utils';
@@ -30,6 +31,10 @@ export class BankNotificationsController {
 
   @Post()
   @HttpCode(HttpStatus.OK)
+  // Endpoint công khai: chặn spam theo IP thật (ThrottlerModule global ở AuthModule). Máy gặp 429 thì giữ sự kiện và
+  // thử lại sau như lỗi 5xx; 60/phút dư cho một máy xả hàng đợi tuần tự.
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @SwaggerDoc({
     summary: 'Nhận một thông báo ngân hàng đã ký từ thiết bị lắng nghe (không JWT)',
     description:

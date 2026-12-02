@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:group_expense/core/offline/cache/group_finance.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/queue/outbox_store.dart';
@@ -35,6 +36,7 @@ Future<void> _pump(
   List<GroupSummary> groups = const [],
   ConnectivityState connectivity = ConnectivityState.online,
   OutboxSnapshot snapshot = const OutboxSnapshot(pending: [], dead: [], sendingIds: <String>{}),
+  Map<String, GroupFinanceSummary> finances = const {},
 }) async {
   final router = GoRouter(routes: [
     GoRoute(path: AppRoute.home, builder: (_, __) => const HomeScreen()),
@@ -49,6 +51,10 @@ Future<void> _pump(
       outboxSnapshotProvider.overrideWith((ref) => Stream.value(snapshot)),
       connectivityStateProvider.overrideWithValue(connectivity),
       unreadCountProvider.overrideWith((ref) async => 0),
+      // Nhóm không có số tự tính trong kho → Stream rỗng (chưa có giá trị), màn dùng myBalance máy chủ.
+      for (final g in groups)
+        groupFinanceProvider(g.id).overrideWith(
+            (ref) => finances[g.id] == null ? const Stream.empty() : Stream.value(finances[g.id]!)),
     ],
     child: MaterialApp.router(routerConfig: router),
   ));
@@ -68,8 +74,26 @@ void main() {
     await _pump(tester, groups: [group('a', '1000000'), group('b', '-300000'), group('c', '-150000')]);
 
     expect(find.text('+550.000 đ'), findsOneWidget);
-    expect(find.text('+1.000.000 đ'), findsOneWidget);
+    // Ô "cần nhận" + số dư trên thẻ nhóm a (cùng định dạng đủ từng đồng).
+    expect(find.text('+1.000.000 đ'), findsNWidgets(2));
     expect(find.text('-450.000 đ'), findsOneWidget);
+  });
+
+  testWidgets('nhóm đã đồng bộ trên máy: số dư tự tính từ kho thắng myBalance cũ của máy chủ', (tester) async {
+    // Máy chủ còn báo +100.000 (danh sách nhóm chưa đồng bộ lại), kho đã có khoản chi mới: tôi nợ 20.000.
+    await _pump(tester, groups: [group('a', '100000')], finances: {
+      'a': const GroupFinanceSummary(
+        totalSpent: '0',
+        expenseCount: 0,
+        latestSpentAt: null,
+        balances: {'m1': '-20000'},
+        memberIdByUserId: {'u1': 'm1'},
+        synced: true,
+      ),
+    });
+
+    expect(find.text('-20.000 đ'), findsWidgets);
+    expect(find.text('+100.000 đ'), findsNothing);
   });
 
   testWidgets('tổng bằng 0 → Đã cân bằng', (tester) async {

@@ -601,6 +601,16 @@ describe('RecurringService', () => {
     expect(rule).toMatchObject({ scheduleDay: 15, scheduleMonth: 12, nextRunAt: new Date('2026-12-15T13:00:00.000Z') });
   });
 
+  it('đổi chu kỳ mà không gửi giờ chạy thì neo lại ngày/tháng gốc theo kỳ kế tiếp hiện tại', async () => {
+    // Lịch hằng ngày tạo ngày 8/4, giờ kỳ kế tiếp đã trôi tới 20/12 → đổi sang hằng tháng phải chạy ngày 20.
+    const rule = makeRule({ frequency: 'DAILY', nextRunAt: new Date('2026-12-20T01:00:00.000Z') });
+    const { service } = makeHarness(rule);
+
+    await service.updateRule(rule.id, OWNER_ID, { cadence: 'MONTHLY' });
+
+    expect(rule).toMatchObject({ frequency: 'MONTHLY', scheduleDay: 20, scheduleMonth: 12 });
+  });
+
   it('tạm dừng ghi paused_at, lý do để trống', async () => {
     const rule = makeRule();
     const { service } = makeHarness(rule);
@@ -630,7 +640,7 @@ describe('RecurringService', () => {
     const { service, groupsService } = makeHarness(rule);
     groupsService.getActiveMembers.mockResolvedValue([{ id: PAYER_MEMBER_ID, userId: PAYER_ID, role: 'MEMBER' }]);
 
-    await expect(service.resumeRule(rule.id, OWNER_ID)).rejects.toThrow('không hoạt động trong nhóm');
+    await expect(service.resumeRule(rule.id, OWNER_ID)).rejects.toThrow('đã rời nhóm');
     expect(rule.pausedAt).toBeInstanceOf(Date);
   });
 

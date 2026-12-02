@@ -55,8 +55,9 @@ export async function buildService() {
     create: jest.fn((v: Partial<SettlementEntity>) => Object.assign(new SettlementEntity(), { id: 'new-1', ...v })),
     save: jest.fn((e: SettlementEntity) => Promise.resolve(e)),
     findOne: jest.fn(),
-    find: jest.fn(),
-    update: jest.fn()
+    find: jest.fn().mockResolvedValue([]),
+    update: jest.fn(),
+    query: jest.fn().mockResolvedValue([])
   };
   const groups = {
     assertGroupWritable: jest.fn().mockResolvedValue(undefined),
@@ -124,6 +125,22 @@ describe('SettlementsService — tạo thanh toán / yêu cầu', () => {
       await expect(
         service.createManual(memberOf(B), { toMemberId: A.memberId, amount: '50001' })
       ).rejects.toMatchObject({ errorCode: 'AMOUNT_EXCEEDS_LIMIT' });
+    });
+
+    it('thanh toán đang mở với người khác tính như đã xong — không cho trả lố qua nhiều cặp', async () => {
+      const { service, balances, repo } = await buildService();
+      // B nợ 50.000; A được nợ 100.000, C được nợ 50.000. B đang chờ C xác nhận 40.000 → B chỉ còn nợ 10.000.
+      balances.getBalances.mockResolvedValue({ [A.memberId]: '100000', [B.memberId]: '-50000', [C.memberId]: '50000' });
+      repo.find.mockResolvedValue([
+        makeSettlement({ payerMemberId: B.memberId, payeeMemberId: C.memberId, amount: '40000' })
+      ]);
+
+      await expect(
+        service.createManual(memberOf(B), { toMemberId: A.memberId, amount: '10001' })
+      ).rejects.toMatchObject({ errorCode: 'AMOUNT_EXCEEDS_LIMIT', details: { max: '10000' } });
+      await expect(
+        service.createManual(memberOf(B), { toMemberId: A.memberId, amount: '10000' })
+      ).resolves.toMatchObject({ amount: '10000' });
     });
 
     it('từ chối khi số tiền bằng 0', async () => {
@@ -483,6 +500,16 @@ describe('SettlementsService — chuyển trạng thái', () => {
       expect(ledger.appendAfterCommit).toHaveBeenCalledWith(
         expect.objectContaining({ afterData: expect.objectContaining({ source: 'USER_CLAIM' }) as unknown })
       );
+    });
+
+    it('khoá khoản chi ACTIVE (FOR UPDATE, theo id) trước khi lưu thanh toán — cùng thứ tự với sửa khoản chi, tránh deadlock', async () => {
+      const { service, repo } = await buildService();
+      repo.findOne.mockResolvedValue(makeSettlement({ status: 'AWAITING_CONFIRMATION' }));
+
+      await service.completeSettlement('settlement-1', null, A.userId, 'USER_CLAIM');
+
+      expect(repo.query).toHaveBeenCalledWith(expect.stringMatching(/ORDER BY id FOR UPDATE/), [GROUP_ID]);
+      expect(repo.query.mock.invocationCallOrder[0]).toBeLessThan(repo.save.mock.invocationCallOrder[0]);
     });
 
     it('từ chối khi đã ở trạng thái cuối', async () => {

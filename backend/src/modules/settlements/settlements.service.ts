@@ -183,6 +183,12 @@ export class SettlementsService {
     }
     settlement.status = result.to;
     settlement.confirmedAt = new Date();
+    // Khoá các khoản chi TRƯỚC khi lưu: lưu settlement chạy trigger bump_group_revision khoá dòng groups. Sửa khoản
+    // chi thì khoá expenses rồi mới tới groups — đi ngược thứ tự đó là deadlock (40P01) khi hai việc chạy cùng lúc.
+    await this.settlementRepo.query(
+      `SELECT id FROM expenses WHERE group_id = $1 AND status = 'ACTIVE' ORDER BY id FOR UPDATE`,
+      [settlement.groupId]
+    );
     const saved = await this.settlementRepo.save(settlement);
 
     // Cùng transaction: lỗi ở đây thì status ở trên cũng rollback.
@@ -456,7 +462,11 @@ export class SettlementsService {
     }
   }
 
-  /** QT-17: kiểm một lần lúc tạo, số dư lấy trực tiếp (không dùng bản đã pull). */
+  /**
+   * QT-17: kiểm một lần lúc tạo, số dư lấy trực tiếp (không dùng bản đã pull). Thanh toán đang mở (PENDING /
+   * AWAITING_CONFIRMATION, với cặp khác) tính như đã hoàn tất — không thì người trả đang chờ xác nhận với người
+   * này vẫn tạo được thanh toán thứ hai cho người khác, cộng lại trả lố và đẩy người nhận sang thành nợ.
+   */
   private async assertWithinLimit(
     groupId: string,
     payerMemberId: string,
@@ -464,9 +474,18 @@ export class SettlementsService {
     amount: bigint
   ): Promise<void> {
     const balances = await this.balancesService.getBalances(groupId);
-    const payerBalance = parseMoney(balances[payerMemberId] ?? '0', { allowNegative: true });
-    const payeeBalance = parseMoney(balances[payeeMemberId] ?? '0', { allowNegative: true });
-    const max = maxPayableAmount(payerBalance, payeeBalance);
+    const open = await this.settlementRepo.find({
+      where: { groupId, status: In(['PENDING', 'AWAITING_CONFIRMATION']) }
+    });
+    const effective = (memberId: string): bigint =>
+      open.reduce(
+        (sum, s) =>
+          sum +
+          (s.payerMemberId === memberId ? parseMoney(s.amount) : 0n) -
+          (s.payeeMemberId === memberId ? parseMoney(s.amount) : 0n),
+        parseMoney(balances[memberId] ?? '0', { allowNegative: true })
+      );
+    const max = maxPayableAmount(effective(payerMemberId), effective(payeeMemberId));
     if (amount > max) {
       throw new BusinessException(
         SettlementErrorCode.AMOUNT_EXCEEDS_LIMIT,

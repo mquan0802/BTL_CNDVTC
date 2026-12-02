@@ -109,13 +109,15 @@ class RecurringPendingBanner extends ConsumerWidget {
     }
     try {
       final service = ref.read(recurringServiceProvider);
+      final engine = ref.read(groupSyncEngineProvider);
       if (action == _Action.confirm) {
         await service.confirmRun(run.id, value);
-        ref.read(groupSyncEngineProvider).refresh(run.groupId);
+        engine.refresh(run.groupId);
       } else {
         await service.skipRun(run.id);
       }
-      ref.invalidate(pendingRecurringRunsProvider);
+      // Banner biến mất giữa chừng thì `ref` hết dùng được — vẫn báo thành công.
+      if (context.mounted) ref.invalidate(pendingRecurringRunsProvider);
       messenger.showSnackBarNow(
         SnackBar(content: Text(action == _Action.confirm ? 'Đã tạo khoản chi ${run.title}' : 'Đã bỏ qua kỳ này')),
       );

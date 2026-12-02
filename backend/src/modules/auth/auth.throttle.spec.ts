@@ -14,7 +14,10 @@ describe('Chặn spam đăng nhập', () => {
       imports: [LoginThrottlerModule],
       controllers: [AuthController],
       providers: [
-        { provide: AuthService, useValue: { demoSignIn: jest.fn().mockResolvedValue({}) } },
+        {
+          provide: AuthService,
+          useValue: { demoSignIn: jest.fn().mockResolvedValue({}), googleSignIn: jest.fn().mockResolvedValue({}) }
+        },
         JwtAuthGuard,
         JwtRefreshGuard
       ]
@@ -37,5 +40,14 @@ describe('Chặn spam đăng nhập', () => {
     expect((blocked.body as { message: string }).message).toContain('quá nhiều lần');
 
     expect((await login('2.2.2.2')).status).toBe(200);
+  });
+
+  it('đăng nhập Google nới tới 60 lượt/phút mỗi IP (Wi-Fi chung, CGNAT), lượt 61 mới chặn', async () => {
+    const google = () =>
+      request(app.getHttpServer()).post('/auth/google').set('cf-connecting-ip', '3.3.3.3').send({ idToken: 'x' });
+    for (let i = 0; i < 60; i++) {
+      expect((await google()).status).toBe(200);
+    }
+    expect((await google()).status).toBe(429);
   });
 });

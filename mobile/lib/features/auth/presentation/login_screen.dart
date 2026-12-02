@@ -94,10 +94,13 @@ class _LoginScreenState extends State<LoginScreen> {
     await ref.read(profileStorageProvider).clear();
     // Kho cục bộ thuộc về một tài khoản; đăng nhập mới thì bỏ dữ liệu của phiên trước.
     await ref.read(localStoreProvider).clearAll();
+    ref.read(groupSyncEngineProvider).resetSession();
     ref.invalidate(authStatusProvider);
     ref.invalidate(userProfileNotifierProvider);
-    // Gửi tiếp khoản chi chưa đồng bộ của chính tài khoản này (spec G3-7, quyết định 6).
-    unawaited(ref.read(outboxSenderProvider).flush());
+    // Gửi tiếp khoản chi chưa đồng bộ của chính tài khoản này (spec G3-7, quyết định 6) — chờ hồ sơ MỚI
+    // tải xong mới biết chủ hàng đợi. Lấy sender trước: màn đăng nhập đóng rồi thì `ref` không dùng được nữa.
+    final sender = ref.read(outboxSenderProvider);
+    ref.read(userProfileNotifierProvider.future).then((_) => sender.flush(), onError: (Object _) {}).ignore();
     // Máy đã bật tự ghi nhận thanh toán thì tự gắn tài khoản vừa đăng nhập (spec cổng lắng nghe Mục 12.2).
     // Lỗi (mất mạng…) không được chặn đăng nhập — vào màn cài đặt vẫn bấm "Gắn tài khoản này" được.
     if (ref.read(bankListenerBridgeProvider).isSupported) {
