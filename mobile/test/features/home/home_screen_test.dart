@@ -157,4 +157,11 @@ void main() {
 
     expect(find.text('MÀN BẠN CẦN TRẢ'), findsOneWidget);
   });
+
+  test('lời chào theo giờ trong ngày', () {
+    expect(greetingFor(DateTime(2026, 1, 1, 6)), 'Chào buổi sáng,');
+    expect(greetingFor(DateTime(2026, 1, 1, 11)), 'Chào buổi trưa,');
+    expect(greetingFor(DateTime(2026, 1, 1, 13)), 'Chào buổi chiều,');
+    expect(greetingFor(DateTime(2026, 1, 1, 18)), 'Chào buổi tối,');
+  });
 }
