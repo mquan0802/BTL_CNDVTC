@@ -13,6 +13,9 @@ export const envValidationSchema = Joi.object({
   PORT: Joi.number().port().default(3000),
   API_PREFIX: Joi.string().default('api/v1'),
   PUBLIC_URL: Joi.string().uri().allow(''),
+  // Bắt buộc cập nhật app: build nhỏ hơn MIN_APP_BUILD nhận 426. Trống = không chặn.
+  MIN_APP_BUILD: Joi.number().integer().min(0).empty('').optional(),
+  APP_UPDATE_URL: Joi.string().uri().allow('').optional(),
 
   // DATABASE_URL (connection string, ví dụ Neon) thay thế được cho cả 4 biến
   // DB_HOST/USERNAME/PASSWORD/NAME — chỉ bắt buộc 4 biến đó khi không có nó.

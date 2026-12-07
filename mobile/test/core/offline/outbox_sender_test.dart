@@ -211,6 +211,7 @@ void main() {
     expect(classifySendError(connectionError()).kind, SendFailure.offline);
     expect(classifySendError(httpError(500)).kind, SendFailure.retryLater);
     expect(classifySendError(httpError(403)).kind, SendFailure.rejected);
+    expect(classifySendError(httpError(426)).kind, SendFailure.retryLater);
     expect(classifySendError(StateError('lạ')).kind, SendFailure.retryLater);
   });
 }

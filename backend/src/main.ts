@@ -9,7 +9,9 @@ import { inspect } from 'node:util';
 import { AppModule } from './app.module';
 import { APP_ENV, type AppEnvironment } from './common/constants';
 import { AppLogger } from './common/logger/app-logger.service';
+import { appVersionMiddleware } from './common/middleware/app-version.middleware';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware';
+import { env as appEnv } from './config/env';
 import { configureTransactionalContext } from './database/transactional.config';
 
 configureTransactionalContext();
@@ -57,6 +59,7 @@ async function bootstrap(): Promise<void> {
 
   // Mã truy vết phải được gắn trước mọi thứ khác để log nào cũng có nó.
   app.use(requestIdMiddleware);
+  app.use(appVersionMiddleware(appEnv.app.minAppBuild, appEnv.app.appUpdateUrl));
 
   app.setGlobalPrefix(apiPrefix);
 
