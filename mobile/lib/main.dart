@@ -17,6 +17,8 @@ import 'core/offline/widgets/offline_shell.dart';
 import 'core/privacy/amount_visibility.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/network/app_update.dart';
+import 'core/widgets/force_update_screen.dart';
 import 'core/widgets/maintenance_screen.dart';
 import 'firebase_options.dart';
 
@@ -81,6 +83,14 @@ class GroupExpenseApp extends ConsumerWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(seedColor),
         home: const MaintenanceScreen(),
+      );
+    }
+    final updateRequired = ref.watch(updateRequiredProvider);
+    if (updateRequired != null) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(seedColor),
+        home: ForceUpdateScreen(updateUrl: updateRequired.updateUrl),
       );
     }
 

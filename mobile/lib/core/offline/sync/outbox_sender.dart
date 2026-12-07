@@ -22,13 +22,14 @@ enum SendFailure { offline, retryLater, rejected }
 
 /// Lỗi tạm thời giữ thao tác trong hàng đợi; 4xx nghiệp vụ đưa sang hàng đợi chết.
 /// Lỗi không rõ nguồn gốc coi là tạm thời — không bao giờ bỏ khoản chi vì một lỗi lạ.
+/// 426 (app quá cũ) cũng tạm thời: giữ thao tác để bản app mới gửi lại sau khi cập nhật.
 ({SendFailure kind, int status, String code, String message}) classifySendError(Object error) {
   final api = error is DioException && error.error is ApiException ? error.error! as ApiException : null;
   if (api == null) return (kind: SendFailure.retryLater, status: 0, code: 'UNKNOWN', message: '$error');
   final s = api.statusCode;
   final kind = api.isNetworkError
       ? SendFailure.offline
-      : (s >= 500 || s == 429 || s == 401 || s < 400)
+      : (s >= 500 || s == 429 || s == 426 || s == 401 || s < 400)
           ? SendFailure.retryLater
           : SendFailure.rejected;
   return (kind: kind, status: s, code: api.errorCode, message: api.message);

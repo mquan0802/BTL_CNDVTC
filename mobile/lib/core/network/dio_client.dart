@@ -8,6 +8,7 @@ import '../logging/app_logger.dart';
 import '../auth/token_storage.dart';
 import '../router/app_router.dart';
 import 'api_exception.dart';
+import 'app_update.dart';
 import 'auth_interceptor.dart';
 import '../offline/cache/network_status.dart';
 import '../offline/sync/clock_offset.dart';
@@ -36,6 +37,8 @@ final Provider<Dio> dioProvider = Provider<Dio>((ref) {
 
   // Đặt trước các interceptor khác để thấy DioException gốc (trạng thái mạng dựa vào loại lỗi).
   dio.interceptors.add(NetworkStatusInterceptor((status) => ref.read(networkStatusProvider.notifier).set(status)));
+  // Gửi số build; máy chủ trả 426 thì main.dart thay cả app bằng màn bắt cập nhật.
+  dio.interceptors.add(AppVersionInterceptor((value) => ref.read(updateRequiredProvider.notifier).set(value)));
   // Độ lệch giờ máy chủ từ header `Date` — cho quy tắc "bên sửa sau thắng" (spec G3-8, Mục 4.3).
   dio.interceptors.add(ClockOffsetInterceptor(ref.read(clockOffsetProvider)));
   if (AppConfig.enableNetworkLog) {

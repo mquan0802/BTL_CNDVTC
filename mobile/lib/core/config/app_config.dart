@@ -30,6 +30,10 @@ class AppConfig {
     defaultValue: true,
   );
 
+  /// Số build CI (`github.run_number`, CI ghi vào `.env`). Gửi lên máy chủ trong header
+  /// `x-app-build` để chặn bản quá cũ. Bản build tay để trống → không gửi, không bị chặn.
+  static const String buildNumber = String.fromEnvironment('BUILD_NUMBER');
+
   /// Bật chế độ bảo trì: chặn toàn bộ app và buộc người dùng thoát.
   ///
   /// Đây là cờ compile-time — bật/tắt cần build lại và phát hành lại app,

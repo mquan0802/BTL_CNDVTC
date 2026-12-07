@@ -26,7 +26,11 @@ export const env = {
       process.env.PUBLIC_URL ||
       process.env.RENDER_EXTERNAL_URL ||
       `http://localhost:${process.env.PORT || '3000'}`
-    ).replace(/\/+$/, '')
+    ).replace(/\/+$/, ''),
+    /** Số build app nhỏ nhất còn được dùng; app cũ hơn nhận 426. 0 = không chặn. */
+    minAppBuild: parseInt(process.env.MIN_APP_BUILD || '0', 10),
+    /** Link tải bản mới, gửi kèm lỗi 426 để app mở nút "Cập nhật". */
+    appUpdateUrl: process.env.APP_UPDATE_URL ?? ''
   },
 
   database: {
