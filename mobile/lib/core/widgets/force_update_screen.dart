@@ -20,8 +20,9 @@ class ForceUpdateScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: colorScheme.surface,
         body: SafeArea(
+          // Cuộn được khi màn thấp (xoay ngang, chữ phóng to) — nút Cập nhật không bị đẩy ra ngoài.
           child: Center(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(32),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
