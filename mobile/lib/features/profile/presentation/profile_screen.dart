@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
@@ -318,6 +319,16 @@ class ProfileScreen extends ConsumerWidget {
                           ],
                         ),
 
+                        // Số build CI: biết máy đang chạy bản nào khi báo lỗi hay khi bị bắt cập nhật.
+                        if (AppConfig.buildNumber.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Center(
+                            child: Text(
+                              'Bản build ${AppConfig.buildNumber}',
+                              style: TextStyle(fontSize: 12, color: subtitleColor),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 32),
                       ],
                     ),
