@@ -1,0 +1,54 @@
+import 'dart:math';
+
+/// Khoảng thời gian của biểu đồ "Bạn đã chi" trên Home.
+enum SpendingPeriod {
+  week('Tuần', 'Tuần này'),
+  month('Tháng', 'Tháng này'),
+  year('Năm', 'Năm nay');
+
+  const SpendingPeriod(this.label, this.caption);
+
+  final String label;
+  final String caption;
+}
+
+class SpendingBar {
+  const SpendingBar(this.label, this.amount, {this.current = false});
+
+  final String label;
+  final BigInt amount;
+
+  /// Cột chứa hôm nay — tô đậm hơn các cột khác.
+  final bool current;
+}
+
+/// Gom phần chi của tôi ([shares]: thời điểm chi, số tiền) thành các cột của kỳ hiện tại theo giờ máy:
+/// tuần = 7 ngày T2→CN, tháng = từng 7 ngày (1–7, 8–14, …), năm = 12 tháng. Khoản ngoài kỳ bị bỏ.
+List<SpendingBar> spendingBars(Iterable<(DateTime, BigInt)> shares, SpendingPeriod period, DateTime now) {
+  final List<String> labels;
+  final int current;
+  final int Function(DateTime at) indexOf;
+  switch (period) {
+    case SpendingPeriod.week:
+      // So ngày theo UTC để phép trừ không lệch giờ đổi mùa.
+      final monday = DateTime.utc(now.year, now.month, now.day - (now.weekday - 1));
+      labels = const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+      current = now.weekday - 1;
+      indexOf = (at) => DateTime.utc(at.year, at.month, at.day).difference(monday).inDays;
+    case SpendingPeriod.month:
+      final days = DateTime.utc(now.year, now.month + 1, 0).day;
+      labels = [for (var s = 1; s <= days; s += 7) '$s–${min(s + 6, days)}'];
+      current = (now.day - 1) ~/ 7;
+      indexOf = (at) => at.year == now.year && at.month == now.month ? (at.day - 1) ~/ 7 : -1;
+    case SpendingPeriod.year:
+      labels = [for (var m = 1; m <= 12; m++) 'Th$m'];
+      current = now.month - 1;
+      indexOf = (at) => at.year == now.year ? at.month - 1 : -1;
+  }
+  final sums = List.filled(labels.length, BigInt.zero);
+  for (final (at, amount) in shares) {
+    final i = indexOf(at.toLocal());
+    if (i >= 0 && i < sums.length) sums[i] += amount;
+  }
+  return [for (var i = 0; i < labels.length; i++) SpendingBar(labels[i], sums[i], current: i == current)];
+}

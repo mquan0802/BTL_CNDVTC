@@ -7,6 +7,7 @@ import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/queue/outbox_store.dart';
 import 'package:group_expense/core/router/app_router.dart';
+import 'package:group_expense/features/expenses/data/expenses_service.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
 import 'package:group_expense/features/home/presentation/home_screen.dart';
 import 'package:group_expense/features/notifications/presentation/unread_count_provider.dart';
@@ -94,6 +95,44 @@ void main() {
 
     expect(find.text('-20.000 đ'), findsWidgets);
     expect(find.text('+100.000 đ'), findsNothing);
+  });
+
+  testWidgets('biểu đồ Bạn đã chi cộng phần chia cho tôi, không cộng số tôi trả hộ', (tester) async {
+    ExpenseSummary expense(String id, String paidBy, Map<String, String> shares) => ExpenseSummary(
+          id: id,
+          title: id,
+          amount: '0',
+          paidByMemberId: paidBy,
+          createdByUserId: 'u1',
+          spentAt: DateTime.now(),
+          status: 'ACTIVE',
+          shares: [for (final s in shares.entries) ExpenseShareSummary(groupMemberId: s.key, amount: s.value)],
+        );
+    await _pump(tester, groups: [group('a', '0')], finances: {
+      'a': GroupFinanceSummary(
+        totalSpent: '0',
+        expenseCount: 2,
+        latestSpentAt: null,
+        balances: const {},
+        memberIdByUserId: const {'u1': 'm1'},
+        synced: true,
+        expenses: [
+          // Người khác trả, tôi được chia 30.000.
+          expense('e1', 'm2', {'m1': '30000', 'm2': '30000'}),
+          // Tôi trả hộ 70.000 nhưng không có tên trong khoản chi → không tính.
+          expense('e2', 'm1', {'m2': '70000'}),
+          expense('e3', 'm1', {'m1': '12000'}),
+        ],
+      ),
+    });
+
+    expect(find.text('Bạn đã chi'), findsOneWidget);
+    expect(find.text('42.000 đ'), findsOneWidget);
+
+    await tester.tap(find.text('Năm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Năm nay · phần được chia cho bạn'), findsOneWidget);
+    expect(find.text('42.000 đ'), findsOneWidget);
   });
 
   testWidgets('tổng bằng 0 → Đã cân bằng', (tester) async {
