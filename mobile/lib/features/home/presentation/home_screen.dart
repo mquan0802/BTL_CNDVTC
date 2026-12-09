@@ -17,6 +17,7 @@ import '../../groups/presentation/create_group_screen.dart';
 import '../../notifications/presentation/notification_bell.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../domain/balance_summary.dart';
+import 'spending_chart.dart';
 
 /// Màn hình Home chính — hiển thị tổng quan chi tiêu nhóm.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -49,6 +50,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               _buildBalanceCard(context),
               const SizedBox(height: 24),
               _buildQuickActions(context),
+              const SizedBox(height: 24),
+              const SpendingChart(),
               const SizedBox(height: 24),
               _buildRecentGroups(context),
               const SizedBox(height: 24),
