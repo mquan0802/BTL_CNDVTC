@@ -10,6 +10,7 @@ import { AppModule } from './app.module';
 import { APP_ENV, type AppEnvironment } from './common/constants';
 import { AppLogger } from './common/logger/app-logger.service';
 import { appVersionMiddleware } from './common/middleware/app-version.middleware';
+import { maintenanceMiddleware } from './common/middleware/maintenance.middleware';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware';
 import { env as appEnv } from './config/env';
 import { configureTransactionalContext } from './database/transactional.config';
@@ -67,6 +68,8 @@ async function bootstrap(): Promise<void> {
     origin: corsOrigin === '*' ? true : corsOrigin.split(','),
     credentials: true
   });
+  // Sau CORS để bản web cũng đọc được thân 503 và hiện màn bảo trì.
+  app.use(maintenanceMiddleware(appEnv.app.maintenanceMode, appEnv.app.maintenanceMessage));
 
   // Mọi DTO đều được kiểm tra tự động. `whitelist` loại bỏ trường lạ,
   // `forbidNonWhitelisted` báo lỗi nếu phía gọi gửi thừa trường — giúp phát hiện

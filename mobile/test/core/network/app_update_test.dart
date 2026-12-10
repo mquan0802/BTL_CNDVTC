@@ -41,4 +41,35 @@ void main() {
     // Bản build tay (không có số build) không gửi header.
     expect(adapter.sentBuilds, ['50', null, '49']);
   });
+
+  test('503 MAINTENANCE thì báo bảo trì kèm lời nhắn; 503 khác thì không', () async {
+    final reported = <String>[];
+    Dio make(String body) => Dio()
+      ..httpClientAdapter = _Fixed(503, body)
+      ..interceptors.add(AppVersionInterceptor((_) {}, onMaintenance: reported.add, buildNumber: ''));
+
+    await expectLater(make('<html>Bad gateway</html>').get<dynamic>('http://x/'), throwsA(isA<DioException>()));
+    await expectLater(make('{"errorCode":"OTHER"}').get<dynamic>('http://x/'), throwsA(isA<DioException>()));
+    expect(reported, isEmpty);
+
+    await expectLater(
+      make('{"errorCode":"MAINTENANCE","message":"Quay lại sau 22h"}').get<dynamic>('http://x/'),
+      throwsA(isA<DioException>()),
+    );
+    expect(reported, ['Quay lại sau 22h']);
+  });
+}
+
+class _Fixed implements HttpClientAdapter {
+  _Fixed(this.status, this.body);
+
+  final int status;
+  final String body;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async =>
+      ResponseBody.fromString(body, status, headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
+
+  @override
+  void close({bool force = false}) {}
 }

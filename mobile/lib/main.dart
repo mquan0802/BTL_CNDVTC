@@ -78,11 +78,13 @@ class GroupExpenseApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final seedColor = ref.watch(currentAppSettingsProvider).seedColor;
-    if (AppConfig.maintenanceMode) {
+    // Bảo trì: cờ lúc build, hoặc máy chủ trả 503 MAINTENANCE (bật bằng env backend, kèm lời nhắn).
+    final maintenanceMessage = ref.watch(maintenanceProvider);
+    if (AppConfig.maintenanceMode || maintenanceMessage != null) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(seedColor),
-        home: const MaintenanceScreen(),
+        home: maintenanceMessage == null ? const MaintenanceScreen() : MaintenanceScreen(message: maintenanceMessage),
       );
     }
     final updateRequired = ref.watch(updateRequiredProvider);
