@@ -18,6 +18,7 @@ import 'core/privacy/amount_visibility.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/network/app_update.dart';
+import 'core/network/dio_client.dart';
 import 'core/widgets/force_update_screen.dart';
 import 'core/widgets/maintenance_screen.dart';
 import 'firebase_options.dart';
@@ -85,6 +86,14 @@ class GroupExpenseApp extends ConsumerWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(seedColor),
         home: maintenanceMessage == null ? const MaintenanceScreen() : MaintenanceScreen(message: maintenanceMessage),
+      );
+    }
+    // Chưa biết máy chủ có bảo trì không (tối đa 3 giây) thì chưa cho vào app.
+    if (ref.watch(maintenanceCheckProvider).isLoading) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(seedColor),
+        home: const Scaffold(body: Center(child: CircularProgressIndicator())),
       );
     }
     final updateRequired = ref.watch(updateRequiredProvider);

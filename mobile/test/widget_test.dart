@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:group_expense/core/theme/app_theme.dart';
 import 'package:group_expense/core/auth/auth_service.dart';
 import 'package:group_expense/core/auth/token_storage.dart';
+import 'package:group_expense/core/network/app_update.dart';
+import 'package:group_expense/core/network/dio_client.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/features/app_settings/data/app_settings_service.dart';
@@ -114,6 +119,34 @@ void main() {
     expect(profile.calls, 0);
   });
 
+  testWidgets('máy chủ đang bảo trì: mở app là chặn luôn, không lướt qua màn đăng nhập', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStoreProvider.overrideWithValue(InMemoryLocalStore()),
+          connectivityChangesProvider.overrideWithValue(const Stream<bool>.empty()),
+          tokenStorageProvider.overrideWithValue(FakeTokenStorage()),
+          dioProvider.overrideWith((ref) => Dio()
+            ..httpClientAdapter = _MaintenanceAdapter()
+            ..interceptors.add(AppVersionInterceptor(
+              (_) {},
+              onMaintenance: (m) => ref.read(maintenanceProvider.notifier).set(m),
+              buildNumber: '',
+            ))),
+        ],
+        child: const GroupExpenseApp(),
+      ),
+    );
+
+    // Khung hình đầu: đang hỏi máy chủ, chưa hiện màn đăng nhập.
+    expect(find.text('Số điện thoại hoặc Email'), findsNothing);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ứng dụng đang bảo trì'), findsOneWidget);
+    expect(find.text('Quay lại sau 22h'), findsOneWidget);
+    expect(find.text('Số điện thoại hoặc Email'), findsNothing);
+  });
+
   testWidgets('màn đăng nhập hiện tên app và dùng màu chủ đạo do admin cấu hình', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -136,6 +169,20 @@ void main() {
     // Khối tô màu dùng đúng màu admin cấu hình, không phải tông Material 3 đã hạ.
     expect(theme.extension<BrandColors>()!.fill, const Color(0xFFEC407A));
   });
+}
+
+/// Máy chủ giả đang bảo trì: mọi request nhận 503 MAINTENANCE như maintenanceMiddleware.
+class _MaintenanceAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async =>
+      ResponseBody.fromString(
+        '{"errorCode":"MAINTENANCE","message":"Quay lại sau 22h"}',
+        503,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]},
+      );
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _FakeAppSettingsService implements AppSettingsService {

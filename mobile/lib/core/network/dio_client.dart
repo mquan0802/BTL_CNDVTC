@@ -75,6 +75,20 @@ final Provider<Dio> dioProvider = Provider<Dio>((ref) {
   return dio;
 });
 
+/// Hỏi máy chủ lúc mở app xem có đang bảo trì không, để chặn ngay từ khung hình đầu thay vì
+/// cho vào app (dữ liệu ngoại tuyến) rồi mới bị chặn ở request đầu tiên. Bảo trì thì
+/// [AppVersionInterceptor] bắt 503 và đặt [maintenanceProvider].
+///
+/// Chờ tối đa 3 giây: mất mạng hay Render đang thức dậy thì vẫn mở app như thường. Request vẫn
+/// chạy tiếp sau mốc đó — về muộn mà là 503 MAINTENANCE thì app vẫn bị chặn.
+final maintenanceCheckProvider = FutureProvider<void>((ref) async {
+  try {
+    await ref.read(dioProvider).get<dynamic>('/health/app').timeout(const Duration(seconds: 3));
+  } catch (_) {
+    // Lỗi gì cũng mở app: chỉ 503 MAINTENANCE mới chặn, và việc đó interceptor đã làm.
+  }
+});
+
 /// Ghi log mọi request và phản hồi ở môi trường phát triển.
 class _LoggingInterceptor extends Interceptor {
   @override
