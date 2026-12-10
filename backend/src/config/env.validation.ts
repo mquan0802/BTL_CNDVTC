@@ -16,6 +16,9 @@ export const envValidationSchema = Joi.object({
   // Bắt buộc cập nhật app: build nhỏ hơn MIN_APP_BUILD nhận 426. Trống = không chặn.
   MIN_APP_BUILD: Joi.number().integer().min(0).empty('').optional(),
   APP_UPDATE_URL: Joi.string().uri().allow('').optional(),
+  // Bảo trì: true thì mọi request (trừ /health) nhận 503, app hiện MAINTENANCE_MESSAGE.
+  MAINTENANCE_MODE: Joi.boolean().empty('').default(false),
+  MAINTENANCE_MESSAGE: Joi.string().allow('').optional(),
 
   // DATABASE_URL (connection string, ví dụ Neon) thay thế được cho cả 4 biến
   // DB_HOST/USERNAME/PASSWORD/NAME — chỉ bắt buộc 4 biến đó khi không có nó.

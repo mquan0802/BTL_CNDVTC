@@ -1,12 +1,23 @@
 import 'dart:math';
 
-/// Các biểu đồ thống kê trên Home — người dùng chọn một để xem.
+/// Dữ liệu thống kê trên Home — người dùng chọn một trong dropdown.
 enum SpendingChartKind {
-  time('Theo thời gian'),
+  mine('Riêng của tôi'),
   group('Theo nhóm'),
   paidVsShare('Đã trả & phần của bạn');
 
   const SpendingChartKind(this.label);
+
+  final String label;
+}
+
+/// Kiểu vẽ cho dữ liệu đã chọn.
+enum SpendingChartStyle {
+  column('Cột'),
+  bar('Thanh ngang'),
+  pie('Tròn');
+
+  const SpendingChartStyle(this.label);
 
   final String label;
 }
@@ -78,3 +89,12 @@ List<SpendingBar> groupBars(
       for (final (name, entries) in byGroup)
         if (periodTotal(entries, period, now) case final total when total > BigInt.zero) SpendingBar(name, total),
     ]..sort((a, b) => b.amount.compareTo(a.amount));
+
+/// Lát của biểu đồ tròn: bỏ phần 0 đ, lớn trước, quá [max] lát thì gộp phần nhỏ thành "Khác"
+/// (bảng màu phân loại chỉ có 8 màu — không lặp màu).
+List<SpendingBar> pieSlices(List<SpendingBar> bars, {int max = 8}) {
+  final sorted = [for (final b in bars) if (b.amount > BigInt.zero) b]..sort((a, b) => b.amount.compareTo(a.amount));
+  if (sorted.length <= max) return sorted;
+  final rest = sorted.skip(max - 1).fold(BigInt.zero, (sum, b) => sum + b.amount);
+  return [...sorted.take(max - 1), SpendingBar('Khác', rest)];
+}

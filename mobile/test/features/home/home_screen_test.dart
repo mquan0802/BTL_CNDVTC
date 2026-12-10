@@ -67,6 +67,24 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+/// Mở dropdown đang hiện [current] rồi chọn [next] trong menu.
+Future<void> _pick(WidgetTester tester, String current, String next) async {
+  await tester.ensureVisible(find.text(current));
+  await tester.tap(find.text(current));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(next).last);
+  await tester.pumpAndSettle();
+}
+
+/// Nút kiểu biểu đồ chỉ hiện icon: bấm icon [current] rồi chọn [next] trong menu.
+Future<void> _pickStyle(WidgetTester tester, IconData current, String next) async {
+  await tester.ensureVisible(find.byIcon(current));
+  await tester.tap(find.byIcon(current));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(next).last);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('đầu trang hiện tên thật, không còn thanh tab', (tester) async {
     await _pump(tester);
@@ -104,6 +122,10 @@ void main() {
   });
 
   testWidgets('thống kê: phần chia cho tôi (không cộng số tôi trả hộ), theo nhóm, đã trả so với phần của tôi', (tester) async {
+    // Khổ điện thoại hẹp 360dp: hai dropdown và chú giải không được tràn.
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     ExpenseSummary expense(String id, String paidBy, Map<String, String> shares) => ExpenseSummary(
           id: id,
           title: id,
@@ -140,33 +162,37 @@ void main() {
     expect(find.text('Năm nay · phần được chia cho bạn'), findsOneWidget);
     expect(find.text('42.000 đ'), findsOneWidget);
 
-    // Theo nhóm: một nhóm chiếm 100%.
-    await tester.tap(find.text('Theo nhóm'));
-    await tester.pumpAndSettle();
-    expect(find.text('Nhóm a · 100%'), findsOneWidget);
+    // Theo nhóm, vẽ tròn: một nhóm chiếm 100%.
+    await _pick(tester, 'Riêng của tôi', 'Theo nhóm');
+    await _pickStyle(tester, Icons.bar_chart_rounded, 'Tròn');
+    expect(find.text('Nhóm a'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
 
-    // Tôi trả e2 (70.000) + e3 (12.000) = 82.000, phần của tôi 42.000 → chênh +40.000.
-    await tester.ensureVisible(find.text('Đã trả & phần của bạn'));
-    await tester.tap(find.text('Đã trả & phần của bạn'));
-    await tester.pumpAndSettle();
-    expect(find.text('82.000 đ'), findsOneWidget);
+    // Tôi trả e2 (70.000) + e3 (12.000) = 82.000, phần của tôi 42.000 → chênh +40.000; tròn 66% / 34%.
+    await _pick(tester, 'Theo nhóm', 'Đã trả & phần của bạn');
     expect(find.text('+40.000 đ'), findsOneWidget);
+    expect(find.text('82.000 đ'), findsOneWidget);
+    expect(find.text('66%'), findsOneWidget);
+    expect(find.text('34%'), findsOneWidget);
     expect(find.text('Bạn trả hộ người khác nhiều hơn phần của mình.'), findsOneWidget);
+
+    // Thanh ngang cùng dữ liệu.
+    await _pickStyle(tester, Icons.pie_chart_rounded, 'Thanh ngang');
+    expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
   });
 
-  testWidgets('biểu đồ đã chọn được lưu trên máy và mở lại vẫn giữ', (tester) async {
+  testWidgets('dữ liệu và kiểu biểu đồ đã chọn được lưu trên máy, mở lại vẫn giữ', (tester) async {
     final store = InMemoryLocalStore();
     await store.putAll(Boxes.uiPrefs, {
-      'homeChart': {'kind': 'group'},
+      'homeChart': {'kind': 'group', 'style': 'pie'},
     });
     await _pump(tester, store: store);
 
     expect(find.text('Tuần này · phần của bạn theo từng nhóm'), findsOneWidget);
+    expect(find.byIcon(Icons.pie_chart_rounded), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Đã trả & phần của bạn'));
-    await tester.tap(find.text('Đã trả & phần của bạn'));
-    await tester.pumpAndSettle();
-    expect(await store.get(Boxes.uiPrefs, 'homeChart'), {'kind': 'paidVsShare'});
+    await _pick(tester, 'Theo nhóm', 'Đã trả & phần của bạn');
+    expect(await store.get(Boxes.uiPrefs, 'homeChart'), {'kind': 'paidVsShare', 'style': 'pie'});
   });
 
   testWidgets('tổng bằng 0 → Đã cân bằng', (tester) async {

@@ -37,8 +37,11 @@ final Provider<Dio> dioProvider = Provider<Dio>((ref) {
 
   // Đặt trước các interceptor khác để thấy DioException gốc (trạng thái mạng dựa vào loại lỗi).
   dio.interceptors.add(NetworkStatusInterceptor((status) => ref.read(networkStatusProvider.notifier).set(status)));
-  // Gửi số build; máy chủ trả 426 thì main.dart thay cả app bằng màn bắt cập nhật.
-  dio.interceptors.add(AppVersionInterceptor((value) => ref.read(updateRequiredProvider.notifier).set(value)));
+  // Gửi số build; máy chủ trả 426 (app cũ) / 503 MAINTENANCE thì main.dart thay cả app bằng màn chặn.
+  dio.interceptors.add(AppVersionInterceptor(
+    (value) => ref.read(updateRequiredProvider.notifier).set(value),
+    onMaintenance: (message) => ref.read(maintenanceProvider.notifier).set(message),
+  ));
   // Độ lệch giờ máy chủ từ header `Date` — cho quy tắc "bên sửa sau thắng" (spec G3-8, Mục 4.3).
   dio.interceptors.add(ClockOffsetInterceptor(ref.read(clockOffsetProvider)));
   if (AppConfig.enableNetworkLog) {
