@@ -62,4 +62,16 @@ void main() {
     expect([for (final b in bars) b.label], ['B', 'A']);
     expect(amounts(bars), [30, 10]);
   });
+
+  test('lát tròn: bỏ 0 đ, lớn trước, quá 8 lát thì gộp phần nhỏ thành Khác', () {
+    final bars = [
+      for (var i = 1; i <= 10; i++) SpendingBar('L$i', BigInt.from(i)),
+      SpendingBar('Không', BigInt.zero),
+    ];
+    final slices = pieSlices(bars);
+
+    expect([for (final s in slices) s.label], ['L10', 'L9', 'L8', 'L7', 'L6', 'L5', 'L4', 'Khác']);
+    expect(slices.last.amount, BigInt.from(1 + 2 + 3));
+    expect(pieSlices(bars.take(3).toList()).length, 3);
+  });
 }
