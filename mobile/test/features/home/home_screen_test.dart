@@ -6,6 +6,7 @@ import 'package:group_expense/core/offline/cache/group_finance.dart';
 import 'package:group_expense/core/offline/cache/network_status.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/queue/outbox_store.dart';
+import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/core/router/app_router.dart';
 import 'package:group_expense/features/expenses/data/expenses_service.dart';
 import 'package:group_expense/features/groups/data/groups_service.dart';
@@ -13,6 +14,8 @@ import 'package:group_expense/features/home/presentation/home_screen.dart';
 import 'package:group_expense/features/notifications/presentation/unread_count_provider.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
 import 'package:group_expense/features/profile/presentation/user_profile_notifier.dart';
+
+import '../../support/in_memory_local_store.dart';
 
 class _Profile extends UserProfileNotifier {
   @override
@@ -38,6 +41,7 @@ Future<void> _pump(
   ConnectivityState connectivity = ConnectivityState.online,
   OutboxSnapshot snapshot = const OutboxSnapshot(pending: [], dead: [], sendingIds: <String>{}),
   Map<String, GroupFinanceSummary> finances = const {},
+  LocalStore? store,
 }) async {
   final router = GoRouter(routes: [
     GoRoute(path: AppRoute.home, builder: (_, __) => const HomeScreen()),
@@ -52,6 +56,7 @@ Future<void> _pump(
       outboxSnapshotProvider.overrideWith((ref) => Stream.value(snapshot)),
       connectivityStateProvider.overrideWithValue(connectivity),
       unreadCountProvider.overrideWith((ref) async => 0),
+      if (store != null) localStoreProvider.overrideWithValue(store),
       // Nhóm không có số tự tính trong kho → Stream rỗng (chưa có giá trị), màn dùng myBalance máy chủ.
       for (final g in groups)
         groupFinanceProvider(g.id).overrideWith(
@@ -75,8 +80,9 @@ void main() {
     await _pump(tester, groups: [group('a', '1000000'), group('b', '-300000'), group('c', '-150000')]);
 
     expect(find.text('+550.000 đ'), findsOneWidget);
-    // Ô "cần nhận" + số dư trên thẻ nhóm a (cùng định dạng đủ từng đồng).
-    expect(find.text('+1.000.000 đ'), findsNWidgets(2));
+    expect(find.text('+1.000.000 đ'), findsOneWidget);
+    // Home không còn danh sách nhóm.
+    expect(find.text('Nhóm a'), findsNothing);
     expect(find.text('-450.000 đ'), findsOneWidget);
   });
 
@@ -97,11 +103,11 @@ void main() {
     expect(find.text('+100.000 đ'), findsNothing);
   });
 
-  testWidgets('biểu đồ Bạn đã chi cộng phần chia cho tôi, không cộng số tôi trả hộ', (tester) async {
+  testWidgets('thống kê: phần chia cho tôi (không cộng số tôi trả hộ), theo nhóm, đã trả so với phần của tôi', (tester) async {
     ExpenseSummary expense(String id, String paidBy, Map<String, String> shares) => ExpenseSummary(
           id: id,
           title: id,
-          amount: '0',
+          amount: shares.values.map(int.parse).fold(0, (a, b) => a + b).toString(),
           paidByMemberId: paidBy,
           createdByUserId: 'u1',
           spentAt: DateTime.now(),
@@ -126,13 +132,41 @@ void main() {
       ),
     });
 
-    expect(find.text('Bạn đã chi'), findsOneWidget);
+    expect(find.text('Thống kê chi tiêu'), findsOneWidget);
     expect(find.text('42.000 đ'), findsOneWidget);
 
     await tester.tap(find.text('Năm'));
     await tester.pumpAndSettle();
     expect(find.text('Năm nay · phần được chia cho bạn'), findsOneWidget);
     expect(find.text('42.000 đ'), findsOneWidget);
+
+    // Theo nhóm: một nhóm chiếm 100%.
+    await tester.tap(find.text('Theo nhóm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhóm a · 100%'), findsOneWidget);
+
+    // Tôi trả e2 (70.000) + e3 (12.000) = 82.000, phần của tôi 42.000 → chênh +40.000.
+    await tester.ensureVisible(find.text('Đã trả & phần của bạn'));
+    await tester.tap(find.text('Đã trả & phần của bạn'));
+    await tester.pumpAndSettle();
+    expect(find.text('82.000 đ'), findsOneWidget);
+    expect(find.text('+40.000 đ'), findsOneWidget);
+    expect(find.text('Bạn trả hộ người khác nhiều hơn phần của mình.'), findsOneWidget);
+  });
+
+  testWidgets('biểu đồ đã chọn được lưu trên máy và mở lại vẫn giữ', (tester) async {
+    final store = InMemoryLocalStore();
+    await store.putAll(Boxes.uiPrefs, {
+      'homeChart': {'kind': 'group'},
+    });
+    await _pump(tester, store: store);
+
+    expect(find.text('Tuần này · phần của bạn theo từng nhóm'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Đã trả & phần của bạn'));
+    await tester.tap(find.text('Đã trả & phần của bạn'));
+    await tester.pumpAndSettle();
+    expect(await store.get(Boxes.uiPrefs, 'homeChart'), {'kind': 'paidVsShare'});
   });
 
   testWidgets('tổng bằng 0 → Đã cân bằng', (tester) async {

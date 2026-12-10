@@ -1,6 +1,17 @@
 import 'dart:math';
 
-/// Khoảng thời gian của biểu đồ "Bạn đã chi" trên Home.
+/// Các biểu đồ thống kê trên Home — người dùng chọn một để xem.
+enum SpendingChartKind {
+  time('Theo thời gian'),
+  group('Theo nhóm'),
+  paidVsShare('Đã trả & phần của bạn');
+
+  const SpendingChartKind(this.label);
+
+  final String label;
+}
+
+/// Khoảng thời gian của biểu đồ thống kê trên Home.
 enum SpendingPeriod {
   week('Tuần', 'Tuần này'),
   month('Tháng', 'Tháng này'),
@@ -52,3 +63,18 @@ List<SpendingBar> spendingBars(Iterable<(DateTime, BigInt)> shares, SpendingPeri
   }
   return [for (var i = 0; i < labels.length; i++) SpendingBar(labels[i], sums[i], current: i == current)];
 }
+
+/// Tổng các khoản rơi vào kỳ hiện tại.
+BigInt periodTotal(Iterable<(DateTime, BigInt)> entries, SpendingPeriod period, DateTime now) =>
+    spendingBars(entries, period, now).fold(BigInt.zero, (sum, b) => sum + b.amount);
+
+/// Mỗi nhóm một cột (tên nhóm, tổng trong kỳ), lớn trước; nhóm không chi gì trong kỳ bị bỏ.
+List<SpendingBar> groupBars(
+  Iterable<(String, Iterable<(DateTime, BigInt)>)> byGroup,
+  SpendingPeriod period,
+  DateTime now,
+) =>
+    [
+      for (final (name, entries) in byGroup)
+        if (periodTotal(entries, period, now) case final total when total > BigInt.zero) SpendingBar(name, total),
+    ]..sort((a, b) => b.amount.compareTo(a.amount));

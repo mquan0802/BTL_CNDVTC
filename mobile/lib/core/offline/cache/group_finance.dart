@@ -83,6 +83,15 @@ class GroupFinanceSummary {
       }
     }
   }
+
+  /// Số [userId] đứng ra trả trong từng khoản chi (cả phần trả hộ người khác).
+  Iterable<(DateTime, BigInt)> paymentsOfUser(String? userId) sync* {
+    final memberId = userId == null ? null : memberIdByUserId[userId];
+    if (memberId == null) return;
+    for (final e in expenses) {
+      if (e.paidByMemberId == memberId) yield (e.spentAt, parseMoney(e.amount));
+    }
+  }
 }
 
 GroupFinanceSummary summarizeGroup(
