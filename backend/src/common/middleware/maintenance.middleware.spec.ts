@@ -11,8 +11,11 @@ function run(enabled: boolean, path = '/api/v1/users/me') {
 }
 
 describe('maintenanceMiddleware', () => {
-  it('bật thì chặn mọi request bằng 503 MAINTENANCE kèm lời nhắn', () => {
-    const { res, next } = run(true);
+  it.each([
+    ['API thường', '/api/v1/users/me'],
+    ['đường app hỏi lúc mở (/health/app)', '/api/v1/health/app']
+  ])('bật thì chặn %s bằng 503 MAINTENANCE kèm lời nhắn', (_, path) => {
+    const { res, next } = run(true, path);
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.json).toHaveBeenCalledWith(
