@@ -1,7 +1,7 @@
 import { Column, CreateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { ExpenseShareEntity } from './expense-share.entity';
 
-export type ExpenseStatus = 'ACTIVE' | 'LOCKED' | 'DELETED';
+export type ExpenseStatus = 'ACTIVE' | 'LOCKED' | 'DELETED' | 'PENDING_APPROVAL' | 'REJECTED';
 export type SplitType = 'EQUAL' | 'EXACT' | 'PERCENTAGE';
 
 @Entity('expenses')

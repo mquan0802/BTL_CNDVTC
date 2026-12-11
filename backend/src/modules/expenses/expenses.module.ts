@@ -10,12 +10,19 @@ import { ExpensesController } from './expenses.controller';
 import { ExpensesService } from './expenses.service';
 import { ExpenseEntity } from './entities/expense.entity';
 import { ExpenseShareEntity } from './entities/expense-share.entity';
+import { ExpenseApprovalEntity } from './entities/expense-approval.entity';
 import { ExpenseCategoryEntity } from './entities/expense-category.entity';
 import { IdempotencyKeyEntity } from './entities/idempotency-key.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ExpenseEntity, ExpenseShareEntity, ExpenseCategoryEntity, IdempotencyKeyEntity]),
+    TypeOrmModule.forFeature([
+      ExpenseEntity,
+      ExpenseShareEntity,
+      ExpenseApprovalEntity,
+      ExpenseCategoryEntity,
+      IdempotencyKeyEntity
+    ]),
     AuthModule,
     GroupsModule,
     LedgerModule,

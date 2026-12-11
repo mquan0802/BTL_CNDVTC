@@ -128,6 +128,9 @@ export class DebtBookExpenseDto {
 
   @ApiProperty({ description: 'Phần chia của mình ("0" nếu không chịu)' })
   myShare: string;
+
+  @ApiProperty({ enum: ['ACTIVE', 'LOCKED', 'PENDING_APPROVAL', 'REJECTED'] })
+  status: string;
 }
 
 export class DebtBookExpensePageDto {
