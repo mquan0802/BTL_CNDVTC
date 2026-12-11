@@ -64,16 +64,37 @@ void main() {
     expect(previewForUpdate(_base, _form(categoryId: 'c1'))['categoryId'], 'c1');
   });
 
-  test('previewForUpdate giữ id/version/status của gốc, lấy giá trị form và phần chia', () {
+  test('previewForUpdate giữ id/version của gốc, lấy giá trị form và phần chia (đổi tiền → chờ đồng thuận, ĐT-07)', () {
     final p = previewForUpdate(_base, _form(title: 'Mới', amount: '120000', shares: {'m1': '60000', 'm2': '60000'}));
     expect(p['id'], 'e1');
     expect(p['version'], 3);
-    expect(p['status'], 'ACTIVE');
+    expect(p['status'], 'PENDING_APPROVAL');
     expect(p['title'], 'Mới');
     expect(p['description'], isNull);
     expect(p['shares'], [
       {'groupMemberId': 'm1', 'amount': '60000'},
       {'groupMemberId': 'm2', 'amount': '60000'},
     ]);
+  });
+
+  test('previewForUpdate: đổi tiền → PENDING_APPROVAL và xoá approvals cũ; đổi tên → giữ trạng thái', () {
+    final base = {
+      ..._base,
+      'approvals': [
+        {'memberId': 'm2', 'decision': 'APPROVED'},
+      ],
+    };
+
+    final renamed = previewForUpdate(base, _form(title: 'Ăn tối'), creatorMemberId: 'm1');
+    expect(renamed['status'], 'ACTIVE');
+    expect(renamed['approvals'], isNotEmpty);
+
+    final repriced = previewForUpdate(
+      base,
+      _form(amount: '200000', shares: {'m1': '100000', 'm2': '100000'}),
+      creatorMemberId: 'm1',
+    );
+    expect(repriced['status'], 'PENDING_APPROVAL');
+    expect(repriced['approvals'], isEmpty);
   });
 }

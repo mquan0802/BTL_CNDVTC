@@ -22,7 +22,8 @@ import { aggregateFriendDebts, FriendDebtGroupRow, FriendDebtTotal } from './fri
 
 const BALANCE_ERRORS = {
   NON_ZERO_BALANCES: 'NON_ZERO_BALANCES',
-  MEMBER_NON_ZERO_BALANCE: 'MEMBER_NON_ZERO_BALANCE'
+  MEMBER_NON_ZERO_BALANCE: 'MEMBER_NON_ZERO_BALANCE',
+  UNAPPROVED_EXPENSES_EXIST: 'UNAPPROVED_EXPENSES_EXIST'
 } as const;
 
 @Injectable()
@@ -33,6 +34,7 @@ export class BalancesService implements BalanceChecker {
   ) {}
 
   async assertAllZero(groupId: string): Promise<void> {
+    await this.assertNoUnapproved(groupId);
     const balances = await this.getBalances(groupId);
     const nonZeroEntries: string[] = [];
     for (const [memberId, bal] of Object.entries(balances)) {
@@ -50,6 +52,7 @@ export class BalancesService implements BalanceChecker {
   }
 
   async assertMemberZero(groupId: string, memberId: string): Promise<void> {
+    await this.assertNoUnapproved(groupId, memberId);
     const balances = await this.getBalances(groupId);
     const balStr = balances[memberId] ?? '0';
     const bal = parseMoney(balStr, { allowNegative: true });
@@ -57,6 +60,29 @@ export class BalancesService implements BalanceChecker {
       throw new BusinessException(
         BALANCE_ERRORS.MEMBER_NON_ZERO_BALANCE,
         `Thành viên này còn số dư ${balStr}. Cần cân đối công nợ trước khi rời nhóm.`,
+        HttpStatus.BAD_REQUEST
+      );
+    }
+  }
+
+  /**
+   * ĐT-09: khoản chi chưa đồng thuận không nằm trong số dư, nên "số dư bằng 0" chưa đủ để rời nhóm. Thành viên
+   * dính khoản chưa duyệt (người tạo hoặc người cần đồng thuận) phải xử lý xong trước; `memberId` bỏ trống = cả nhóm.
+   */
+  private async assertNoUnapproved(groupId: string, memberId?: string): Promise<void> {
+    const [{ n }] = await this.memberRepo.query<{ n: string }[]>(
+      `SELECT count(*)::text AS n
+         FROM expenses e
+        WHERE e.group_id = $1 AND e.status IN ('PENDING_APPROVAL', 'REJECTED')
+          AND ($2::uuid IS NULL
+               OR e.created_by = (SELECT user_id FROM group_members WHERE id = $2::uuid)
+               OR EXISTS (SELECT 1 FROM expense_approvals a WHERE a.expense_id = e.id AND a.group_member_id = $2::uuid))`,
+      [groupId, memberId ?? null]
+    );
+    if (n !== '0') {
+      throw new BusinessException(
+        BALANCE_ERRORS.UNAPPROVED_EXPENSES_EXIST,
+        `Còn ${n} khoản chi chưa được đồng thuận. Hãy đồng thuận, sửa hoặc xoá chúng trước.`,
         HttpStatus.BAD_REQUEST
       );
     }

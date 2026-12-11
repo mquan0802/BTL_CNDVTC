@@ -46,6 +46,7 @@ Map<String, dynamic> expenseChangeFromResponse(Map<String, dynamic> d) => {
       'spentAt': d['spentAt'],
       'status': d['status'],
       'shares': d['shares'],
+      'approvals': d['approvals'],
       'version': d['version'],
       'splitType': d['splitType'],
       'receiptUrl': d['receiptUrl'],

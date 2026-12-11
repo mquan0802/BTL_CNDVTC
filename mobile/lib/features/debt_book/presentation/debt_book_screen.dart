@@ -561,7 +561,19 @@ class _ExpenseTile extends StatelessWidget {
                                 ],
                               ),
                             ],
-                            if (showChip) ...[const SizedBox(height: 6), SyncChip(state: state)],
+                            if (showChip)
+                              ...[const SizedBox(height: 6), SyncChip(state: state)]
+                            else if (item.status == 'PENDING_APPROVAL' || item.status == 'REJECTED') ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                item.status == 'REJECTED' ? 'Bị từ chối' : 'Chờ đồng thuận',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: item.status == 'REJECTED' ? scheme.error : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

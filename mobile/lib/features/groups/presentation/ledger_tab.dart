@@ -163,6 +163,18 @@ final Map<String, _EventPresentation> _presentations = {
     colorOf: (s) => s.error,
     build: (entry, actor, extra) => (title: 'Xóa khoản chi', description: '$actor đã xóa ${_expenseLabel(entry)}'),
   ),
+  'EXPENSE_APPROVED': _EventPresentation(
+    icon: Icons.thumb_up_alt_outlined,
+    colorOf: (s) => s.primary,
+    build: (entry, actor, extra) =>
+        (title: 'Đồng thuận khoản chi', description: '$actor đã đồng thuận ${_expenseLabel(entry)}'),
+  ),
+  'EXPENSE_REJECTED': _EventPresentation(
+    icon: Icons.thumb_down_alt_outlined,
+    colorOf: (s) => s.error,
+    build: (entry, actor, extra) =>
+        (title: 'Không đồng thuận khoản chi', description: '$actor không đồng thuận ${_expenseLabel(entry)}'),
+  ),
   // Một thay đổi ngoại tuyến bị loại theo quy tắc xung đột hoặc do người sửa chọn giữ bản máy chủ (spec G3-8).
   'EXPENSE_OFFLINE_CHANGE_DISCARDED': _EventPresentation(
     icon: Icons.sync_problem_rounded,

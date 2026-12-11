@@ -42,6 +42,7 @@ describe('ExpensesService — khoản chi có thành viên đã rời nhóm', ()
     const service = new ExpensesService(
       expenseRepo as never,
       shareRepo as never,
+      { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
       groupsService as never,

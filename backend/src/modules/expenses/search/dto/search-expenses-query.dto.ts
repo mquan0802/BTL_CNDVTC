@@ -40,12 +40,14 @@ export class SearchExpensesQueryDto extends CursorPaginationQueryDto {
   @IsUUID('4', { each: true })
   sharedByMemberIds?: string[];
 
-  @ApiPropertyOptional({ description: 'ACTIVE,LOCKED — bỏ trống nghĩa là cả hai' })
+  @ApiPropertyOptional({
+    description: 'ACTIVE,LOCKED,PENDING_APPROVAL,REJECTED — bỏ trống nghĩa là mọi trạng thái trừ đã xoá'
+  })
   @IsOptional()
   @Transform(toCsvArray)
   @IsArray()
-  @IsIn(['ACTIVE', 'LOCKED'], { each: true })
-  statuses?: ('ACTIVE' | 'LOCKED')[];
+  @IsIn(['ACTIVE', 'LOCKED', 'PENDING_APPROVAL', 'REJECTED'], { each: true })
+  statuses?: ('ACTIVE' | 'LOCKED' | 'PENDING_APPROVAL' | 'REJECTED')[];
 
   @ApiPropertyOptional({ description: 'Từ khóa trong tiêu đề/mô tả, không phân biệt dấu và hoa thường' })
   @IsOptional()

@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Not, QueryFailedError, Repository } from 'typeorm';
+import { Brackets, In, Not, QueryFailedError, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import {
@@ -19,6 +19,7 @@ import { LedgerEntryType } from 'src/modules/ledger/enums/ledger-entry-type.enum
 import { LedgerService } from 'src/modules/ledger/ledger.service';
 import { formatVnd } from 'src/modules/notifications/notification-text';
 import { EnqueueInput, NotificationsService } from 'src/modules/notifications/notifications.service';
+import { ApprovalDecision, deriveStatus, initialDecisions, requiredApprovers } from './approval-rules';
 import { ExpenseErrorCode } from './constants/expense-error-code.constant';
 import {
   CreateExpenseDto,
@@ -28,6 +29,7 @@ import {
   UpdateExpenseDto
 } from './dto/expense.dto';
 import { OfflineDiscardDto } from './dto/offline-discard.dto';
+import { ExpenseApprovalEntity } from './entities/expense-approval.entity';
 import { ExpenseCategoryEntity } from './entities/expense-category.entity';
 import { ExpenseEntity, SplitType } from './entities/expense.entity';
 import { ExpenseShareEntity } from './entities/expense-share.entity';
@@ -41,6 +43,7 @@ export class ExpensesService {
   constructor(
     @InjectRepository(ExpenseEntity) private readonly expenseRepo: Repository<ExpenseEntity>,
     @InjectRepository(ExpenseShareEntity) private readonly shareRepo: Repository<ExpenseShareEntity>,
+    @InjectRepository(ExpenseApprovalEntity) private readonly approvalRepo: Repository<ExpenseApprovalEntity>,
     @InjectRepository(ExpenseCategoryEntity) private readonly categoryRepo: Repository<ExpenseCategoryEntity>,
     @InjectRepository(IdempotencyKeyEntity) private readonly idempotencyRepo: Repository<IdempotencyKeyEntity>,
     private readonly groupsService: GroupsService,
@@ -90,6 +93,7 @@ export class ExpensesService {
     const memberIds = await this.activeMemberIds(groupId);
     this.assertPayerIsMember(dto.paidByMemberId, memberIds);
     const shares = this.computeSharesOrThrow(dto.amount, dto.paidByMemberId, this.toSplitInput(dto.split), memberIds);
+    const decisions = await this.planApprovals(groupId, shares, dto.paidByMemberId, actorUserId);
 
     const expense = await this.expenseRepo.save(
       this.expenseRepo.create({
@@ -102,12 +106,13 @@ export class ExpensesService {
         amount: dto.amount,
         splitType: this.toSplitType(dto.split.kind),
         receiptUrl: dto.receiptUrl ?? null,
-        status: 'ACTIVE',
+        status: deriveStatus(Object.values(decisions)),
         version: 1,
         spentAt: new Date(dto.spentAt)
       })
     );
     const shareEntities = await this.saveShares(expense.id, shares);
+    const approvals = await this.replaceApprovals(expense.id, decisions);
 
     // Ghi khóa TRƯỚC nhật ký/thông báo: request chạy đua vi phạm UNIQUE ở đây và rollback
     // cả khoản chi lẫn phần chia của nó, không kịp đăng ký nhật ký.
@@ -133,7 +138,7 @@ export class ExpensesService {
     // Đặt SAU khối kiểm Idempotency-Key replay ở đầu hàm: gửi lại cùng khoá trả về sớm, không bao giờ chạm tới đây.
     this.notifyExpenseCreated(actorUserId, expense, Object.keys(shares));
 
-    return this.toResponse(expense, shareEntities);
+    return this.toResponse(expense, shareEntities, approvals);
   }
 
   async listExpenses(
@@ -181,14 +186,25 @@ export class ExpensesService {
       nextCursor = encodeSpentAtCursor(last.spentAt, last.id);
     }
 
-    return { items: items.map((e) => this.toResponse(e, e.shares ?? [])), nextCursor, total };
+    const approvals = await this.approvalsOf(items.map((e) => e.id));
+    return {
+      items: items.map((e) =>
+        this.toResponse(
+          e,
+          e.shares ?? [],
+          approvals.filter((a) => a.expenseId === e.id)
+        )
+      ),
+      nextCursor,
+      total
+    };
   }
 
-  /// Tổng chi tiêu của nhóm (ACTIVE + LOCKED) — dùng cho thẻ tổng quan nhóm.
+  /// Tổng chi tiêu của nhóm (ACTIVE + LOCKED) — dùng cho thẻ tổng quan nhóm. Khoản chờ đồng thuận chưa tính (ĐT-03).
   // ponytail: cộng dồn ở app (bigint) thay vì SUM() trong SQL, tránh lệ thuộc kiểu numeric của driver.
   async getTotalSpent(groupId: string): Promise<MoneyString> {
     const rows = await this.expenseRepo.find({
-      where: { groupId, status: Not('DELETED') },
+      where: { groupId, status: In(['ACTIVE', 'LOCKED']) },
       select: ['amount']
     });
     const total = rows.reduce((sum, r) => sum + parseMoney(r.amount), 0n);
@@ -200,7 +216,7 @@ export class ExpensesService {
     if (!expense || !(await this.groupsService.getMembership(expense.groupId, userId))) {
       throw this.notFound();
     }
-    return this.toResponse(expense, expense.shares ?? []);
+    return this.toResponse(expense, expense.shares ?? [], await this.approvalsOf([expense.id]));
   }
 
   /**
@@ -338,6 +354,7 @@ export class ExpensesService {
       expense.spentAt = new Date(dto.spentAt);
     }
 
+    let decisions: Record<string, ApprovalDecision> | null = null;
     if (touchesBalance) {
       const memberIds = await this.activeMemberIds(expense.groupId);
       this.assertNoLeftMember(expense, shareEntities, memberIds);
@@ -356,10 +373,15 @@ export class ExpensesService {
 
       await this.shareRepo.delete({ expenseId: expense.id });
       shareEntities = await this.saveShares(expense.id, shares);
+
+      // ĐT-07: đổi tiền/chia/người trả → mọi người đồng thuận lại từ đầu, khoản chi ra khỏi số dư tới khi đủ.
+      decisions = await this.planApprovals(expense.groupId, shares, payer, actorUserId);
+      expense.status = deriveStatus(Object.values(decisions));
     }
 
     expense.version += 1;
     const saved = await this.expenseRepo.save(expense);
+    const approvals = decisions ? await this.replaceApprovals(saved.id, decisions) : await this.approvalsOf([saved.id]);
     if (idempotencyKey) await this.saveIdempotencyKey(idempotencyKey, actorUserId, saved, 'EXPENSE_UPDATE');
 
     this.ledgerService.appendAfterCommit({
@@ -372,9 +394,9 @@ export class ExpensesService {
       afterData: this.toLedgerData(saved, shareEntities)
     });
 
-    this.notifyExpenseUpdated(actorUserId, saved, shareEntities);
+    this.notifyExpenseUpdated(actorUserId, saved, shareEntities, touchesBalance);
 
-    return this.toResponse(saved, shareEntities);
+    return this.toResponse(saved, shareEntities, approvals);
   }
 
   @Transactional()
@@ -414,6 +436,69 @@ export class ExpensesService {
       beforeData,
       afterData: this.toLedgerData(saved, shares)
     });
+  }
+
+  /**
+   * ĐT-04/ĐT-05/ĐT-06: một người cần đồng thuận trả lời. Khoá dòng khoản chi để hai người trả lời cùng lúc
+   * không cùng đọc trạng thái cũ. Luôn UPDATE dòng `expenses` (kể cả khi trạng thái không đổi) để trigger tăng
+   * `revision` — mobile thấy câu trả lời mới qua `/changes`. KHÔNG tăng `version`: bản sửa đang xếp hàng của
+   * người tạo không bị VERSION_CONFLICT oan.
+   */
+  @Transactional()
+  async decideExpense(
+    expenseId: string,
+    actorUserId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    reason: string | null
+  ): Promise<ExpenseResponseDto> {
+    const expense = await this.lockExpenseForWrite(expenseId, actorUserId);
+    if (expense.status !== 'PENDING_APPROVAL' && expense.status !== 'REJECTED') {
+      throw new BusinessException(
+        ExpenseErrorCode.EXPENSE_NOT_PENDING,
+        'Khoản chi không còn chờ đồng thuận',
+        HttpStatus.CONFLICT
+      );
+    }
+    await this.groupsService.assertGroupWritable(expense.groupId);
+
+    const member = await this.groupsService.getMembership(expense.groupId, actorUserId);
+    const approvals = await this.approvalsOf([expense.id]);
+    const mine = approvals.find((a) => a.groupMemberId === member?.id);
+    if (!mine) {
+      throw new BusinessException(
+        ExpenseErrorCode.NOT_APPROVER,
+        'Bạn không nằm trong danh sách cần đồng thuận khoản chi này',
+        HttpStatus.FORBIDDEN
+      );
+    }
+
+    mine.decision = decision;
+    mine.reason = decision === 'REJECTED' ? reason : null;
+    mine.decidedAt = new Date();
+    await this.approvalRepo.save(mine);
+
+    const before = expense.status;
+    const status = deriveStatus(approvals.map((a) => a.decision));
+    await this.expenseRepo
+      .createQueryBuilder()
+      .update(ExpenseEntity)
+      .set({ status }) // TypeORM tự thêm updated_at; trigger BEFORE UPDATE tăng revision kể cả khi status không đổi
+      .where('id = :id', { id: expense.id })
+      .execute();
+    const saved = await this.expenseRepo.findOneOrFail({ where: { id: expense.id }, relations: ['shares'] });
+
+    this.ledgerService.appendAfterCommit({
+      groupId: saved.groupId,
+      actorUserId,
+      action: decision === 'APPROVED' ? LedgerEntryType.EXPENSE_APPROVED : LedgerEntryType.EXPENSE_REJECTED,
+      targetType: LedgerTargetType.EXPENSE,
+      targetId: saved.id,
+      beforeData: { status: before },
+      afterData: { status, memberId: mine.groupMemberId, reason: mine.reason, title: saved.title, amount: saved.amount }
+    });
+    this.notifyDecision(actorUserId, saved, decision, mine.reason, before);
+
+    return this.toResponse(saved, saved.shares ?? [], approvals);
   }
 
   /**
@@ -611,6 +696,42 @@ export class ExpensesService {
     );
   }
 
+  /** ĐT-01/ĐT-02: ai cần đồng thuận, người tạo đồng thuận sẵn. Gọi TRƯỚC khi lưu để biết trạng thái ban đầu. */
+  private async planApprovals(
+    groupId: string,
+    shares: Record<string, MoneyString>,
+    payerMemberId: string,
+    actorUserId: string
+  ): Promise<Record<string, ApprovalDecision>> {
+    const creator = await this.groupsService.getMembership(groupId, actorUserId);
+    return initialDecisions(requiredApprovers(shares, payerMemberId), creator?.id ?? null);
+  }
+
+  /** Thay toàn bộ dòng đồng thuận của khoản chi (tạo mới, hoặc sửa tiền/chia/người trả — ĐT-07). */
+  private async replaceApprovals(
+    expenseId: string,
+    decisions: Record<string, ApprovalDecision>
+  ): Promise<ExpenseApprovalEntity[]> {
+    await this.approvalRepo.delete({ expenseId });
+    const now = new Date();
+    return this.approvalRepo.save(
+      Object.entries(decisions).map(([groupMemberId, decision]) =>
+        this.approvalRepo.create({
+          expenseId,
+          groupMemberId,
+          decision,
+          reason: null,
+          decidedAt: decision === 'APPROVED' ? now : null
+        })
+      )
+    );
+  }
+
+  private async approvalsOf(expenseIds: string[]): Promise<ExpenseApprovalEntity[]> {
+    if (expenseIds.length === 0) return [];
+    return this.approvalRepo.find({ where: { expenseId: In(expenseIds) }, order: { groupMemberId: 'ASC' } });
+  }
+
   private toLedgerData(e: ExpenseEntity, shares: ExpenseShareEntity[]): Record<string, unknown> {
     return {
       id: e.id,
@@ -627,7 +748,11 @@ export class ExpensesService {
     };
   }
 
-  private toResponse(e: ExpenseEntity, shares: ExpenseShareEntity[]): ExpenseResponseDto {
+  private toResponse(
+    e: ExpenseEntity,
+    shares: ExpenseShareEntity[],
+    approvals: ExpenseApprovalEntity[]
+  ): ExpenseResponseDto {
     return {
       id: e.id,
       groupId: e.groupId,
@@ -643,6 +768,12 @@ export class ExpensesService {
       splitType: e.splitType as SplitTypeDto,
       version: e.version,
       shares: shares.map((s) => ({ groupMemberId: s.groupMemberId, amount: s.amount })),
+      approvals: approvals.map((a) => ({
+        memberId: a.groupMemberId,
+        decision: a.decision,
+        reason: a.reason,
+        decidedAt: a.decidedAt
+      })),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt
     };
@@ -662,7 +793,7 @@ export class ExpensesService {
     if (expense.groupId !== groupId || !(await this.groupsService.getMembership(expense.groupId, userId))) {
       throw this.notFound();
     }
-    return this.toResponse(expense, expense.shares ?? []);
+    return this.toResponse(expense, expense.shares ?? [], await this.approvalsOf([expense.id]));
   }
 
   private assertIdempotencyKeyFormat(key: string): void {
@@ -735,7 +866,7 @@ export class ExpensesService {
         inputs.push({
           type: 'EXPENSE_CREATED',
           recipientIds: participants,
-          title: 'Khoản chi mới',
+          title: expense.status === 'ACTIVE' ? 'Khoản chi mới' : 'Khoản chi mới cần bạn đồng thuận',
           body: summary,
           data
         });
@@ -744,7 +875,10 @@ export class ExpensesService {
         inputs.push({
           type: 'EXPENSE_PAID_BY_YOU',
           recipientIds: [payerToNotify],
-          title: 'Có người ghi bạn đã trả tiền',
+          title:
+            expense.status === 'ACTIVE'
+              ? 'Có người ghi bạn đã trả tiền'
+              : 'Có người ghi bạn đã trả tiền — cần bạn xác nhận',
           body: summary,
           data
         });
@@ -758,7 +892,12 @@ export class ExpensesService {
    * (spec Mục 6.6): sửa nhiều lần sinh nhiều thông báo, người nhận phải có quyền từ chối.
    * Mọi lần sửa đều thông báo, kể cả chỉ đổi mô tả — chưa có giới hạn tần suất.
    */
-  private notifyExpenseUpdated(actorUserId: string, expense: ExpenseEntity, shares: ExpenseShareEntity[]): void {
+  private notifyExpenseUpdated(
+    actorUserId: string,
+    expense: ExpenseEntity,
+    shares: ExpenseShareEntity[],
+    touchesBalance: boolean
+  ): void {
     this.notificationsService.notifyAfterCommit(async () => {
       const members = await this.groupsService.getActiveMembers(expense.groupId);
       const userOfMember = new Map(members.map((m) => [m.id, m.userId]));
@@ -771,9 +910,42 @@ export class ExpensesService {
         {
           type: 'EXPENSE_UPDATED' as const,
           recipientIds: recipients,
-          title: 'Khoản chi đã được sửa',
+          title:
+            touchesBalance && expense.status !== 'ACTIVE'
+              ? 'Khoản chi đã sửa — cần bạn đồng thuận lại'
+              : 'Khoản chi đã được sửa',
           body: `${expense.title} · ${formatVnd(expense.amount)}`,
           data: { type: 'EXPENSE_UPDATED', groupId: expense.groupId, expenseId: expense.id }
+        }
+      ];
+    });
+  }
+
+  /** Người tạo nhận EXPENSE_REJECTED (kèm lý do) khi bị từ chối, EXPENSE_APPROVED khi khoản chi vừa đủ đồng thuận. */
+  private notifyDecision(
+    actorUserId: string,
+    expense: ExpenseEntity,
+    decision: 'APPROVED' | 'REJECTED',
+    reason: string | null,
+    statusBefore: string
+  ): void {
+    if (expense.createdBy === actorUserId) return;
+    const becameActive = expense.status === 'ACTIVE' && statusBefore !== 'ACTIVE';
+    if (decision === 'APPROVED' && !becameActive) return;
+    this.notificationsService.notifyAfterCommit(async () => {
+      const [actor] = await this.expenseRepo.query<{ username: string }[]>(`SELECT username FROM users WHERE id = $1`, [
+        actorUserId
+      ]);
+      const actorName = actor?.username ?? 'Một thành viên';
+      const summary = `${expense.title} · ${formatVnd(expense.amount)}`;
+      const type = decision === 'REJECTED' ? ('EXPENSE_REJECTED' as const) : ('EXPENSE_APPROVED' as const);
+      return [
+        {
+          type,
+          recipientIds: [expense.createdBy],
+          title: decision === 'REJECTED' ? 'Khoản chi bị từ chối' : 'Khoản chi đã đủ đồng thuận',
+          body: decision === 'REJECTED' ? `${actorName}: “${reason}” — ${summary}` : summary,
+          data: { type, groupId: expense.groupId, expenseId: expense.id }
         }
       ];
     });

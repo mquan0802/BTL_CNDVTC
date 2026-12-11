@@ -18,6 +18,25 @@ class ExpenseShareSummary {
   }
 }
 
+/// Một người cần đồng thuận khoản chi (spec đồng thuận khoản chi, ĐT-01).
+class ExpenseApproval {
+  const ExpenseApproval({required this.memberId, required this.decision, this.reason});
+
+  final String memberId;
+
+  /// 'PENDING' | 'APPROVED' | 'REJECTED'.
+  final String decision;
+
+  /// Lý do không đồng thuận.
+  final String? reason;
+
+  factory ExpenseApproval.fromJson(Map<String, dynamic> json) => ExpenseApproval(
+        memberId: json['memberId'] as String,
+        decision: json['decision'] as String,
+        reason: json['reason'] as String?,
+      );
+}
+
 /// Chỉ giữ đúng field cần cho danh sách khoản chi — không phải toàn bộ
 /// `ExpenseResponseDto` phía backend (VD bỏ qua splitType, version, receiptUrl,
 /// description — những field đó chỉ cần khi mở màn sửa, xem `ExpenseDetail`).
@@ -31,6 +50,7 @@ class ExpenseSummary {
     required this.spentAt,
     required this.status,
     required this.shares,
+    this.approvals = const [],
   });
 
   final String id;
@@ -40,9 +60,12 @@ class ExpenseSummary {
   final String createdByUserId;
   final DateTime spentAt;
 
-  /// 'ACTIVE' | 'LOCKED' — danh sách không bao giờ trả về 'DELETED' (đã lọc ở backend).
+  /// 'ACTIVE' | 'LOCKED' | 'PENDING_APPROVAL' | 'REJECTED' — danh sách không bao giờ trả về 'DELETED'.
   final String status;
   final List<ExpenseShareSummary> shares;
+
+  /// Người cần đồng thuận; rỗng với khoản tạo trước khi có tính năng đồng thuận.
+  final List<ExpenseApproval> approvals;
 
   factory ExpenseSummary.fromJson(Map<String, dynamic> json) {
     return ExpenseSummary(
@@ -56,6 +79,10 @@ class ExpenseSummary {
       shares: (json['shares'] as List<dynamic>)
           .whereType<Map<String, dynamic>>()
           .map(ExpenseShareSummary.fromJson)
+          .toList(),
+      approvals: (json['approvals'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ExpenseApproval.fromJson)
           .toList(),
     );
   }
@@ -187,6 +214,13 @@ class ExpensesService {
     final response = await _dio.patch<Map<String, dynamic>>('/expenses/$expenseId', data: body);
     return ExpenseSummary.fromJson(response.data!['data'] as Map<String, dynamic>);
   }
+
+  /// Đồng thuận khoản chi — chỉ khi có mạng (ĐT-13), không vào hàng đợi.
+  Future<void> approveExpense(String expenseId) => _dio.post<void>('/expenses/$expenseId/approve');
+
+  /// Không đồng thuận, [reason] bắt buộc (1–500 ký tự).
+  Future<void> rejectExpense(String expenseId, String reason) =>
+      _dio.post<void>('/expenses/$expenseId/reject', data: {'reason': reason});
 }
 
 final expensesServiceProvider = Provider<ExpensesService>((ref) {

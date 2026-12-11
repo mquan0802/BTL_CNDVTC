@@ -8,6 +8,20 @@ export class ShareChangeDto {
   amount: string;
 }
 
+export class ApprovalChangeDto {
+  @ApiProperty()
+  memberId: string;
+
+  @ApiProperty({ enum: ['PENDING', 'APPROVED', 'REJECTED'] })
+  decision: 'PENDING' | 'APPROVED' | 'REJECTED';
+
+  @ApiProperty({ nullable: true, description: 'Lý do không đồng thuận' })
+  reason: string | null;
+
+  @ApiProperty({ nullable: true, description: 'ISO8601' })
+  decidedAt: string | null;
+}
+
 export class ExpenseChangeDto {
   @ApiProperty()
   id: string;
@@ -30,11 +44,14 @@ export class ExpenseChangeDto {
   @ApiProperty({ description: 'ISO8601' })
   spentAt: string;
 
-  @ApiProperty({ enum: ['ACTIVE', 'LOCKED', 'DELETED'] })
-  status: 'ACTIVE' | 'LOCKED' | 'DELETED';
+  @ApiProperty({ enum: ['ACTIVE', 'LOCKED', 'DELETED', 'PENDING_APPROVAL', 'REJECTED'] })
+  status: 'ACTIVE' | 'LOCKED' | 'DELETED' | 'PENDING_APPROVAL' | 'REJECTED';
 
   @ApiProperty({ type: [ShareChangeDto] })
   shares: ShareChangeDto[];
+
+  @ApiProperty({ type: [ApprovalChangeDto], description: 'Rỗng với khoản chi tạo trước khi có tính năng đồng thuận' })
+  approvals: ApprovalChangeDto[];
 
   @ApiProperty({ description: 'Version cho khóa lạc quan — gửi kèm khi sửa (G3-8)' })
   version: number;

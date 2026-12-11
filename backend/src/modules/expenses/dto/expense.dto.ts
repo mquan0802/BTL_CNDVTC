@@ -19,6 +19,8 @@ import {
   ValidatorConstraint,
   ValidatorConstraintInterface
 } from 'class-validator';
+import type { ApprovalDecision } from '../approval-rules';
+import type { ExpenseStatus } from '../entities/expense.entity';
 import { isValidMoneyString } from 'src/common/money';
 import { SplitTypeDto } from './split-input.dto';
 export { SplitTypeDto } from './split-input.dto';
@@ -277,6 +279,29 @@ export class ExpenseShareResponseDto {
   amount: string;
 }
 
+export class ExpenseApprovalResponseDto {
+  @ApiProperty({ description: 'group_member_id của người cần đồng thuận' })
+  memberId: string;
+
+  @ApiProperty({ enum: ['PENDING', 'APPROVED', 'REJECTED'] })
+  decision: ApprovalDecision;
+
+  @ApiProperty({ nullable: true, description: 'Lý do không đồng thuận' })
+  reason: string | null;
+
+  @ApiProperty({ nullable: true })
+  decidedAt: Date | null;
+}
+
+export class RejectExpenseDto {
+  @ApiProperty({ description: 'Lý do không đồng thuận (1–500 ký tự)', example: 'Tôi không tham gia bữa này' })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  reason: string;
+}
+
 export class ExpenseResponseDto {
   @ApiProperty()
   id: string;
@@ -308,8 +333,8 @@ export class ExpenseResponseDto {
   @ApiProperty({ nullable: true })
   receiptUrl: string | null;
 
-  @ApiProperty({ enum: ['ACTIVE', 'LOCKED', 'DELETED'] })
-  status: 'ACTIVE' | 'LOCKED' | 'DELETED';
+  @ApiProperty({ enum: ['ACTIVE', 'LOCKED', 'DELETED', 'PENDING_APPROVAL', 'REJECTED'] })
+  status: ExpenseStatus;
 
   @ApiProperty({ enum: SplitTypeDto })
   splitType: SplitTypeDto;
@@ -319,6 +344,12 @@ export class ExpenseResponseDto {
 
   @ApiProperty({ type: [ExpenseShareResponseDto] })
   shares: ExpenseShareResponseDto[];
+
+  @ApiProperty({
+    type: [ExpenseApprovalResponseDto],
+    description: 'Người cần đồng thuận; rỗng với khoản chi tạo trước khi có tính năng đồng thuận'
+  })
+  approvals: ExpenseApprovalResponseDto[];
 
   @ApiProperty()
   createdAt: Date;

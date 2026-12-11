@@ -26,6 +26,7 @@ import {
   ExpenseListPageDto,
   ExpenseResponseDto,
   ExpenseTotalSpentDto,
+  RejectExpenseDto,
   UpdateExpenseDto
 } from './dto/expense.dto';
 import { OfflineDiscardDto } from './dto/offline-discard.dto';
@@ -147,7 +148,7 @@ export class ExpensesController {
     description: 'Khóa chống trùng (G3-8). Gửi lại cùng khóa → 204, không ghi thêm.'
   })
   @SwaggerDoc({
-    summary: 'Xóa mềm khoản chi (chỉ ACTIVE, chỉ người tạo)',
+    summary: 'Xóa mềm khoản chi (không xoá được khoản đã khoá, chỉ người tạo)',
     description:
       'Xóa mềm = chuyển status sang DELETED. Khoản chi vẫn còn trong nhật ký LEDGER và có thể xem lịch sử, nhưng không tham gia tính số dư nữa.',
     status: 204,
@@ -159,6 +160,33 @@ export class ExpensesController {
     @Headers('idempotency-key') idempotencyKey: string | undefined
   ) {
     return this.expensesService.deleteExpenseOnce(expenseId, user.id, idempotencyKey);
+  }
+
+  @Post('expenses/:id/approve')
+  @HttpCode(HttpStatus.OK)
+  @SwaggerDoc({
+    summary: 'Đồng thuận khoản chi (người chịu phần chia hoặc người trả)',
+    description:
+      'Khoản chi phải đang PENDING_APPROVAL hoặc REJECTED (409 EXPENSE_NOT_PENDING nếu không). Người không cần đồng thuận → 403 NOT_APPROVER. Đủ đồng thuận → khoản chi chuyển ACTIVE và bắt đầu tính vào số dư.',
+    responseType: ExpenseResponseDto,
+    params: [EXPENSE_ID_PARAM]
+  })
+  approveExpense(@Param('id') expenseId: string, @CurrentUser() user: UserEntity) {
+    return this.expensesService.decideExpense(expenseId, user.id, 'APPROVED', null);
+  }
+
+  @Post('expenses/:id/reject')
+  @HttpCode(HttpStatus.OK)
+  @SwaggerDoc({
+    summary: 'Không đồng thuận khoản chi, kèm lý do',
+    description:
+      'Khoản chi chuyển REJECTED và được trả về người tạo để sửa hoặc xoá. Người từ chối có thể đồng thuận lại sau.',
+    bodyType: RejectExpenseDto,
+    responseType: ExpenseResponseDto,
+    params: [EXPENSE_ID_PARAM]
+  })
+  rejectExpense(@Param('id') expenseId: string, @CurrentUser() user: UserEntity, @Body() dto: RejectExpenseDto) {
+    return this.expensesService.decideExpense(expenseId, user.id, 'REJECTED', dto.reason);
   }
 
   @Post('expenses/:id/offline-discards')

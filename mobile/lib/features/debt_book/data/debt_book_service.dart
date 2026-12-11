@@ -66,6 +66,7 @@ class DebtBookExpense {
     required this.paidByMe,
     required this.otherMemberNames,
     required this.myShare,
+    this.status = 'ACTIVE',
     this.syncState = SyncState.synced,
     this.op,
     this.local,
@@ -84,6 +85,9 @@ class DebtBookExpense {
 
   /// Phần chia của mình ("0" nếu không chịu).
   final String myShare;
+
+  /// 'ACTIVE' | 'LOCKED' | 'PENDING_APPROVAL' | 'REJECTED' — hai giá trị sau chưa tính vào số nợ.
+  final String status;
 
   /// Trạng thái với hàng đợi trên máy: `synced` = bản của máy chủ (hoặc vừa gửi xong, chờ trang mới).
   final SyncState syncState;
@@ -104,6 +108,7 @@ class DebtBookExpense {
         paidByMe: paidByMe,
         otherMemberNames: otherMemberNames,
         myShare: myShare,
+        status: status,
         syncState: state,
         op: op,
         local: local,
@@ -119,6 +124,7 @@ class DebtBookExpense {
         paidByMe: json['paidByMe'] as bool,
         otherMemberNames: (json['otherMemberNames'] as List<dynamic>).cast<String>(),
         myShare: json['myShare'] as String,
+        status: json['status'] as String? ?? 'ACTIVE',
       );
 }
 

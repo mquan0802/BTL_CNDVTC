@@ -149,7 +149,7 @@ Khóa chính ghép `(group_label_id, group_id)`, không có cột `id` riêng. `
 | amount | `DECIMAL(20,0) CHECK (>= 0)` |
 | currency_code | `varchar(3) NOT NULL DEFAULT 'VND'` — mã tiền tệ ISO 4217 |
 | split_type | `CHECK IN ('EQUAL','EXACT','PERCENTAGE','SHARE')` — bốn kiểu chia ở Mục 6.4 |
-| status | `CHECK IN ('ACTIVE','LOCKED','DELETED')` — vòng đời Mục 7.4 |
+| status | `CHECK IN ('ACTIVE','LOCKED','DELETED','PENDING_APPROVAL','REJECTED')` — vòng đời Mục 7.4; hai giá trị sau là khoản chi đang chờ đồng thuận / bị từ chối, chưa tính vào số dư (migration `1757700066000`, spec `2026-12-11-dong-thuan-khoan-chi-design.md`) |
 | version | `integer NOT NULL DEFAULT 1` — khóa lạc quan (QT-19) |
 | revision | `bigint NOT NULL DEFAULT 0` — số `groups.revision` tại lần ghi gần nhất, do trigger gán; dùng cho `GET /groups/:id/changes` (G3-6). Khác `version`: `version` riêng từng khoản chi, `revision` chung cả nhóm |
 | spent_at, created_at, updated_at |  |
@@ -207,6 +207,9 @@ Cài đặt chung do admin sửa (tên, logo, màu chủ đạo) · **bảng m�
 
 ### 4.23 `feedbacks` (bổ sung sau G0-1, migration `1757700053000`, spec `2026-11-08-feedback-design.md`)
 Phản hồi và đánh giá người dùng gửi cho admin · `user_id` → `users` (`RESTRICT`) · `rating smallint` `CHECK (rating BETWEEN 1 AND 5)` · `tags text[] NOT NULL DEFAULT '{}'` — mã nhãn, giá trị hợp lệ do DTO kiểm theo `contracts/feedback-tags.json`, không CHECK trong DB · `message varchar(1000) NULL` · `created_at timestamptz(3)` (cursor đi qua `Date` của JS). Index `(created_at DESC, id DESC)`, `(rating, created_at DESC, id DESC)`, `GIN (tags)`.
+
+### 4.24 `expense_approvals` (bổ sung sau G0-1, migration `1757700066000`, spec `2026-12-11-dong-thuan-khoan-chi-design.md`)
+Mỗi người cần đồng thuận một khoản chi một dòng (người chịu phần `> 0` và người trả) · `expense_id` → `expenses`, `group_member_id` → `group_members` (cả hai `RESTRICT`) · `decision varchar(10) NOT NULL DEFAULT 'PENDING'` `CHECK IN ('PENDING','APPROVED','REJECTED')` · `reason varchar(500)` — bắt buộc khi `REJECTED` (`CHECK (decision <> 'REJECTED' OR reason IS NOT NULL)`) · `decided_at timestamptz` · `created_at` · `UNIQUE (expense_id, group_member_id)` · index `(group_member_id)`. Sửa tiền/chia/người trả thì xoá hết và sinh lại. Khoản chi tạo trước migration không có dòng nào.
 
 ---
 
