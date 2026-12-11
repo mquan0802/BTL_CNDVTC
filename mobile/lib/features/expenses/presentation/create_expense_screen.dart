@@ -24,6 +24,7 @@ import '../../../core/offline/sync/clock_offset.dart';
 import '../../groups/data/groups_service.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../data/expense_categories_service.dart';
+import '../domain/expense_approval.dart';
 import '../domain/expense_diff.dart';
 import '../domain/split_method.dart';
 import 'expense_categories_sheet.dart';
@@ -215,7 +216,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   bool get _canDelete =>
       widget.expenseId != null &&
       _changeBase != null &&
-      _status == 'ACTIVE' &&
+      _status != 'LOCKED' && // ĐT-08: khoản chờ/bị từ chối vẫn xoá được
       _changeBase!['createdByUserId'] ==
           ref.read(userProfileNotifierProvider).value?.id;
 
@@ -915,6 +916,9 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
   }
 
   /// Một đường ghi (spec G3-7, quyết định 3): lưu vào hàng đợi trên đĩa trước, gửi ngầm, đóng màn ngay.
+  static String? _myMemberId(GroupDetail group, String myUserId) =>
+      group.members.where((m) => m.userId == myUserId).map((m) => m.id).firstOrNull;
+
   Future<void> _saveToOutbox(GroupDetail group, String? receiptUrl) async {
     final myUserId = ref.read(userProfileNotifierProvider).value?.id;
     if (myUserId == null) {
@@ -954,6 +958,10 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
         for (final e in shares.entries)
           {'groupMemberId': e.key, 'amount': e.value},
       ],
+      'status': approvalStatusFor(
+          paidByMemberId: _selectedPayerMemberId!,
+          shares: shares,
+          creatorMemberId: _myMemberId(group, myUserId)),
     };
 
     final outbox = ref.read(outboxStoreProvider);
@@ -1038,7 +1046,7 @@ class _CreateExpenseScreenState extends ConsumerState<CreateExpenseScreen> {
       Navigator.of(context).pop();
       return;
     }
-    final preview = previewForUpdate(base, form);
+    final preview = previewForUpdate(base, form, creatorMemberId: _myMemberId(group, myUserId));
     final outbox = ref.read(outboxStoreProvider);
     final now = ref.read(clockOffsetProvider).now();
     if (widget.conflictLocalId != null) {

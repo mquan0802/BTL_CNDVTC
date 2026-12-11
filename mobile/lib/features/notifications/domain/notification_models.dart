@@ -116,7 +116,7 @@ class NotificationSettings {
       );
 }
 
-/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (13 loại).
+/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (15 loại).
 const notificationTypeLabels = <String, String>{
   'DEBT_REMINDER': 'Nhắc nợ',
   'SETTLEMENT_AWAITING_CONFIRMATION': 'Có người báo đã chuyển tiền cho bạn',
@@ -128,6 +128,8 @@ const notificationTypeLabels = <String, String>{
   'EXPENSE_CREATED': 'Khoản chi mới',
   'EXPENSE_PAID_BY_YOU': 'Có người ghi bạn đã trả tiền',
   'EXPENSE_UPDATED': 'Khoản chi được sửa',
+  'EXPENSE_APPROVED': 'Khoản chi đủ đồng thuận',
+  'EXPENSE_REJECTED': 'Khoản chi bị từ chối',
   'RECURRING_EXPENSE_DUE': 'Chi tiêu định kỳ đến hạn',
   'RECURRING_RULE_PAUSED': 'Lịch định kỳ tạm dừng',
   'SYSTEM_ANNOUNCEMENT': 'Thông báo hệ thống',

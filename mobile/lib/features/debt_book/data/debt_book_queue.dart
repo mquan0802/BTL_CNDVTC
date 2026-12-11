@@ -59,6 +59,7 @@ DebtBookExpense _toRow(CachedExpense expense, GroupDetail group, String myUserId
         if (m.userId != myUserId) m.displayName,
     ],
     myShare: myShare.toString(),
+    status: s.status,
     syncState: expense.syncState,
     op: expense.op,
     local: expense,

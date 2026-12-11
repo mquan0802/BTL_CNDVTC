@@ -24,7 +24,10 @@ import '../../balances/presentation/settlement_detail_screen.dart';
 import '../../balances/presentation/settlement_plan_screen.dart';
 import '../../expenses/data/expenses_service.dart';
 import '../../expenses/domain/debt_label.dart';
+import '../../expenses/domain/expense_approval.dart';
+import '../../expenses/presentation/approval_chip.dart';
 import '../../expenses/presentation/expense_detail_sheet.dart';
+import '../../expenses/presentation/pending_approval_banner.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../../recurring/presentation/debt_reminder_screen.dart';
 import '../../notifications/domain/notification_models.dart';
@@ -257,6 +260,7 @@ class _GroupDetailBody extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final finance = ref.watch(groupFinanceProvider(group.id)).value;
     final myUserId = ref.watch(userProfileNotifierProvider).value?.id;
+    final myMemberId = group.members.where((m) => m.userId == myUserId).map((m) => m.id).firstOrNullSafe();
 
     // Thẻ tổng + nút thao tác cuộn đi khi kéo danh sách, thanh tab dính lại — trước đây phần đứng yên
     // chiếm gần nửa màn, danh sách chỉ còn chỗ cho ~3 khoản.
@@ -276,6 +280,7 @@ class _GroupDetailBody extends ConsumerWidget {
                     latestSpentAt: finance?.latestSpentAt,
                   ),
                   ProvisionalLabel(groupId: group.id),
+                  PendingApprovalBanner(groupId: group.id, myMemberId: myMemberId),
                   PendingConfirmationBanner(
                     group: group,
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -1113,6 +1118,9 @@ class _ExpenseRow extends ConsumerWidget {
                       ] else if (item.status == 'LOCKED') ...[
                         const SizedBox(width: 6),
                         const _LockedChip(),
+                      ] else if (awaitingApprovalStatuses.contains(item.status)) ...[
+                        const SizedBox(width: 6),
+                        ApprovalChip(expense: item, myMemberId: myMemberId),
                       ],
                     ],
                   ),
