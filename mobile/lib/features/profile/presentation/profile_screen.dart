@@ -19,6 +19,8 @@ import '../../../core/router/app_router.dart';
 import '../../../core/widgets/coming_soon.dart';
 import '../../../core/widgets/tab_header.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
+import '../../ekyc/data/identity_service.dart';
+import '../../ekyc/presentation/ekyc_screen.dart';
 import '../../bank_listener/presentation/listener_hints.dart';
 import '../../feedback/presentation/feedback_form_screen.dart';
 import '../../friends/data/friends_service.dart';
@@ -97,6 +99,15 @@ class ProfileScreen extends ConsumerWidget {
                           cardBg: cardBg,
                           borderColor: borderColor,
                           children: [
+                            _buildIdentityTile(
+                              context,
+                              ref,
+                              tileIconBg: tileIconBg,
+                              tileIconColor: tileIconColor,
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                            ),
+                            Divider(height: 1, indent: 64, color: dividerColor),
                             _buildListTile(
                               icon: Icons.lock_outline_rounded,
                               iconBgColor: tileIconBg,
@@ -516,6 +527,44 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+
+  /// Tile "Xác minh danh tính" (eKYC EK-01): chưa xác minh thì mở luồng chụp CCCD + chân dung,
+  /// đã xác minh thì xem họ tên theo CCCD và huỷ được.
+  Widget _buildIdentityTile(
+    BuildContext context,
+    WidgetRef ref, {
+    required Color tileIconBg,
+    required Color tileIconColor,
+    required Color titleColor,
+    required Color subtitleColor,
+  }) {
+    final status = ref.watch(identityStatusProvider);
+    final verified = status.value?.isVerified ?? false;
+    return _buildListTile(
+      icon: verified ? Icons.verified_user_rounded : Icons.verified_user_outlined,
+      iconBgColor: tileIconBg,
+      iconColor: tileIconColor,
+      title: 'Xác minh danh tính',
+      subtitle: status.when(
+        loading: () => 'Đang tải...',
+        error: (err, stack) => 'Không tải được — chạm để thử lại',
+        data: (s) => s.isVerified ? 'Đã xác minh · ${s.legalName}' : 'Chưa xác minh — cần để có hồ sơ uy tín',
+      ),
+      titleColor: titleColor,
+      subtitleColor: subtitleColor,
+      onTap: () async {
+        final current = status.value;
+        if (current == null) {
+          ref.invalidate(identityStatusProvider);
+        } else if (current.isVerified) {
+          await showIdentityDetailsDialog(context, ref, current);
+        } else {
+          await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const EkycScreen()));
+          ref.invalidate(identityStatusProvider);
+        }
+      },
     );
   }
 

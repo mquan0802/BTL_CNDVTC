@@ -76,7 +76,7 @@
 	</array>
 	<!-- Quyền Camera (image_picker) -->
 	<key>NSCameraUsageDescription</key>
-	<string>Ứng dụng cần quyền camera để chụp ảnh hóa đơn chi tiêu</string>
+	<string>Ứng dụng cần quyền camera để chụp ảnh hóa đơn chi tiêu và chụp CCCD, ảnh chân dung khi xác minh danh tính</string>
 	<!-- Quyền Thư viện ảnh (image_picker) -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Ứng dụng cần quyền truy cập thư viện ảnh để chọn ảnh hóa đơn</string>
