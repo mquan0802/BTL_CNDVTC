@@ -56,6 +56,7 @@ void main() {
     expect(awaitsMyDecision(pending, 'b'), isTrue);
     expect(awaitsMyDecision(pending, 'a'), isFalse);
     expect(canDecide(pending, 'c'), isFalse);
+    expect(canDecide(pending, 'a'), isFalse, reason: 'đã đồng thuận (người tạo) thì không hiện nút');
 
     final active = _expense('ACTIVE', [
       {'memberId': 'b', 'decision': 'APPROVED'},
