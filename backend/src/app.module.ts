@@ -21,6 +21,7 @@ import { GroupsModule } from './modules/groups/groups.module';
 import { LabelsModule } from './modules/groups/labels.module';
 import { LedgerModule } from './modules/ledger/ledger.module';
 import { OwnershipModule } from './modules/groups/ownership/ownership.module';
+import { IdentityModule } from './modules/identity/identity.module';
 import { HiddenGroupsModule } from './modules/hidden-groups/hidden-groups.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { RecurringModule } from './modules/recurring/recurring.module';
@@ -56,6 +57,7 @@ import { SharedModule } from './shared/shared.module';
     AuthModule,
     UploadModule,
     UsersModule,
+    IdentityModule,
     GroupsModule,
     LabelsModule,
     GroupInvitesModule,

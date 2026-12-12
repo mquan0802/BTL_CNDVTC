@@ -2,7 +2,7 @@
 
 ## Phạm vi và cách đọc
 
-- Ma trận được lập từ các controller trong `backend/src` tại thời điểm kiểm tra; gồm **85 route đang hoạt động**. Route `POST /groups/:id/settlements/requests` đang bị comment nên không được tính là API hiện hành.
+- Ma trận được lập từ các controller trong `backend/src` tại thời điểm kiểm tra; gồm **88 route đang hoạt động**. Route `POST /groups/:id/settlements/requests` đang bị comment nên không được tính là API hiện hành.
 - Prefix mặc định là `/api/v1` (cấu hình qua `app.apiPrefix`); các đường dẫn bên dưới được viết không kèm prefix.
 - Ma trận mô tả cả guard tại controller và kiểm tra quyền ở service. `JWT` nghĩa là access token hợp lệ; đây không phải vai trò nghiệp vụ riêng.
 - `Thành viên nhóm` gồm `OWNER` và `MEMBER` đang hoạt động. `Chủ nhóm` chỉ là `OWNER`. Quyền thao tác trên resource có thể còn phụ thuộc người tạo, người trả/người nhận hoặc người phụ trách như ghi ở cột quyền.
@@ -97,6 +97,9 @@
 |  83 | GET    | `/groups/:id/ledger`                           | Thành viên đang hoạt động của nhóm                                                | JWT + membership guard; chỉ GET; không có route ghi/sửa/xóa nhật ký. E12.                                                                                                | `backend/src/modules/ledger/ledger.controller.ts`                  |
 |  84 | GET    | `/groups/:id/changes`                          | Thành viên đang hoạt động của nhóm                                                | JWT + membership guard; chỉ trả thay đổi thuộc group đó.                                                                                                                 | `backend/src/modules/sync/sync.controller.ts`                      |
 |  85 | PATCH  | `/admin/users/:id/status`                      | Quản trị viên                                                                     | JWT + `AdminGuard`; khi đặt `LOCKED`, cùng transaction cập nhật trạng thái và thu hồi mọi refresh token đang hoạt động.                                                  | `backend/src/modules/admin/admin-users.controller.ts`              |
+|  86 | POST   | `/identity/verifications`                      | Người dùng đã đăng nhập; chưa xác minh                                            | JWT; xác minh cho `CurrentUser.id`, không nhận user ID từ request. Tối đa 5 lần/24 giờ/tài khoản; trường `mock*` bị từ chối khi không chạy nhà cung cấp giả lập.         | `backend/src/modules/identity/identity.controller.ts`              |
+|  87 | GET    | `/identity/me`                                 | Người dùng đã đăng nhập                                                           | JWT; chỉ trả trạng thái xác minh của `CurrentUser`, không trả số CCCD.                                                                                                   | `backend/src/modules/identity/identity.controller.ts`              |
+|  88 | DELETE | `/identity/me`                                 | Người dùng đã đăng nhập                                                           | JWT; chỉ huỷ xác minh của `CurrentUser`; lịch sử `identity_verifications` chỉ ghi thêm.                                                                                  | `backend/src/modules/identity/identity.controller.ts`              |
 
 ## Giải trình ngoại lệ và điểm cần xử lý
 

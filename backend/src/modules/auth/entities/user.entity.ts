@@ -39,6 +39,25 @@ export class UserEntity {
   @Column({ name: 'bank_account_name', type: 'varchar', length: 100, nullable: true })
   bankAccountName: string | null;
 
+  /** eKYC EK-01 — migration 1757700066000-AddIdentityVerification. */
+  @Column({ name: 'kyc_status', type: 'varchar', length: 20, default: 'UNVERIFIED' })
+  kycStatus: 'UNVERIFIED' | 'VERIFIED';
+
+  /** Họ tên theo CCCD (khác `username` tự đặt) — EK-02 đối chiếu tên chủ tài khoản ngân hàng với cột này. */
+  @Column({ name: 'legal_name', type: 'varchar', length: 100, nullable: true })
+  legalName: string | null;
+
+  @Column({ name: 'kyc_verified_at', type: 'timestamptz', nullable: true })
+  kycVerifiedAt: Date | null;
+
+  /** HMAC số CCCD — không bao giờ lưu số rõ. */
+  @Column({ name: 'kyc_id_hmac', type: 'char', length: 64, nullable: true, select: false })
+  kycIdHmac: string | null;
+
+  /** Ảnh chân dung tham chiếu đã mã hoá. `select: false`: vài trăm KB, không kéo theo mọi lần đọc user. */
+  @Column({ name: 'face_reference_enc', type: 'bytea', nullable: true, select: false })
+  faceReferenceEnc: Buffer | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

@@ -90,6 +90,13 @@ export const env = {
     refCodePrefix: process.env.REF_CODE_PREFIX ?? 'BTL'
   },
 
+  identity: {
+    /** Giá trị mặc định chỉ để test chạy được; Joi bắt buộc giá trị thật khi khởi động app. */
+    masterKey: process.env.IDENTITY_MASTER_KEY ?? 'change-me-identity-master-key-000000',
+    provider: (process.env.EKYC_PROVIDER ?? 'mock') as 'mock',
+    faceMatchThreshold: parseFloat(process.env.EKYC_FACE_MATCH_THRESHOLD ?? '0.8')
+  },
+
   firebase: {
     /** JSON service account trên một dòng. Thiếu → kênh PUSH tự tắt, API vẫn khởi động (QĐ-11). */
     serviceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? ''

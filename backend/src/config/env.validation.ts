@@ -61,5 +61,11 @@ export const envValidationSchema = Joi.object({
   CLOUDINARY_API_KEY: Joi.string().required(),
   CLOUDINARY_API_SECRET: Joi.string().required(),
 
-  ADMIN_EMAILS: Joi.string().allow('').default('')
+  ADMIN_EMAILS: Joi.string().allow('').default(''),
+
+  // eKYC: suy ra khoá HMAC số CCCD và khoá mã hoá ảnh chân dung tham chiếu. Lộ khoá = lộ dữ liệu sinh trắc.
+  IDENTITY_MASTER_KEY: Joi.string().min(32).required(),
+  // Chỉ có 'mock' cho bản demo; thêm 'vnpt' / 'fpt' khi có adapter thật.
+  EKYC_PROVIDER: Joi.string().valid('mock').default('mock'),
+  EKYC_FACE_MATCH_THRESHOLD: Joi.number().min(0).max(1).default(0.8)
 });

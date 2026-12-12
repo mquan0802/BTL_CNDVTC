@@ -26,6 +26,7 @@ import { GroupLabelEntity } from 'src/modules/groups/entities/group-label.entity
 import { GroupLabelMapEntity } from 'src/modules/groups/entities/group-label-map.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { LabelsService } from 'src/modules/groups/labels.service';
+import { IdentityVerificationEntity } from 'src/modules/identity/entities/identity-verification.entity';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
 import { AnnouncementEntity } from 'src/modules/notifications/entities/announcement.entity';
@@ -99,7 +100,8 @@ const ENTITIES = [
   RecurringRunEntity,
   DebtReminderSendEntity,
   PersonalDebtReminderEntity,
-  AnnouncementEntity
+  AnnouncementEntity,
+  IdentityVerificationEntity
 ];
 
 /**

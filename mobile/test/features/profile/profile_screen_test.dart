@@ -10,6 +10,7 @@ import 'package:group_expense/features/notifications/push/push_registrar.dart';
 import 'package:group_expense/features/profile/data/payout_account_service.dart';
 import 'package:group_expense/features/profile/data/profile_service.dart';
 import 'package:group_expense/features/profile/data/profile_storage.dart';
+import 'package:group_expense/features/ekyc/data/identity_service.dart';
 import 'package:group_expense/features/profile/domain/payout_account.dart';
 import 'package:group_expense/features/profile/domain/theme_preference.dart';
 import 'package:group_expense/features/profile/domain/user_profile.dart';
@@ -118,6 +119,19 @@ class FakePayoutAccountService implements PayoutAccountService {
   Future<List<Bank>> getBanks() async => banks;
 }
 
+/// Fake eKYC: mặc định chưa xác minh, không gọi mạng.
+class FakeIdentityService implements IdentityService {
+  FakeIdentityService({this.status = const IdentityStatus(isVerified: false, legalName: null, verifiedAt: null, attemptsLeft: 5)});
+
+  IdentityStatus status;
+
+  @override
+  Future<IdentityStatus> getStatus() async => status;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   group('ProfileScreen Widget Tests', () {
     testWidgets('renders all profile sections and user information', (tester) async {
@@ -133,6 +147,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -176,6 +191,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -218,6 +234,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -263,6 +280,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
             localStoreProvider.overrideWithValue(InMemoryLocalStore()),
             authServiceProvider.overrideWithValue(_OrderedAuthService(events)),
             pushRegistrarProvider.overrideWithValue(_OrderedPushRegistrar(events)),
@@ -299,6 +317,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: MaterialApp.router(routerConfig: router),
         ),
@@ -325,6 +344,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(
             home: ProfileScreen(),
@@ -358,6 +378,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -380,6 +401,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService(isAdmin: true)),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -402,6 +424,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(FakePayoutAccountService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -433,6 +456,7 @@ void main() {
                 ),
               ),
             ),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -465,6 +489,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(service),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -513,6 +538,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(fakePayoutService),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -555,6 +581,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(service),
+            identityServiceProvider.overrideWithValue(FakeIdentityService()),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
