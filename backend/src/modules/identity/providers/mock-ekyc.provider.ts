@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { EkycProvider, VerifyIdentityInput, VerifyIdentityResult } from './ekyc-provider.interface';
+import {
+  CompareFaceInput,
+  CompareFaceResult,
+  EkycProvider,
+  VerifyIdentityInput,
+  VerifyIdentityResult
+} from './ekyc-provider.interface';
 
 /**
  * Nhà cung cấp giả lập cho demo môn học: không nhận diện ảnh thật, trả kết quả theo `mock.scenario`.
@@ -27,6 +33,16 @@ export class MockEkycProvider implements EkycProvider {
       isLive: mock.scenario !== 'LIVENESS_FAILED',
       livenessScore: mock.scenario === 'LIVENESS_FAILED' ? 0.12 : 0.97,
       faceMatchScore: mock.scenario === 'FACE_MISMATCH' ? 0.41 : 0.93
+    });
+  }
+
+  compareFace({ mock }: CompareFaceInput): Promise<CompareFaceResult> {
+    const scenario = mock?.scenario ?? 'PASS';
+    return Promise.resolve({
+      providerRef: `mock-${randomUUID()}`,
+      isLive: scenario !== 'LIVENESS_FAILED',
+      livenessScore: scenario === 'LIVENESS_FAILED' ? 0.12 : 0.97,
+      faceMatchScore: scenario === 'FACE_MISMATCH' ? 0.41 : 0.95
     });
   }
 }

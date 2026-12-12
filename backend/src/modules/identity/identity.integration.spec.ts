@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { JwtService } from '@nestjs/jwt';
 import { TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { BusinessException } from 'src/common/exceptions/business.exception';
@@ -19,7 +20,11 @@ describe('IdentityService (EK-01) — tích hợp Postgres thật', () => {
 
   beforeAll(async () => {
     moduleRef = await createIntegrationModule({
-      providers: [IdentityService, { provide: EKYC_PROVIDER, useClass: MockEkycProvider }]
+      providers: [
+        IdentityService,
+        { provide: EKYC_PROVIDER, useClass: MockEkycProvider },
+        { provide: JwtService, useValue: new JwtService() }
+      ]
     });
     ds = moduleRef.get(DataSource);
     service = moduleRef.get(IdentityService);

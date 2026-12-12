@@ -116,7 +116,7 @@ class NotificationSettings {
       );
 }
 
-/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (13 loại).
+/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (14 loại).
 const notificationTypeLabels = <String, String>{
   'DEBT_REMINDER': 'Nhắc nợ',
   'SETTLEMENT_AWAITING_CONFIRMATION': 'Có người báo đã chuyển tiền cho bạn',
@@ -131,6 +131,7 @@ const notificationTypeLabels = <String, String>{
   'RECURRING_EXPENSE_DUE': 'Chi tiêu định kỳ đến hạn',
   'RECURRING_RULE_PAUSED': 'Lịch định kỳ tạm dừng',
   'SYSTEM_ANNOUNCEMENT': 'Thông báo hệ thống',
+  'PAYOUT_ACCOUNT_CHANGED': 'Tài khoản nhận tiền bị đổi',
 };
 
 /// Backend thêm loại mới trước khi app cập nhật thì vẫn hiện được — bằng chính mã loại.

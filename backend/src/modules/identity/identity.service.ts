@@ -1,19 +1,33 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, QueryFailedError, Repository } from 'typeorm';
 import { Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { env } from 'src/config/env';
 import { UserEntity } from '../auth/entities/user.entity';
-import { IdentityStatusResponseDto, SubmitVerificationDto, VerificationResultResponseDto } from './dto/identity.dto';
+import {
+  IdentityStatusResponseDto,
+  StepUpDto,
+  StepUpResultResponseDto,
+  SubmitVerificationDto,
+  VerificationResultResponseDto
+} from './dto/identity.dto';
 import { IdentityVerificationEntity } from './entities/identity-verification.entity';
 import {
+  decryptFaceReference,
   encryptFaceReference,
+  evaluateFaceCheck,
   evaluateVerification,
   hmacIdNumber,
   IdentityRejectReason,
   identityEventHash,
   MAX_ATTEMPTS_PER_DAY,
+  payoutSubject,
+  STEP_UP_TTL_SECONDS,
+  StepUpPurpose,
+  stepUpTokenSecret,
+  toBankAccountName,
   vietnamToday
 } from './identity.logic';
 import { EKYC_PROVIDER, EkycProvider, IdentityDocument, MockHints } from './providers/ekyc-provider.interface';
@@ -25,15 +39,26 @@ export interface IdentityImages {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const STEP_UP_AUDIENCE = 'step-up';
 
-/** eKYC EK-01: xác minh danh tính lần đầu (thiết kế mục 3). Server quyết định, app chỉ chụp ảnh. */
+interface StepUpClaims {
+  sub: string;
+  purpose: StepUpPurpose;
+  subject: string;
+}
+
+/**
+ * eKYC EK-01: xác minh danh tính lần đầu (thiết kế mục 3). EK-02: quét mặt xác nhận (step-up) trước thao tác
+ * nhạy cảm (mục 4.3). Server quyết định, app chỉ chụp ảnh.
+ */
 @Injectable()
 export class IdentityService {
   constructor(
     @InjectRepository(UserEntity) private readonly userRepo: Repository<UserEntity>,
     @InjectRepository(IdentityVerificationEntity)
     private readonly verificationRepo: Repository<IdentityVerificationEntity>,
-    @Inject(EKYC_PROVIDER) private readonly provider: EkycProvider
+    @Inject(EKYC_PROVIDER) private readonly provider: EkycProvider,
+    private readonly jwtService: JwtService
   ) {}
 
   async getStatus(userId: string): Promise<IdentityStatusResponseDto> {
@@ -95,6 +120,105 @@ export class IdentityService {
       result: reason === null ? 'PASSED' : 'REJECTED',
       rejectReason: reason
     };
+  }
+
+  /**
+   * Quét mặt so với ảnh tham chiếu lưu lúc eKYC. Đạt thì cấp step-up token (5 phút) gắn với trạng thái hiện tại
+   * của thứ sắp đổi (`subjectOf`), nên token chỉ dùng được cho đúng một lần đổi.
+   */
+  async stepUp(userId: string, selfie: Buffer, dto: StepUpDto): Promise<StepUpResultResponseDto> {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: { id: true, kycStatus: true, bankCode: true, bankAccountNo: true, faceReferenceEnc: true }
+    });
+    if (!user) throw new BusinessException('USER_NOT_FOUND', 'Không tìm thấy người dùng', HttpStatus.NOT_FOUND);
+    if (user.kycStatus !== 'VERIFIED' || !user.faceReferenceEnc) throw this.kycRequired();
+    const failures = await this.stepUpFailuresInLastDay(userId);
+    if (failures >= MAX_ATTEMPTS_PER_DAY) {
+      throw new BusinessException(
+        'STEP_UP_LOCKED',
+        `Quét mặt không khớp ${MAX_ATTEMPTS_PER_DAY} lần trong 24 giờ, thao tác này tạm khoá`,
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
+    if (this.provider.name !== 'mock' && dto.mockScenario !== undefined) {
+      throw new BusinessException('MOCK_FIELDS_NOT_ALLOWED', 'Chỉ dùng trường mock* khi chạy nhà cung cấp giả lập');
+    }
+
+    const result = await this.provider.compareFace({
+      reference: decryptFaceReference(env.identity.masterKey, user.faceReferenceEnc),
+      selfie,
+      mock: this.provider.name === 'mock' ? { scenario: dto.mockScenario ?? 'PASS' } : undefined
+    });
+    const reason = evaluateFaceCheck(result, env.identity.faceMatchThreshold);
+    const now = new Date();
+    await this.verificationRepo.insert(
+      this.sealed(
+        this.verificationRepo.create({
+          userId,
+          kind: 'STEP_UP',
+          purpose: dto.purpose,
+          result: reason === null ? 'PASSED' : 'REJECTED',
+          rejectReason: reason,
+          provider: this.provider.name,
+          providerRef: result.providerRef,
+          consentVersion: null,
+          idNumberHmac: null,
+          faceMatchScore: result.faceMatchScore.toFixed(4),
+          livenessScore: result.livenessScore.toFixed(4),
+          createdAt: now
+        })
+      )
+    );
+
+    const attemptsLeft = Math.max(0, MAX_ATTEMPTS_PER_DAY - failures - (reason === null ? 0 : 1));
+    if (reason !== null)
+      return { result: 'REJECTED', rejectReason: reason, stepUpToken: null, expiresAt: null, attemptsLeft };
+    const claims: StepUpClaims = { sub: userId, purpose: dto.purpose, subject: this.subjectOf(user, dto.purpose) };
+    const stepUpToken = await this.jwtService.signAsync(claims, {
+      secret: stepUpTokenSecret(env.identity.masterKey),
+      audience: STEP_UP_AUDIENCE,
+      expiresIn: STEP_UP_TTL_SECONDS
+    });
+    const expiresAt = new Date(now.getTime() + STEP_UP_TTL_SECONDS * 1000).toISOString();
+    return { result: 'PASSED', rejectReason: null, stepUpToken, expiresAt, attemptsLeft };
+  }
+
+  /** Ném 403 nếu thiếu token, token sai chữ ký/hết hạn, hoặc trạng thái đã đổi kể từ lúc cấp token. */
+  async assertStepUp(user: UserEntity, purpose: StepUpPurpose, token: string | undefined): Promise<void> {
+    if (!token) {
+      throw new BusinessException(
+        'STEP_UP_REQUIRED',
+        'Cần quét khuôn mặt để xác nhận thao tác này',
+        HttpStatus.FORBIDDEN,
+        { purpose }
+      );
+    }
+    let claims: StepUpClaims | undefined;
+    try {
+      claims = await this.jwtService.verifyAsync<StepUpClaims>(token, {
+        secret: stepUpTokenSecret(env.identity.masterKey),
+        audience: STEP_UP_AUDIENCE
+      });
+    } catch {
+      claims = undefined;
+    }
+    if (claims?.sub !== user.id || claims.purpose !== purpose || claims.subject !== this.subjectOf(user, purpose)) {
+      throw new BusinessException(
+        'STEP_UP_INVALID',
+        'Lần quét khuôn mặt đã hết hạn hoặc không còn hợp lệ, vui lòng quét lại',
+        HttpStatus.FORBIDDEN,
+        { purpose }
+      );
+    }
+  }
+
+  kycRequired(): BusinessException {
+    return new BusinessException(
+      'KYC_REQUIRED',
+      'Cần xác minh danh tính (eKYC) trước khi thực hiện thao tác này',
+      HttpStatus.FORBIDDEN
+    );
   }
 
   /** Người dùng tự huỷ xác minh: xoá ảnh tham chiếu và HMAC CCCD. Gọi lại khi chưa xác minh thì không làm gì. */
@@ -176,6 +300,19 @@ export class IdentityService {
     };
   }
 
+  private subjectOf(user: Pick<UserEntity, 'bankCode' | 'bankAccountNo'>, purpose: StepUpPurpose): string {
+    switch (purpose) {
+      case 'PAYOUT_CHANGE':
+        return payoutSubject(user.bankCode, user.bankAccountNo);
+    }
+  }
+
+  private stepUpFailuresInLastDay(userId: string): Promise<number> {
+    return this.verificationRepo.count({
+      where: { userId, kind: 'STEP_UP', result: 'REJECTED', createdAt: MoreThan(new Date(Date.now() - DAY_MS)) }
+    });
+  }
+
   private attemptsInLastDay(userId: string): Promise<number> {
     return this.verificationRepo.count({
       where: { userId, kind: 'ONBOARDING', createdAt: MoreThan(new Date(Date.now() - DAY_MS)) }
@@ -192,6 +329,7 @@ export class IdentityService {
     return {
       kycStatus: user.kycStatus,
       legalName: user.legalName,
+      bankAccountName: user.legalName ? toBankAccountName(user.legalName) : null,
       verifiedAt: user.kycVerifiedAt?.toISOString() ?? null,
       attemptsLeft: Math.max(0, MAX_ATTEMPTS_PER_DAY - attempts)
     };

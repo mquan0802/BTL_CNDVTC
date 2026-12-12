@@ -355,6 +355,7 @@ class _NotificationTile extends StatelessWidget {
   /// đỏ = nhắc nợ / bị từ chối, tím = định kỳ.
   static (IconData, Color, Color) _styleFor(String type, ColorScheme scheme) => switch (type) {
         'DEBT_REMINDER' => (Icons.alarm_rounded, const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
+        'PAYOUT_ACCOUNT_CHANGED' => (Icons.gpp_maybe_rounded, const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
         'SETTLEMENT_REJECTED' => (Icons.payments_rounded, const Color(0xFFFEE2E2), const Color(0xFFDC2626)),
         'FRIEND_REQUEST' || 'GROUP_JOIN_REQUEST' || 'GROUP_MEMBER_ADDED' =>
           (Icons.person_add_alt_1_rounded, const Color(0xFFDBEAFE), const Color(0xFF1D4ED8)),

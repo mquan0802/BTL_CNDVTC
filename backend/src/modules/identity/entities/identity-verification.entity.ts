@@ -1,4 +1,5 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import type { StepUpPurpose } from '../identity.logic';
 
 /**
  * Bảng `identity_verifications` — chỉ ghi thêm (trigger chặn UPDATE/DELETE/TRUNCATE).
@@ -12,9 +13,13 @@ export class IdentityVerificationEntity {
   @Column({ name: 'user_id', type: 'uuid' })
   userId: string;
 
-  /** `REVOKED`: người dùng tự huỷ xác minh, `result` luôn `PASSED`. */
+  /** `STEP_UP`: quét mặt xác nhận trước thao tác nhạy cảm. `REVOKED`: người dùng tự huỷ xác minh, `result` luôn `PASSED`. */
   @Column({ type: 'varchar', length: 20 })
-  kind: 'ONBOARDING' | 'REVOKED';
+  kind: 'ONBOARDING' | 'STEP_UP' | 'REVOKED';
+
+  /** Chỉ có ở `STEP_UP`. */
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  purpose: StepUpPurpose | null;
 
   @Column({ type: 'varchar', length: 20 })
   result: 'PASSED' | 'REJECTED';

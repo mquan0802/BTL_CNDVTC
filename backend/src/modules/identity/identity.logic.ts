@@ -2,12 +2,18 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes }
 import { VerifyIdentityResult } from './providers/ekyc-provider.interface';
 
 /**
- * Hàm thuần của eKYC EK-01 (thiết kế mục 2–3): khoá, mã hoá, quy tắc xét duyệt, hash sự kiện.
+ * Hàm thuần của eKYC EK-01/EK-02 (thiết kế mục 2–4): khoá, mã hoá, quy tắc xét duyệt, hash sự kiện.
  * Không phụ thuộc Nest, không chạm DB.
  */
 
 export const MAX_ATTEMPTS_PER_DAY = 5;
 export const MIN_AGE = 18;
+/** Hạn của step-up token: đủ để quét mặt xong rồi bấm Lưu. */
+export const STEP_UP_TTL_SECONDS = 5 * 60;
+/** Khai báo tài khoản nhận tiền lần đầu trong khoảng này sau eKYC thì không phải quét lại (thiết kế 4.2 quy tắc 4). */
+export const FRESH_KYC_WINDOW_MS = 15 * 60 * 1000;
+
+export type StepUpPurpose = 'PAYOUT_CHANGE';
 
 export type IdentityRejectReason =
   | 'DOCUMENT_INVALID'
@@ -18,13 +24,39 @@ export type IdentityRejectReason =
   | 'IDENTITY_ALREADY_LINKED';
 
 /** Mỗi mục đích một khoá con, để lộ một khoá không kéo theo khoá kia. */
-function subKey(masterKey: string, purpose: 'cccd-number' | 'face-reference'): Buffer {
+function subKey(masterKey: string, purpose: 'cccd-number' | 'face-reference' | 'step-up-token'): Buffer {
   return createHmac('sha256', masterKey).update(purpose).digest();
 }
 
 /** Đủ để phát hiện một CCCD gắn hai tài khoản mà không lưu số CCCD. */
 export function hmacIdNumber(masterKey: string, idNumber: string): string {
   return createHmac('sha256', subKey(masterKey, 'cccd-number')).update(idNumber.trim()).digest('hex');
+}
+
+/** Khoá ký step-up token — tách khỏi khoá JWT đăng nhập để token đăng nhập không dùng thay được. */
+export function stepUpTokenSecret(masterKey: string): string {
+  return subKey(masterKey, 'step-up-token').toString('hex');
+}
+
+/**
+ * Trạng thái mà step-up token được cấp để thay đổi. Token chỉ dùng được khi trạng thái hiện tại còn khớp,
+ * nên đổi xong một lần là token hết tác dụng — không cần bảng đánh dấu token đã dùng.
+ */
+export function payoutSubject(bankCode: string | null, accountNumber: string | null): string {
+  return createHash('sha256')
+    .update(`${bankCode ?? ''}|${accountNumber ?? ''}`)
+    .digest('hex');
+}
+
+/** Tên chủ tài khoản kiểu ngân hàng: bỏ dấu, viết hoa, gộp khoảng trắng (`Nguyễn Văn  An` → `NGUYEN VAN AN`). */
+export function toBankAccountName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'D')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** AES-256-GCM. Kết quả: iv (12 byte) ‖ tag (16 byte) ‖ bản mã. */
@@ -60,10 +92,20 @@ export function evaluateVerification(
   faceMatchThreshold: number
 ): IdentityRejectReason | null {
   if (!result.document) return 'DOCUMENT_INVALID';
-  if (!result.isLive) return 'LIVENESS_FAILED';
-  if (result.faceMatchScore < faceMatchThreshold) return 'FACE_MISMATCH';
+  const faceReason = evaluateFaceCheck(result, faceMatchThreshold);
+  if (faceReason) return faceReason;
   if (result.document.expiryDate !== null && result.document.expiryDate < today) return 'DOCUMENT_EXPIRED';
   if (ageOn(result.document.dateOfBirth, today) < MIN_AGE) return 'UNDERAGE';
+  return null;
+}
+
+/** Người thật và đúng mặt — dùng cho cả xác minh lần đầu lẫn step-up. */
+export function evaluateFaceCheck(
+  result: { isLive: boolean; faceMatchScore: number },
+  faceMatchThreshold: number
+): 'LIVENESS_FAILED' | 'FACE_MISMATCH' | null {
+  if (!result.isLive) return 'LIVENESS_FAILED';
+  if (result.faceMatchScore < faceMatchThreshold) return 'FACE_MISMATCH';
   return null;
 }
 
@@ -74,18 +116,18 @@ export function identityEventHash(event: {
   result: string;
   idNumberHmac: string | null;
   providerRef: string | null;
+  purpose?: string | null;
   createdAt: Date;
 }): string {
-  return createHash('sha256')
-    .update(
-      [
-        event.userId,
-        event.kind,
-        event.result,
-        event.idNumberHmac ?? '',
-        event.providerRef ?? '',
-        event.createdAt.toISOString()
-      ].join('|')
-    )
-    .digest('hex');
+  const fields = [
+    event.userId,
+    event.kind,
+    event.result,
+    event.idNumberHmac ?? '',
+    event.providerRef ?? '',
+    event.createdAt.toISOString()
+  ];
+  // Chỉ nối `purpose` khi có, để hash của các dòng ghi trước khi có cột này không đổi.
+  if (event.purpose) fields.push(event.purpose);
+  return createHash('sha256').update(fields.join('|')).digest('hex');
 }
