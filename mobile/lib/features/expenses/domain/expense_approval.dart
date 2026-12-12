@@ -18,11 +18,12 @@ String approvalStatusFor({
   return approvers.every((id) => id == creatorMemberId) ? 'ACTIVE' : 'PENDING_APPROVAL';
 }
 
-/// Tôi được bấm Đồng thuận / Không đồng thuận (ĐT-04): có dòng của tôi và khoản chưa đủ đồng thuận.
+/// Tôi được bấm Đồng thuận / Không đồng thuận (ĐT-04): khoản chưa đủ đồng thuận và tôi chưa đồng thuận — đang chờ
+/// tôi, hoặc tôi đã từ chối và có thể đổi ý. Người đã đồng thuận (kể cả người tạo được đồng thuận sẵn) không thấy nút.
 bool canDecide(ExpenseSummary e, String? myMemberId) =>
     myMemberId != null &&
     awaitingApprovalStatuses.contains(e.status) &&
-    e.approvals.any((a) => a.memberId == myMemberId);
+    e.approvals.any((a) => a.memberId == myMemberId && a.decision != 'APPROVED');
 
 /// Khoản đang chờ đúng tôi trả lời — đếm cho banner, nhãn "Chờ bạn đồng thuận".
 bool awaitsMyDecision(ExpenseSummary e, String? myMemberId) =>

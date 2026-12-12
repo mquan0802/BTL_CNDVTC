@@ -119,9 +119,11 @@ void main() {
     expect(service.calls, ['reject:e1:Tôi không ăn']);
   });
 
-  testWidgets('người tạo đã đồng thuận sẵn vẫn thấy trạng thái từng người', (tester) async {
+  testWidgets('người tạo đã đồng thuận sẵn thấy trạng thái từng người, không có nút trả lời', (tester) async {
     await _pump(tester, myMemberId: 'a');
     expect(find.text('Đã đồng thuận'), findsOneWidget);
     expect(find.text('Chưa trả lời'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Đồng thuận'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Không đồng thuận'), findsNothing);
   });
 }
