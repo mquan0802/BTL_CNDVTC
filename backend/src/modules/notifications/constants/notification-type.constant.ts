@@ -20,6 +20,9 @@ export const NOTIFICATION_TYPES = {
   EXPENSE_PAID_BY_YOU: { mandatory: false, ttlMs: HOUR },
   // Tắt được có chủ ý: một người sửa nhiều lần sinh nhiều thông báo, người nhận phải có quyền từ chối.
   EXPENSE_UPDATED: { mandatory: false, ttlMs: HOUR },
+  // Báo người tạo khi khoản chi đủ đồng thuận / bị từ chối (spec đồng thuận khoản chi).
+  EXPENSE_APPROVED: { mandatory: false, ttlMs: HOUR },
+  EXPENSE_REJECTED: { mandatory: false, ttlMs: HOUR },
   RECURRING_EXPENSE_DUE: { mandatory: false, ttlMs: HOUR },
   // Báo chủ nhóm khi hệ thống tự tạm dừng một lịch định kỳ vì lỗi nghiệp vụ (thành viên rời nhóm, nhóm lưu trữ…).
   RECURRING_RULE_PAUSED: { mandatory: false, ttlMs: HOUR },

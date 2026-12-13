@@ -53,6 +53,9 @@ List<CachedExpense> applyExpenseFilter(Iterable<CachedExpense> items, ExpenseSea
   return result;
 }
 
+/// Tổng tiền các khoản tính vào số liệu: bỏ khoản lỗi/chờ xoá và khoản chưa đủ đồng thuận (khớp `getTotalSpent`).
 String sumAmounts(Iterable<CachedExpense> items) => formatMoney(
-      items.where((e) => e.counts).fold(BigInt.zero, (total, e) => total + parseMoney(e.summary.amount)),
+      items
+          .where((e) => e.counts && const {'ACTIVE', 'LOCKED'}.contains(e.summary.status))
+          .fold(BigInt.zero, (total, e) => total + parseMoney(e.summary.amount)),
     );

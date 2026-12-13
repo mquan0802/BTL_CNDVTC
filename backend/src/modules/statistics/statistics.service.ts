@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, FindOperator, In, IsNull, LessThanOrEqual, MoreThanOrEqual, Not, Repository } from 'typeorm';
+import { Between, FindOperator, In, IsNull, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
 import { formatMoney, parseMoney } from 'src/common/money';
 import { UserEntity } from 'src/modules/auth/entities/user.entity';
 import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
@@ -174,7 +174,7 @@ export class StatisticsService {
           where: {
             id: In(expenseIds),
             groupId: In([...activeGroupIds]),
-            status: Not('DELETED'),
+            status: In(['ACTIVE', 'LOCKED']),
             ...(dateFilter ? { spentAt: dateFilter } : {})
           }
         })
@@ -218,7 +218,7 @@ export class StatisticsService {
   private async getGroupExpenses(groupId: string, query: StatisticsQueryDto): Promise<ExpenseEntity[]> {
     const dateFilter = this.spentAtFilter(query);
     const expenses = await this.expenseRepo.find({
-      where: { groupId, status: Not('DELETED'), ...(dateFilter ? { spentAt: dateFilter } : {}) }
+      where: { groupId, status: In(['ACTIVE', 'LOCKED']), ...(dateFilter ? { spentAt: dateFilter } : {}) }
     });
     return expenses.filter((expense) => expense.groupId === groupId && this.matchesPeriod(expense, query));
   }
@@ -231,7 +231,7 @@ export class StatisticsService {
   }
 
   private matchesPeriod(expense: ExpenseEntity, query: StatisticsQueryDto): boolean {
-    if (expense.status === 'DELETED') return false;
+    if (expense.status !== 'ACTIVE' && expense.status !== 'LOCKED') return false;
     const timestamp = expense.spentAt.getTime();
     if (query.from && timestamp < new Date(query.from).getTime()) return false;
     if (query.to && timestamp > new Date(query.to).getTime()) return false;

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/offline/cache/network_status.dart';
@@ -17,6 +16,7 @@ import '../../groups/presentation/create_group_screen.dart';
 import '../../notifications/presentation/notification_bell.dart';
 import '../../profile/presentation/user_profile_notifier.dart';
 import '../domain/balance_summary.dart';
+import 'spending_chart.dart';
 
 /// Màn hình Home chính — hiển thị tổng quan chi tiêu nhóm.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -37,6 +37,8 @@ String greetingFor(DateTime now) => switch (now.hour) {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
+    // Mở Home là đồng bộ lại danh sách nhóm — thẻ số dư và biểu đồ đều tính từ đó.
+    ref.watch(myGroupsOpenRefreshProvider);
     return Scaffold(
       backgroundColor: pageColor(Theme.of(context).colorScheme),
       body: SafeArea(
@@ -50,7 +52,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const SizedBox(height: 24),
               _buildQuickActions(context),
               const SizedBox(height: 24),
-              _buildRecentGroups(context),
+              const SpendingChart(),
               const SizedBox(height: 24),
             ],
           ),
@@ -432,215 +434,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ],
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ─── Recent Groups ───────────────────────────────────────────────────────
-
-  Widget _buildGroupsSkeleton(BuildContext context) => Column(
-        children: [
-          for (var i = 0; i < 3; i++) ...[
-            _buildGroupCardSkeleton(context),
-            const SizedBox(height: 12),
-          ],
-        ],
-      );
-
-  Widget _buildRecentGroups(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    ref.watch(myGroupsOpenRefreshProvider);
-    final groupsAsync = ref.watch(myGroupsProvider);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          // Section header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Nhóm của bạn',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              GestureDetector(
-                onTap: () => context.go(AppRoute.groups),
-                child: Text(
-                  'Xem tất cả',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.primary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          groupsAsync.when(
-            loading: () => _buildGroupsSkeleton(context),
-            error: (err, _) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Row(
-                children: [
-                  Expanded(child: Text(AppFailure.fromDio(err).message ?? 'Không tải được danh sách nhóm')),
-                  TextButton(
-                    onPressed: () => ref.read(groupSyncEngineProvider).syncMyGroups(force: true),
-                    child: const Text('Thử lại'),
-                  ),
-                ],
-              ),
-            ),
-            // null = máy chưa từng tải danh sách nhóm: vẫn là skeleton, không phải "chưa có nhóm".
-            data: (groups) => groups == null
-                ? _buildGroupsSkeleton(context)
-                : groups.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Text('Bạn chưa tham gia nhóm nào'),
-                      )
-                    : Column(
-                        children: [
-                          for (final group in groups) ...[
-                            _buildGroupCard(context, group: group),
-                            const SizedBox(height: 12),
-                          ],
-                        ],
-                      ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Khung thẻ nhóm khi chưa có dữ liệu — khớp layout `_buildGroupCard` để
-  /// không bị "nhảy" bố cục lúc data về.
-  Widget _buildGroupCardSkeleton(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: cardDecoration(colorScheme, radius: 18),
-      child: const Shimmer(
-        child: Row(
-          children: [
-            SkeletonBox(width: 48, height: 48, borderRadius: 14),
-            SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SkeletonBox(width: 120, height: 14),
-                  SizedBox(height: 8),
-                  SkeletonBox(width: 70, height: 10),
-                ],
-              ),
-            ),
-            SkeletonBox(width: 20, height: 20, borderRadius: 10),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Số dư của mình trong nhóm: xanh = mình cần nhận, đỏ = mình đang nợ, xám = cân bằng.
-  Widget _buildGroupBalance(BuildContext context, String myBalance) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final amount = BigInt.parse(myBalance);
-    final isZero = amount == BigInt.zero;
-    final color = isZero
-        ? colorScheme.onSurfaceVariant
-        : amount.isNegative
-            ? colorScheme.error
-            : colorScheme.primary;
-    final label = isZero
-        ? 'Đã cân bằng'
-        : amount.isNegative
-            ? 'Bạn nợ'
-            : 'Bạn cần nhận';
-    final display = maskAmount(formatVndSigned(myBalance), hidden: ref.watch(amountsHiddenProvider));
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(display, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color)),
-        Text(label, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
-      ],
-    );
-  }
-
-  Widget _buildGroupCard(BuildContext context, {required GroupSummary group}) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final initial = group.name.isEmpty ? '?' : group.name[0].toUpperCase();
-
-    // Material trong DecoratedBox: hiệu ứng chạm vẽ trên nền thẻ (InkWell bọc ngoài Container thì bị nền che mất).
-    return DecoratedBox(
-      decoration: cardDecoration(colorScheme, radius: 18),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () => context.push('${AppRoute.groups}/${group.id}'),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                // Group icon
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: tintColor(colorScheme),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Center(
-                    child: Text(
-                      initial,
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: colorScheme.primary),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                // Group info
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        group.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        group.myRole == 'OWNER' ? 'Chủ nhóm' : 'Thành viên',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_myBalanceOf(group) case final balance?) _buildGroupBalance(context, balance),
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
-              ],
             ),
           ),
         ),

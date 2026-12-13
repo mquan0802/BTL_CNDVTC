@@ -22,6 +22,7 @@ interface ExpenseRow {
   cursorTs: string;
   title: string;
   amount: string;
+  status: string;
   payerMemberId: string;
   myMemberId: string;
   myShare: string;
@@ -100,12 +101,12 @@ export class HiddenGroupsService {
 
     const rows = await this.memberRepo.query<ExpenseRow[]>(
       `SELECT e.id, e.group_id AS "groupId", e.spent_at AS "spentAt", e.spent_at::text AS "cursorTs", e.title,
-              e.amount::text AS amount, e.paid_by_member_id AS "payerMemberId", my.id AS "myMemberId",
+              e.amount::text AS amount, e.status, e.paid_by_member_id AS "payerMemberId", my.id AS "myMemberId",
               COALESCE((SELECT sum(s.amount) FROM expense_shares s
                          WHERE s.expense_id = e.id AND s.group_member_id = my.id), 0)::text AS "myShare"
          FROM group_members my
          JOIN groups g ON g.id = my.group_id AND g.kind = 'HIDDEN'
-         JOIN expenses e ON e.group_id = my.group_id AND e.status IN ('ACTIVE', 'LOCKED')
+         JOIN expenses e ON e.group_id = my.group_id AND e.status <> 'DELETED'
         WHERE my.user_id = $1 AND my.left_at IS NULL
           AND ($2::timestamptz IS NULL OR (e.spent_at, e.id) < ($2::timestamptz, $3::uuid))
           AND ($5::text IS NULL OR ($5 = 'me') = (e.paid_by_member_id = my.id))
@@ -145,6 +146,7 @@ export class HiddenGroupsService {
         spentAt: new Date(r.spentAt).toISOString(),
         title: r.title,
         amount: r.amount,
+        status: r.status,
         payerName: nameOf.get(r.payerMemberId) ?? 'Thành viên',
         paidByMe: r.payerMemberId === r.myMemberId,
         otherMemberNames: members.filter((m) => m.groupId === r.groupId && m.id !== r.myMemberId).map((m) => m.name),

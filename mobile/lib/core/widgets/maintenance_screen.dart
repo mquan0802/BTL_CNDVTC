@@ -3,11 +3,14 @@ import 'package:flutter/services.dart';
 
 import '../config/app_config.dart';
 
-/// Màn hình chặn toàn bộ ứng dụng khi bật [AppConfig.maintenanceMode].
+/// Màn hình chặn toàn bộ ứng dụng khi bật [AppConfig.maintenanceMode] hoặc máy chủ trả 503 `MAINTENANCE`.
 ///
 /// Không cho quay lại bằng nút back — người dùng chỉ có thể thoát app.
 class MaintenanceScreen extends StatelessWidget {
-  const MaintenanceScreen({super.key});
+  const MaintenanceScreen({super.key, this.message = AppConfig.maintenanceMessage});
+
+  /// Lời nhắn từ máy chủ (`MAINTENANCE_MESSAGE` backend), mặc định lấy từ lúc build.
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +45,7 @@ class MaintenanceScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    AppConfig.maintenanceMessage,
+                    message,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,

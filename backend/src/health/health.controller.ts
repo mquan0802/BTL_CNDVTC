@@ -26,6 +26,15 @@ export class HealthController {
     return this.health.check([]);
   }
 
+  /**
+   * App gọi lúc mở để biết có đang bảo trì không. Khác `/health`, đường này KHÔNG được
+   * maintenanceMiddleware chừa ra: bật bảo trì thì nó trả 503 MAINTENANCE, app chặn ngay từ đầu.
+   */
+  @Get('app')
+  app(): { status: 'ok' } {
+    return { status: 'ok' };
+  }
+
   @Get('db')
   @HealthCheck()
   checkDb(): Promise<HealthCheckResult> {

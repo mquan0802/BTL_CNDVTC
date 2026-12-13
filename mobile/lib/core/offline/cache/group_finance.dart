@@ -1,3 +1,4 @@
+import '../../../features/expenses/data/expenses_service.dart';
 import '../../../features/groups/data/groups_service.dart';
 import '../../money/money.dart';
 import 'expense_filter.dart';
@@ -52,6 +53,7 @@ class GroupFinanceSummary {
     required this.balances,
     required this.memberIdByUserId,
     required this.synced,
+    this.expenses = const [],
   });
 
   final String totalSpent;
@@ -63,9 +65,32 @@ class GroupFinanceSummary {
   /// false = nhóm chưa từng đồng bộ thành công trên máy này — các con số trên là 0 giả.
   final bool synced;
 
+  /// Các khoản chi đang tính vào số liệu (ACTIVE/LOCKED, bỏ khoản bị từ chối và khoản chờ xóa).
+  final List<ExpenseSummary> expenses;
+
   String balanceOfUser(String? userId) {
     final memberId = userId == null ? null : memberIdByUserId[userId];
     return memberId == null ? '0' : (balances[memberId] ?? '0');
+  }
+
+  /// Phần chia cho [userId] trong từng khoản chi — số mình phải gánh, không phải số mình đứng ra trả.
+  Iterable<(DateTime, BigInt)> sharesOfUser(String? userId) sync* {
+    final memberId = userId == null ? null : memberIdByUserId[userId];
+    if (memberId == null) return;
+    for (final e in expenses) {
+      for (final share in e.shares) {
+        if (share.groupMemberId == memberId) yield (e.spentAt, parseMoney(share.amount));
+      }
+    }
+  }
+
+  /// Số [userId] đứng ra trả trong từng khoản chi (cả phần trả hộ người khác).
+  Iterable<(DateTime, BigInt)> paymentsOfUser(String? userId) sync* {
+    final memberId = userId == null ? null : memberIdByUserId[userId];
+    if (memberId == null) return;
+    for (final e in expenses) {
+      if (e.paidByMemberId == memberId) yield (e.spentAt, parseMoney(e.amount));
+    }
   }
 }
 
@@ -89,5 +114,6 @@ GroupFinanceSummary summarizeGroup(
     balances: computeGroupBalances(expenses, settlements),
     memberIdByUserId: {for (final m in members) m.userId: m.id},
     synced: synced,
+    expenses: [for (final e in live) e.summary],
   );
 }

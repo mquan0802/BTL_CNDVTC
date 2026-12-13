@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
+import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { formatMoney } from 'src/common/money';
 import { decodeSpentAtCursor, encodeSpentAtCursor } from 'src/common/pagination/spent-at-cursor';
 import { ExpenseResponseDto, ExpenseShareResponseDto, SplitTypeDto } from 'src/modules/expenses/dto/expense.dto';
+import { ExpenseApprovalEntity } from 'src/modules/expenses/entities/expense-approval.entity';
 import { ExpenseEntity, SplitType } from 'src/modules/expenses/entities/expense.entity';
 import { escapeLikePattern } from './expense-search.util';
 
@@ -13,7 +14,7 @@ export interface ExpenseFilter {
   categoryIds?: string[];
   paidByMemberIds?: string[];
   sharedByMemberIds?: string[];
-  statuses?: ('ACTIVE' | 'LOCKED')[];
+  statuses?: ('ACTIVE' | 'LOCKED' | 'PENDING_APPROVAL' | 'REJECTED')[];
   q?: string;
 }
 
@@ -77,8 +78,20 @@ export class ExpenseSearchService {
       .addSelect('COUNT(*)', 'count')
       .getRawOne<{ sum: string; count: string }>();
 
+    const approvals = items.length
+      ? await this.expenseRepo.manager.find(ExpenseApprovalEntity, {
+          where: { expenseId: In(items.map((e) => e.id)) },
+          order: { groupMemberId: 'ASC' }
+        })
+      : [];
+
     return {
-      items: items.map((e) => this.toResponse(e)),
+      items: items.map((e) =>
+        this.toResponse(
+          e,
+          approvals.filter((a) => a.expenseId === e.id)
+        )
+      ),
       nextCursor,
       totalAmount: formatMoney(BigInt(agg?.sum ?? '0')),
       totalCount: parseInt(agg?.count ?? '0', 10)
@@ -138,7 +151,7 @@ export class ExpenseSearchService {
     return qb;
   }
 
-  private toResponse(e: ExpenseEntity): ExpenseResponseDto {
+  private toResponse(e: ExpenseEntity, approvals: ExpenseApprovalEntity[]): ExpenseResponseDto {
     return {
       id: e.id,
       groupId: e.groupId,
@@ -156,6 +169,12 @@ export class ExpenseSearchService {
       shares: (e.shares ?? []).map((s): ExpenseShareResponseDto => ({
         groupMemberId: s.groupMemberId,
         amount: s.amount
+      })),
+      approvals: approvals.map((a) => ({
+        memberId: a.groupMemberId,
+        decision: a.decision,
+        reason: a.reason,
+        decidedAt: a.decidedAt
       })),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt

@@ -9,6 +9,7 @@ import { configureTransactionalContext, createTransactionalDataSource } from 'sr
 import { AppSettingsEntity } from 'src/modules/admin/entities/app-settings.entity';
 import { BalancesService } from 'src/modules/balances/balances.service';
 import { SettlementBalanceViewEntity } from 'src/modules/balances/entities/settlement-view.entity';
+import { ExpenseApprovalEntity } from 'src/modules/expenses/entities/expense-approval.entity';
 import { ExpenseCategoryEntity } from 'src/modules/expenses/entities/expense-category.entity';
 import { ExpenseShareEntity } from 'src/modules/expenses/entities/expense-share.entity';
 import { ExpenseEntity } from 'src/modules/expenses/entities/expense.entity';
@@ -77,6 +78,7 @@ const ENTITIES = [
   SettlementBalanceViewEntity,
   ExpenseEntity,
   ExpenseShareEntity,
+  ExpenseApprovalEntity,
   ExpenseCategoryEntity,
   GroupMemberEntity,
   GroupEntity,
@@ -109,6 +111,20 @@ const ENTITIES = [
   CreditShareConsentEntity,
   ConsentEventEntity
 ];
+
+/** DataSource của module test gần nhất — `seedExpense` dùng để duyệt hộ, giữ nguyên chữ ký cho các chỗ gọi cũ. */
+let seedDataSource: DataSource | undefined;
+
+/** Mọi người đồng thuận (ghi thẳng SQL): test cũ cần khoản chi tính vào số dư ngay như trước ĐT-03. */
+export async function approveAllForTest(ds: DataSource, expenseId: string): Promise<void> {
+  await ds.query(
+    `UPDATE expense_approvals SET decision = 'APPROVED', reason = NULL, decided_at = now() WHERE expense_id = $1`,
+    [expenseId]
+  );
+  await ds.query(`UPDATE expenses SET status = 'ACTIVE' WHERE id = $1 AND status IN ('PENDING_APPROVAL', 'REJECTED')`, [
+    expenseId
+  ]);
+}
 
 /**
  * Dựng module Nest thật nối vào Postgres test: SettlementsService, ExpensesService,
@@ -166,6 +182,7 @@ export async function createIntegrationModule(opts?: {
     ]
   }).compile();
 
+  seedDataSource = moduleRef.get(DataSource);
   return moduleRef;
 }
 
@@ -201,10 +218,11 @@ export async function seedGroup(
   return { groupId: group.id, userIds, memberIds };
 }
 
-/** Tạo khoản chi chia đều qua ExpensesService thật. */
-export function seedExpense(
+/** Tạo khoản chi chia đều qua ExpensesService thật, rồi duyệt hộ mọi người (mặc định) để khoản chi tính vào số dư. */
+export async function seedExpense(
   expenses: ExpensesService,
-  p: { groupId: string; payerUserId: string; payerMemberId: string; participantMemberIds: string[]; amount: string }
+  p: { groupId: string; payerUserId: string; payerMemberId: string; participantMemberIds: string[]; amount: string },
+  opts: { approve?: boolean } = {}
 ): Promise<ExpenseResponseDto> {
   const dto = {
     title: 'Chi test',
@@ -213,7 +231,11 @@ export function seedExpense(
     spentAt: new Date().toISOString(),
     split: { kind: 'EQUAL', participants: p.participantMemberIds }
   } as CreateExpenseDto;
-  return expenses.createExpense(p.groupId, p.payerUserId, dto);
+  const created = await expenses.createExpense(p.groupId, p.payerUserId, dto);
+  if (opts.approve === false || created.status === 'ACTIVE') return created;
+  if (!seedDataSource) throw new Error('seedExpense cần createIntegrationModule() chạy trước');
+  await approveAllForTest(seedDataSource, created.id);
+  return { ...created, status: 'ACTIVE' };
 }
 
 /** Thử lại assertion tới khi qua hoặc hết giờ — dùng cho việc ghi nhật ký chạy sau commit. */
@@ -236,6 +258,10 @@ export async function eventually(assertion: () => Promise<void>, timeoutMs = 300
  */
 export async function purgeSeeded(ds: DataSource, seeded: { groupIds: string[]; userIds: string[] }): Promise<void> {
   const { groupIds, userIds } = seeded;
+  await ds.query(
+    `DELETE FROM expense_approvals WHERE expense_id IN (SELECT id FROM expenses WHERE group_id = ANY($1::uuid[]))`,
+    [groupIds]
+  );
   await ds.query(
     `DELETE FROM expense_shares WHERE expense_id IN (SELECT id FROM expenses WHERE group_id = ANY($1::uuid[]))`,
     [groupIds]

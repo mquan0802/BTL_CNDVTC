@@ -30,7 +30,11 @@ export const env = {
     /** Số build app nhỏ nhất còn được dùng; app cũ hơn nhận 426. 0 = không chặn. */
     minAppBuild: parseInt(process.env.MIN_APP_BUILD || '0', 10),
     /** Link tải bản mới, gửi kèm lỗi 426 để app mở nút "Cập nhật". */
-    appUpdateUrl: process.env.APP_UPDATE_URL ?? ''
+    appUpdateUrl: process.env.APP_UPDATE_URL ?? '',
+    /** Bật thì mọi request (trừ /health) nhận 503 MAINTENANCE, app hiện màn bảo trì. */
+    maintenanceMode: process.env.MAINTENANCE_MODE === 'true',
+    maintenanceMessage:
+      process.env.MAINTENANCE_MESSAGE || 'Ứng dụng đang được bảo trì để nâng cấp. Vui lòng quay lại sau.'
   },
 
   database: {

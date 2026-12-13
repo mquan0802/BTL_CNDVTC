@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_failure.dart';
 import '../../../core/format/formatters.dart';
+import '../../../core/offline/cache/network_status.dart';
+import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/cache/sync_models.dart';
 import '../../../core/privacy/amount_visibility.dart';
+import '../../../core/widgets/snack_bar_now.dart';
 import '../../groups/data/groups_service.dart';
 import '../data/expense_categories_service.dart';
+import '../data/expenses_service.dart';
+import '../domain/expense_approval.dart';
 import 'receipt_viewer.dart';
 
 /// Chạm một khoản chi trong nhóm → xem đủ: ai trả, phần chia từng người, mô tả, hóa đơn.
@@ -46,6 +52,12 @@ class ExpenseDetailSheet extends ConsumerWidget {
     final name = matches.isEmpty ? 'Một thành viên' : matches.first.displayName;
     return memberId == myMemberId ? '$name (Bạn)' : name;
   }
+
+  static String _approvalHeading(String status) => switch (status) {
+        'PENDING_APPROVAL' => 'Chờ đồng thuận',
+        'REJECTED' => 'Bị từ chối — người tạo cần sửa hoặc xoá',
+        _ => 'Đồng thuận',
+      };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -119,6 +131,31 @@ class ExpenseDetailSheet extends ConsumerWidget {
                 ],
               ),
             ),
+          if (item.approvals.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(_approvalHeading(item.status), style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            for (final a in item.approvals)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text(_name(a.memberId))),
+                        _DecisionLabel(decision: a.decision),
+                      ],
+                    ),
+                    if (a.decision == 'REJECTED' && a.reason != null) Text('“${a.reason}”', style: muted),
+                  ],
+                ),
+              ),
+          ],
+          if (canDecide(item, myMemberId) && expense.syncState == SyncState.synced) ...[
+            const SizedBox(height: 16),
+            _ApprovalActions(groupId: group.id, expenseId: item.id),
+          ],
           if (receiptUrl != null) ...[
             const SizedBox(height: 16),
             const Text('Hóa đơn', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -159,6 +196,146 @@ class ExpenseDetailSheet extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _DecisionLabel extends StatelessWidget {
+  const _DecisionLabel({required this.decision});
+
+  final String decision;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (label, color) = switch (decision) {
+      'APPROVED' => ('Đã đồng thuận', scheme.primary),
+      'REJECTED' => ('Không đồng thuận', scheme.error),
+      _ => ('Chưa trả lời', scheme.onSurfaceVariant),
+    };
+    return Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color));
+  }
+}
+
+/// Nút Đồng thuận / Không đồng thuận — chỉ khi có mạng (ĐT-13). Xong thì kéo lại nhóm và đóng bảng.
+class _ApprovalActions extends ConsumerStatefulWidget {
+  const _ApprovalActions({required this.groupId, required this.expenseId});
+
+  final String groupId;
+  final String expenseId;
+
+  @override
+  ConsumerState<_ApprovalActions> createState() => _ApprovalActionsState();
+}
+
+class _ApprovalActionsState extends ConsumerState<_ApprovalActions> {
+  bool _busy = false;
+
+  Future<void> _decide({required bool approve}) async {
+    String? reason;
+    if (!approve) {
+      reason = await showRejectReasonDialog(context);
+      if (reason == null || !mounted) return;
+    }
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      final service = ref.read(expensesServiceProvider);
+      if (approve) {
+        await service.approveExpense(widget.expenseId);
+      } else {
+        await service.rejectExpense(widget.expenseId, reason!);
+      }
+      await ref.read(groupSyncEngineProvider).refresh(widget.groupId, force: true);
+      navigator.pop();
+      messenger.showSnackBarNow(SnackBar(content: Text(approve ? 'Đã đồng thuận' : 'Đã gửi lý do không đồng thuận')));
+    } catch (error) {
+      messenger.showSnackBarNow(SnackBar(content: Text(userMessage(error))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final online = ref.watch(deviceOnlineProvider) && ref.watch(networkStatusProvider) != NetworkStatus.offline;
+    final enabled = online && !_busy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: enabled ? () => _decide(approve: false) : null,
+                child: const Text('Không đồng thuận'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                onPressed: enabled ? () => _decide(approve: true) : null,
+                child: const Text('Đồng thuận'),
+              ),
+            ),
+          ],
+        ),
+        if (!online)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Cần kết nối mạng để trả lời',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Hộp thoại nhập lý do không đồng thuận; trả về lý do đã cắt khoảng trắng, hoặc null nếu huỷ.
+Future<String?> showRejectReasonDialog(BuildContext context) =>
+    showDialog<String>(context: context, builder: (_) => const _RejectReasonDialog());
+
+class _RejectReasonDialog extends StatefulWidget {
+  const _RejectReasonDialog();
+
+  @override
+  State<_RejectReasonDialog> createState() => _RejectReasonDialogState();
+}
+
+class _RejectReasonDialogState extends State<_RejectReasonDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = _controller.text.trim();
+    return AlertDialog(
+      title: const Text('Không đồng thuận'),
+      content: TextField(
+        key: const Key('reject-reason-field'),
+        controller: _controller,
+        autofocus: true,
+        maxLength: 500,
+        maxLines: 3,
+        decoration: const InputDecoration(labelText: 'Lý do', hintText: 'VD: Tôi không tham gia bữa này'),
+        onChanged: (_) => setState(() {}),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Huỷ')),
+        FilledButton(
+          onPressed: reason.isEmpty ? null : () => Navigator.of(context).pop(reason),
+          child: const Text('Gửi'),
+        ),
+      ],
     );
   }
 }

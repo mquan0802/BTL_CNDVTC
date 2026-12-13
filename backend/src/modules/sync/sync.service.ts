@@ -18,6 +18,7 @@ interface ExpenseRow {
   category_id: string | null;
   updated_at: Date;
   shares: { groupMemberId: string; amount: string }[];
+  approvals: ExpenseChangeDto['approvals'];
 }
 
 interface SettlementRow {
@@ -37,7 +38,14 @@ const EXPENSES_SQL = `
            json_agg(json_build_object('groupMemberId', s.group_member_id, 'amount', s.amount::text)
                     ORDER BY s.group_member_id) FILTER (WHERE s.id IS NOT NULL),
            '[]'
-         ) AS shares
+         ) AS shares,
+         -- Truy vấn con riêng: join thẳng vào đây sẽ nhân dòng với shares.
+         COALESCE((
+           SELECT json_agg(json_build_object('memberId', a.group_member_id, 'decision', a.decision,
+                                             'reason', a.reason, 'decidedAt', a.decided_at)
+                           ORDER BY a.group_member_id)
+             FROM expense_approvals a WHERE a.expense_id = e.id
+         ), '[]') AS approvals
   FROM expenses e
   LEFT JOIN expense_shares s ON s.expense_id = e.id
   WHERE e.group_id = $1 AND e.revision > $2 AND e.revision <= $3
@@ -94,6 +102,7 @@ export class SyncService {
           spentAt: new Date(r.spent_at).toISOString(),
           status: r.status,
           shares: r.shares,
+          approvals: r.approvals,
           version: r.version,
           splitType: r.split_type,
           receiptUrl: r.receipt_url,
