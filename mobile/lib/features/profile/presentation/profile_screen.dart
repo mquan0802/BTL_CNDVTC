@@ -110,6 +110,17 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                             Divider(height: 1, indent: 64, color: dividerColor),
                             _buildListTile(
+                              icon: Icons.share_outlined,
+                              iconBgColor: tileIconBg,
+                              iconColor: tileIconColor,
+                              title: 'Chia sẻ hồ sơ',
+                              subtitle: 'Tổ chức tín dụng nào được xem hồ sơ uy tín của bạn',
+                              titleColor: titleColor,
+                              subtitleColor: subtitleColor,
+                              onTap: () => context.push(AppRoute.creditSharing),
+                            ),
+                            Divider(height: 1, indent: 64, color: dividerColor),
+                            _buildListTile(
                               icon: Icons.lock_outline_rounded,
                               iconBgColor: tileIconBg,
                               iconColor: tileIconColor,

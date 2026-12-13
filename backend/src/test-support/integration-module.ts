@@ -26,6 +26,9 @@ import { GroupLabelEntity } from 'src/modules/groups/entities/group-label.entity
 import { GroupLabelMapEntity } from 'src/modules/groups/entities/group-label-map.entity';
 import { GroupsService } from 'src/modules/groups/groups.service';
 import { LabelsService } from 'src/modules/groups/labels.service';
+import { ConsentEventEntity } from 'src/modules/credit-sharing/entities/consent-event.entity';
+import { CreditShareConsentEntity } from 'src/modules/credit-sharing/entities/credit-share-consent.entity';
+import { LenderEntity } from 'src/modules/credit-sharing/entities/lender.entity';
 import { IdentityVerificationEntity } from 'src/modules/identity/entities/identity-verification.entity';
 import { LedgerEntryEntity } from 'src/modules/ledger/entities/ledger-entry.entity';
 import { LedgerService } from 'src/modules/ledger/ledger.service';
@@ -101,7 +104,10 @@ const ENTITIES = [
   DebtReminderSendEntity,
   PersonalDebtReminderEntity,
   AnnouncementEntity,
-  IdentityVerificationEntity
+  IdentityVerificationEntity,
+  LenderEntity,
+  CreditShareConsentEntity,
+  ConsentEventEntity
 ];
 
 /**

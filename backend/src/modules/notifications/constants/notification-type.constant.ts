@@ -24,6 +24,7 @@ export const NOTIFICATION_TYPES = {
   // Báo chủ nhóm khi hệ thống tự tạm dừng một lịch định kỳ vì lỗi nghiệp vụ (thành viên rời nhóm, nhóm lưu trữ…).
   RECURRING_RULE_PAUSED: { mandatory: false, ttlMs: HOUR },
   SYSTEM_ANNOUNCEMENT: { mandatory: false, ttlMs: 7 * 24 * HOUR },
+  CREDIT_SHARE_REQUESTED: { mandatory: false, ttlMs: HOUR },
   // Cảnh báo bảo mật (eKYC EK-02): không cho tắt, để kẻ chiếm phiên không âm thầm đổi được tài khoản nhận tiền.
   PAYOUT_ACCOUNT_CHANGED: { mandatory: true, ttlMs: 24 * HOUR }
 } as const;

@@ -7,6 +7,7 @@ import '../../../core/offline/cache/network_status.dart';
 import '../../../core/offline/cache/offline_providers.dart';
 import '../../../core/offline/widgets/offline_data_note.dart';
 import '../../app_settings/data/app_settings_service.dart';
+import '../../credit_sharing/data/credit_sharing_service.dart';
 import '../../feedback/presentation/feedback_inbox_screen.dart';
 import '../../share_channels/data/share_channels_service.dart';
 import '../data/bank_rules_admin_service.dart';
@@ -197,6 +198,8 @@ class AdminScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           _BroadcastCard(offline: offline),
+          const SizedBox(height: 16),
+          _DemoShareRequestCard(offline: offline),
         ],
       ),
     );
@@ -242,6 +245,64 @@ class _BroadcastCard extends StatelessWidget {
               ? null
               : () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const AnnouncementsScreen())),
           child: const Text('Mở'),
+        ),
+      ),
+    );
+  }
+}
+
+/// eKYC EK-03 chưa có tổ chức tín dụng thật: gửi yêu cầu xem hồ sơ thay "Công ty Tài chính Demo".
+class _DemoShareRequestCard extends ConsumerWidget {
+  const _DemoShareRequestCard({required this.offline});
+
+  final bool offline;
+
+  Future<void> _send(BuildContext context, WidgetRef ref) async {
+    final controller = TextEditingController();
+    final email = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Gửi yêu cầu xem hồ sơ thử'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.emailAddress,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Email người dùng', border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Hủy')),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Gửi'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (email == null || email.isEmpty || !context.mounted) return;
+    try {
+      await ref.read(creditSharingServiceProvider).sendDemoRequest(email);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text('Đã gửi yêu cầu tới $email')));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBarNow(SnackBar(content: Text('Không gửi được: ${userMessage(e)}')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.share_outlined),
+        title: const Text('Yêu cầu xem hồ sơ thử'),
+        subtitle: const Text('Gửi thay "Công ty Tài chính Demo" để thử luồng chia sẻ hồ sơ'),
+        trailing: FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+          onPressed: offline ? null : () => _send(context, ref),
+          child: const Text('Gửi'),
         ),
       ),
     );

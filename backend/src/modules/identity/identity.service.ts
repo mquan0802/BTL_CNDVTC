@@ -45,6 +45,8 @@ interface StepUpClaims {
   sub: string;
   purpose: StepUpPurpose;
   subject: string;
+  /** `identity_verifications.id` của lần quét cấp ra token — EK-03 lưu vào bản ghi đồng ý làm bằng chứng. */
+  vid: string;
 }
 
 /**
@@ -152,7 +154,7 @@ export class IdentityService {
     });
     const reason = evaluateFaceCheck(result, env.identity.faceMatchThreshold);
     const now = new Date();
-    await this.verificationRepo.insert(
+    const inserted = await this.verificationRepo.insert(
       this.sealed(
         this.verificationRepo.create({
           userId,
@@ -174,7 +176,12 @@ export class IdentityService {
     const attemptsLeft = Math.max(0, MAX_ATTEMPTS_PER_DAY - failures - (reason === null ? 0 : 1));
     if (reason !== null)
       return { result: 'REJECTED', rejectReason: reason, stepUpToken: null, expiresAt: null, attemptsLeft };
-    const claims: StepUpClaims = { sub: userId, purpose: dto.purpose, subject: this.subjectOf(user, dto.purpose) };
+    const claims: StepUpClaims = {
+      sub: userId,
+      purpose: dto.purpose,
+      subject: this.subjectOf(user, dto.purpose, dto.subjectId),
+      vid: (inserted.identifiers[0] as { id: string }).id
+    };
     const stepUpToken = await this.jwtService.signAsync(claims, {
       secret: stepUpTokenSecret(env.identity.masterKey),
       audience: STEP_UP_AUDIENCE,
@@ -184,8 +191,16 @@ export class IdentityService {
     return { result: 'PASSED', rejectReason: null, stepUpToken, expiresAt, attemptsLeft };
   }
 
-  /** Ném 403 nếu thiếu token, token sai chữ ký/hết hạn, hoặc trạng thái đã đổi kể từ lúc cấp token. */
-  async assertStepUp(user: UserEntity, purpose: StepUpPurpose, token: string | undefined): Promise<void> {
+  /**
+   * Ném 403 nếu thiếu token, token sai chữ ký/hết hạn, hoặc trạng thái đã đổi kể từ lúc cấp token. Trả id lần
+   * quét mặt đã cấp token. `subjectId`: thứ được xác nhận khi mục đích không suy được từ user (EK-03: id đồng ý).
+   */
+  async assertStepUp(
+    user: UserEntity,
+    purpose: StepUpPurpose,
+    token: string | undefined,
+    subjectId?: string
+  ): Promise<string> {
     if (!token) {
       throw new BusinessException(
         'STEP_UP_REQUIRED',
@@ -203,7 +218,11 @@ export class IdentityService {
     } catch {
       claims = undefined;
     }
-    if (claims?.sub !== user.id || claims.purpose !== purpose || claims.subject !== this.subjectOf(user, purpose)) {
+    if (
+      claims?.sub !== user.id ||
+      claims.purpose !== purpose ||
+      claims.subject !== this.subjectOf(user, purpose, subjectId)
+    ) {
       throw new BusinessException(
         'STEP_UP_INVALID',
         'Lần quét khuôn mặt đã hết hạn hoặc không còn hợp lệ, vui lòng quét lại',
@@ -211,6 +230,7 @@ export class IdentityService {
         { purpose }
       );
     }
+    return claims.vid;
   }
 
   kycRequired(): BusinessException {
@@ -300,10 +320,17 @@ export class IdentityService {
     };
   }
 
-  private subjectOf(user: Pick<UserEntity, 'bankCode' | 'bankAccountNo'>, purpose: StepUpPurpose): string {
+  private subjectOf(
+    user: Pick<UserEntity, 'bankCode' | 'bankAccountNo'>,
+    purpose: StepUpPurpose,
+    subjectId: string | undefined
+  ): string {
     switch (purpose) {
       case 'PAYOUT_CHANGE':
         return payoutSubject(user.bankCode, user.bankAccountNo);
+      case 'CONSENT_SIGN':
+        // Đồng ý chỉ ký được một lần (PENDING → APPROVED) nên gắn token với id đồng ý là đủ chống dùng lại.
+        return `consent:${subjectId ?? ''}`;
     }
   }
 

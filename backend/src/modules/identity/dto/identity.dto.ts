@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { MOCK_SCENARIOS, MockScenario } from '../providers/ekyc-provider.interface';
 
 /** Trường chữ đi kèm 3 ảnh trong multipart `POST /identity/verifications`. */
@@ -74,7 +74,7 @@ export class VerificationResultResponseDto extends IdentityStatusResponseDto {
   rejectReason: string | null;
 }
 
-export const STEP_UP_PURPOSES = ['PAYOUT_CHANGE'] as const;
+export const STEP_UP_PURPOSES = ['PAYOUT_CHANGE', 'CONSENT_SIGN'] as const;
 const STEP_UP_MOCK_SCENARIOS = ['PASS', 'LIVENESS_FAILED', 'FACE_MISMATCH'] as const;
 
 /** Trường chữ đi kèm ảnh `selfie` trong multipart `POST /identity/step-up`. */
@@ -82,6 +82,11 @@ export class StepUpDto {
   @ApiProperty({ enum: STEP_UP_PURPOSES, description: 'Thao tác cần xác nhận' })
   @IsIn(STEP_UP_PURPOSES)
   purpose: (typeof STEP_UP_PURPOSES)[number];
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Bắt buộc với CONSENT_SIGN: id yêu cầu chia sẻ sắp ký' })
+  @ValidateIf((dto: StepUpDto) => dto.purpose === 'CONSENT_SIGN')
+  @IsUUID()
+  subjectId?: string;
 
   @ApiPropertyOptional({ enum: STEP_UP_MOCK_SCENARIOS, description: 'Chỉ khi EKYC_PROVIDER=mock. Mặc định PASS' })
   @IsOptional()

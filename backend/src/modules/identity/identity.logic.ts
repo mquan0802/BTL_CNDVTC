@@ -13,7 +13,8 @@ export const STEP_UP_TTL_SECONDS = 5 * 60;
 /** Khai báo tài khoản nhận tiền lần đầu trong khoảng này sau eKYC thì không phải quét lại (thiết kế 4.2 quy tắc 4). */
 export const FRESH_KYC_WINDOW_MS = 15 * 60 * 1000;
 
-export type StepUpPurpose = 'PAYOUT_CHANGE';
+/** `PAYOUT_CHANGE`: đổi tài khoản nhận tiền (EK-02). `CONSENT_SIGN`: ký đồng ý chia sẻ hồ sơ (EK-03). */
+export type StepUpPurpose = 'PAYOUT_CHANGE' | 'CONSENT_SIGN';
 
 export type IdentityRejectReason =
   | 'DOCUMENT_INVALID'

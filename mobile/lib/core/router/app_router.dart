@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/credit_sharing/presentation/credit_sharing_screen.dart';
 import '../../features/admin/presentation/admin_gate.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/balances/presentation/payables_screen.dart';
@@ -159,6 +160,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdminGate(),
       ),
 
+      // ── Chia sẻ hồ sơ uy tín cho tổ chức tín dụng (eKYC EK-03) ──
+      GoRoute(
+        path: AppRoute.creditSharing,
+        name: 'credit-sharing',
+        builder: (context, state) => const CreditSharingScreen(),
+      ),
+
       // ── Tự động ghi nhận thanh toán (ngoài shell, có nút quay lại) ──
       GoRoute(
         path: AppRoute.bankListener,
@@ -239,4 +247,5 @@ class AppRoute {
   static const String notificationSettings = '/notification-settings';
   static const String payables = '/payables';
   static const String debtBook = '/debt-book';
+  static const String creditSharing = '/credit-sharing';
 }
