@@ -87,6 +87,7 @@ async function bootstrap(): Promise<void> {
       .setDescription('API quản lý chi tiêu, chia tiền và theo dõi công nợ nhóm')
       .setVersion('0.1.0')
       .addBearerAuth()
+      .addApiKey({ type: 'apiKey', in: 'header', name: 'X-Partner-Key' }, 'partner-key')
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);

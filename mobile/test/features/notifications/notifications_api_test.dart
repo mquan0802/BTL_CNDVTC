@@ -162,6 +162,7 @@ void main() {
 
     test('routeForNotification: có groupId thì mở nhóm, không có thì null', () {
       expect(routeForNotification({'groupId': 'g1'}), '/groups/g1');
+      expect(routeForNotification({'type': 'CREDIT_SHARE_REQUESTED', 'consentId': 'c1'}), '/credit-sharing');
       // Thông báo khoản chi (vd. "Có người ghi bạn đã trả") mở thẳng chi tiết khoản đó.
       expect(routeForNotification({'groupId': 'g1', 'expenseId': 'e1'}), '/groups/g1?expenseId=e1');
       expect(routeForNotification({'groupId': ''}), isNull);

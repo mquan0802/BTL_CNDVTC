@@ -116,7 +116,7 @@ class NotificationSettings {
       );
 }
 
-/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (14 loại).
+/// Nhãn tiếng Việt cho từng loại — khớp danh mục ở backend `notification-type.constant.ts` (15 loại).
 const notificationTypeLabels = <String, String>{
   'DEBT_REMINDER': 'Nhắc nợ',
   'SETTLEMENT_AWAITING_CONFIRMATION': 'Có người báo đã chuyển tiền cho bạn',
@@ -131,6 +131,7 @@ const notificationTypeLabels = <String, String>{
   'RECURRING_EXPENSE_DUE': 'Chi tiêu định kỳ đến hạn',
   'RECURRING_RULE_PAUSED': 'Lịch định kỳ tạm dừng',
   'SYSTEM_ANNOUNCEMENT': 'Thông báo hệ thống',
+  'CREDIT_SHARE_REQUESTED': 'Yêu cầu xem hồ sơ uy tín',
   'PAYOUT_ACCOUNT_CHANGED': 'Tài khoản nhận tiền bị đổi',
 };
 
@@ -143,6 +144,7 @@ String notificationTypeLabel(String type) => notificationTypeLabels[type] ?? typ
 /// Lời mời kết bạn và nhắc nợ xuyên nhóm mở tab Bạn bè.
 String? routeForNotification(Map<String, String> data) {
   if (data['type'] == 'FRIEND_REQUEST' || data['friendId']?.isNotEmpty == true) return AppRoute.friends;
+  if (data['type'] == 'CREDIT_SHARE_REQUESTED') return AppRoute.creditSharing;
   final groupId = data['groupId'];
   if (groupId == null || groupId.isEmpty) return null;
   final base = '${AppRoute.groups}/$groupId';

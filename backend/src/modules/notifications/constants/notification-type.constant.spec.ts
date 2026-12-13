@@ -9,8 +9,8 @@ import {
 const HOUR = 3_600_000;
 
 describe('danh mục loại thông báo', () => {
-  it('có đúng 14 loại, mỗi key vừa cột varchar(40)', () => {
-    expect(NOTIFICATION_TYPE_KEYS).toHaveLength(14);
+  it('có đúng 15 loại, mỗi key vừa cột varchar(40)', () => {
+    expect(NOTIFICATION_TYPE_KEYS).toHaveLength(15);
     for (const key of NOTIFICATION_TYPE_KEYS) expect(key.length).toBeLessThanOrEqual(40);
   });
 

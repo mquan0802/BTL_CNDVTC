@@ -97,6 +97,11 @@ export const env = {
     faceMatchThreshold: parseFloat(process.env.EKYC_FACE_MATCH_THRESHOLD ?? '0.8')
   },
 
+  creditSharing: {
+    /** Khoá API của đối tác "Công ty Tài chính Demo" (EK-03). Để trống = đối tác demo không gọi API được. */
+    demoPartnerApiKey: process.env.PARTNER_DEMO_API_KEY || null
+  },
+
   firebase: {
     /** JSON service account trên một dòng. Thiếu → kênh PUSH tự tắt, API vẫn khởi động (QĐ-11). */
     serviceAccountJson: process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? ''

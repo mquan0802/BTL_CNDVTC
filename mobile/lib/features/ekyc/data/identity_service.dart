@@ -58,6 +58,9 @@ class VerificationResult {
 /// Mục đích quét mặt xác nhận (EK-02): đổi tài khoản nhận tiền.
 const stepUpPurposePayoutChange = 'PAYOUT_CHANGE';
 
+/// Mục đích quét mặt (EK-03): ký đồng ý chia sẻ hồ sơ; cần kèm id yêu cầu (`subjectId`).
+const stepUpPurposeConsentSign = 'CONSENT_SIGN';
+
 /// Kết quả `POST /identity/step-up`. Đạt thì có [token] để gửi kèm thao tác cần xác nhận.
 class StepUpResult {
   const StepUpResult({required this.token, required this.rejectReason, required this.attemptsLeft});
@@ -125,7 +128,7 @@ class IdentityService {
   }
 
   /// Quét mặt so với ảnh chân dung lưu lúc eKYC (EK-02).
-  Future<StepUpResult> stepUp({required XFile selfie, required String purpose}) async {
+  Future<StepUpResult> stepUp({required XFile selfie, required String purpose, String? subjectId}) async {
     final formData = FormData.fromMap({
       'selfie': MultipartFile.fromBytes(
         await selfie.readAsBytes(),
@@ -133,6 +136,7 @@ class IdentityService {
         contentType: DioMediaType('image', 'jpeg'),
       ),
       'purpose': purpose,
+      if (subjectId != null) 'subjectId': subjectId,
     });
     final response = await _dio.post<Map<String, dynamic>>('/identity/step-up', data: formData);
     return StepUpResult.fromJson(response.data!['data'] as Map<String, dynamic>);

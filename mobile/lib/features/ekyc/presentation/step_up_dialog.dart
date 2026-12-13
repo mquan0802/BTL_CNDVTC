@@ -9,18 +9,24 @@ import '../data/identity_service.dart';
 ///
 /// shortcut: chụp một ảnh bằng camera trước, chưa có thử thách liveness trên máy (ML Kit) — máy chủ/nhà cung cấp
 /// eKYC chấm liveness. Nâng cấp khi tích hợp nhà cung cấp thật.
-Future<String?> showStepUpDialog(BuildContext context, {required String purpose, required String reason}) =>
+Future<String?> showStepUpDialog(
+  BuildContext context, {
+  required String purpose,
+  required String reason,
+  String? subjectId,
+}) =>
     showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _StepUpDialog(purpose: purpose, reason: reason),
+      builder: (_) => _StepUpDialog(purpose: purpose, reason: reason, subjectId: subjectId),
     );
 
 class _StepUpDialog extends ConsumerStatefulWidget {
-  const _StepUpDialog({required this.purpose, required this.reason});
+  const _StepUpDialog({required this.purpose, required this.reason, this.subjectId});
 
   final String purpose;
   final String reason;
+  final String? subjectId;
 
   @override
   ConsumerState<_StepUpDialog> createState() => _StepUpDialogState();
@@ -43,7 +49,11 @@ class _StepUpDialogState extends ConsumerState<_StepUpDialog> {
       _error = null;
     });
     try {
-      final result = await ref.read(identityServiceProvider).stepUp(selfie: selfie, purpose: widget.purpose);
+      final result = await ref.read(identityServiceProvider).stepUp(
+            selfie: selfie,
+            purpose: widget.purpose,
+            subjectId: widget.subjectId,
+          );
       if (!mounted) return;
       if (result.passed) {
         Navigator.of(context).pop(result.token);

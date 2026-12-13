@@ -19,6 +19,7 @@ Tài liệu mô tả những chức năng người dùng **đã dùng được**
 | [CN-HS-02](#cn-hs-02--chỉnh-sửa-hồ-sơ-và-ảnh-đại-diện) | Chỉnh sửa hồ sơ và ảnh đại diện | Hồ sơ | Hoạt động một phần |
 | [CN-XT-01](#cn-xt-01--xác-minh-danh-tính-ekyc) | Xác minh danh tính (eKYC) | Xác thực | Hoạt động một phần |
 | [CN-XT-02](#cn-xt-02--quét-mặt-khi-đổi-tài-khoản-nhận-tiền) | Quét mặt khi đổi tài khoản nhận tiền | Xác thực | Hoạt động một phần |
+| [CN-XT-03](#cn-xt-03--chia-sẻ-hồ-sơ-cho-tổ-chức-tín-dụng) | Chia sẻ hồ sơ cho tổ chức tín dụng | Xác thực | Hoạt động một phần |
 | [CN-GD-01](#cn-gd-01--chế-độ-sáng--tối) | Chế độ sáng / tối | Giao diện | Hoạt động |
 | [CN-BB-01](#cn-bb-01--chia-sẻ-liên-kết-kết-bạn) | Chia sẻ liên kết kết bạn | Bạn bè | Hoạt động một phần |
 | [CN-BB-02](#cn-bb-02--xem-danh-sách-bạn-bè) | Xem danh sách bạn bè | Bạn bè | Hoạt động một phần |
@@ -244,6 +245,37 @@ Chặn người chiếm được phiên đăng nhập đổi tài khoản nhận
 - Thông báo *"Tài khoản nhận tiền vừa được đổi"* không tắt được.
 - Tên chủ tài khoản chỉ được so với CCCD, chưa tra cứu tên thật của tài khoản ngân hàng.
 - Đang chạy **nhà cung cấp eKYC giả lập**: quét mặt luôn khớp; kịch bản không khớp chỉ thử được qua Swagger (`mockScenario`).
+- **Cần có mạng.**
+
+---
+
+### CN-XT-03 · Chia sẻ hồ sơ cho tổ chức tín dụng
+
+| | |
+|---|---|
+| **Màn hình** | Hồ sơ cá nhân → **Chia sẻ hồ sơ** |
+| **Trạng thái** | Hoạt động một phần |
+| **Phát hành** | 2026-12 |
+
+**Mô tả**
+Tổ chức tín dụng chỉ xem được hồ sơ uy tín của người dùng khi người dùng đồng ý bằng khuôn mặt. Mỗi bước (yêu cầu, đồng ý, từ chối, rút lại) và mỗi lần tổ chức tín dụng đọc hồ sơ đều được ghi lại kèm mã băm để neo lên blockchain sau này.
+
+**Cách sử dụng**
+1. Khi có tổ chức tín dụng xin xem hồ sơ, bạn nhận thông báo *"Yêu cầu xem hồ sơ uy tín"*. Bấm vào, hoặc mở tab **Profile** → **Chia sẻ hồ sơ**.
+2. Đọc 4 thông tin: **Ai xem**, **Xem gì**, **Để làm gì**, **Đến khi nào**.
+3. Bấm **Đồng ý và quét mặt** rồi chụp khuôn mặt bằng camera trước, hoặc bấm **Từ chối**. Chưa xác minh danh tính thì app mở màn xác minh trước (xem CN-XT-01).
+4. Đồng ý đang hiệu lực nằm ở mục **Đang cho xem**, có số lần tổ chức đó đã xem và lần xem gần nhất. Bấm **Rút lại đồng ý** để chặn họ xem tiếp.
+
+**Hồ sơ gửi cho tổ chức tín dụng**
+- Họ tên theo CCCD, ngày xác minh danh tính, ngày tạo tài khoản.
+- Số liệu 12 tháng gần nhất từ các khoản trả nợ trong nhóm mà bạn là người trả: số lần trả đã được xác nhận, tỉ lệ trả xong trong 7 ngày, tổng tiền đã trả, khoản đang chờ, số lần bị từ chối xác nhận, số nhóm đang tham gia.
+- Phạm vi *kèm lịch sử 12 tháng* có thêm số lần trả và số tiền theo từng tháng.
+- **Không có điểm tín dụng**: chỉ gửi số liệu thật, tổ chức tín dụng tự chấm.
+
+**Lưu ý**
+- Rút lại không cần quét mặt. Từ lúc rút, tổ chức tín dụng nhận lỗi `CONSENT_REVOKED`.
+- Đồng ý tối đa **30 ngày**, hết hạn thì tự hết hiệu lực.
+- Chưa có tổ chức tín dụng thật. Quản trị viên gửi yêu cầu thử từ màn **Quản trị** → **Yêu cầu xem hồ sơ thử**, thay cho *"Công ty Tài chính Demo"*. API cho đối tác (`/partner/*`) dùng khoá ở biến `PARTNER_DEMO_API_KEY`.
 - **Cần có mạng.**
 
 ---
