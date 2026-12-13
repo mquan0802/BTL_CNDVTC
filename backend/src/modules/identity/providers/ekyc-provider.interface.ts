@@ -47,7 +47,22 @@ export interface MockHints {
   today: string;
 }
 
+export interface CompareFaceInput {
+  /** Ảnh chân dung tham chiếu lưu lúc xác minh lần đầu (đã giải mã). */
+  reference: Buffer;
+  selfie: Buffer;
+  mock?: Pick<MockHints, 'scenario'>;
+}
+
+export interface CompareFaceResult {
+  providerRef: string;
+  isLive: boolean;
+  livenessScore: number;
+  faceMatchScore: number;
+}
+
 export interface EkycProvider {
   readonly name: string;
   verifyIdentity(input: VerifyIdentityInput): Promise<VerifyIdentityResult>;
+  compareFace(input: CompareFaceInput): Promise<CompareFaceResult>;
 }

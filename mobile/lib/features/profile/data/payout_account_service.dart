@@ -26,6 +26,7 @@ class PayoutAccountService {
     required String bankCode,
     required String accountNumber,
     required String accountName,
+    String? stepUpToken,
   }) async {
     final response = await _dio.put<Map<String, dynamic>>(
       '/users/me/payout-account',
@@ -34,6 +35,8 @@ class PayoutAccountService {
         'accountNumber': accountNumber,
         'accountName': accountName,
       },
+      // Đổi sang số khác phải kèm token quét mặt (eKYC EK-02), thiếu thì máy chủ trả 403 STEP_UP_REQUIRED.
+      options: stepUpToken == null ? null : Options(headers: {'X-Step-Up-Token': stepUpToken}),
     );
     return PayoutAccount.fromJson(response.data!['data'] as Map<String, dynamic>);
   }

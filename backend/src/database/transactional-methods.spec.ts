@@ -17,6 +17,10 @@ describe('transactional service methods', () => {
     });
 
     expect(decoratedMethods).toEqual([
+      // nạp kéo theo qua GroupsService → UsersService → IdentityService
+      'markVerified',
+      'clearVerification',
+      'savePayoutAccount',
       'createGroup',
       'addMember',
       'removeMember',

@@ -1,8 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:group_expense/core/auth/auth_service.dart';
+import 'package:group_expense/core/network/api_exception.dart';
 import 'package:group_expense/core/offline/cache/offline_providers.dart';
 import 'package:group_expense/core/offline/storage/local_store.dart';
 import 'package:group_expense/features/friends/data/friends_service.dart';
@@ -88,6 +90,9 @@ class FakePayoutAccountService implements PayoutAccountService {
   int upsertCallCount = 0;
   int getCallCount = 0;
 
+  /// Giả máy chủ EK-02: đổi sang số khác mà không kèm token quét mặt thì trả 403 STEP_UP_REQUIRED.
+  bool requireStepUp = false;
+
   /// Khác null thì getPayoutAccount ném lỗi này (giả mất mạng).
   Object? getError;
 
@@ -103,8 +108,15 @@ class FakePayoutAccountService implements PayoutAccountService {
     required String bankCode,
     required String accountNumber,
     required String accountName,
+    String? stepUpToken,
   }) async {
     upsertCallCount++;
+    if (requireStepUp && stepUpToken == null && payoutAccount?.accountNumber != accountNumber) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/users/me/payout-account'),
+        error: const ApiException(statusCode: 403, errorCode: 'STEP_UP_REQUIRED', message: 'Cần quét khuôn mặt'),
+      );
+    }
     payoutAccount = PayoutAccount(bankCode: bankCode, accountNumber: accountNumber, accountName: accountName);
     return payoutAccount!;
   }
@@ -120,6 +132,14 @@ class FakePayoutAccountService implements PayoutAccountService {
 }
 
 /// Fake eKYC: mặc định chưa xác minh, không gọi mạng.
+const verifiedIdentity = IdentityStatus(
+  isVerified: true,
+  legalName: 'NGUYỄN VĂN AN',
+  bankAccountName: 'NGUYEN VAN AN',
+  verifiedAt: null,
+  attemptsLeft: 4,
+);
+
 class FakeIdentityService implements IdentityService {
   FakeIdentityService({this.status = const IdentityStatus(isVerified: false, legalName: null, verifiedAt: null, attemptsLeft: 5)});
 
@@ -538,7 +558,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(fakePayoutService),
-            identityServiceProvider.overrideWithValue(FakeIdentityService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService(status: verifiedIdentity)),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -559,17 +579,22 @@ void main() {
       // tap ngay không qua pump sẽ rơi vào đúng nút còn vô hiệu của khung cũ.
       await tester.enterText(find.widgetWithText(TextField, 'Số tài khoản'), '0123456789');
       await tester.pump();
-      await tester.enterText(find.widgetWithText(TextField, 'Tên chủ tài khoản'), 'NGUYEN VAN A');
-      await tester.pump();
+      // Tên chủ tài khoản lấy theo CCCD, không cho gõ (EK-02).
+      expect(find.text('NGUYEN VAN AN'), findsOneWidget);
 
       await tester.tap(find.text('Lưu'));
       await tester.pumpAndSettle();
 
       expect(fakePayoutService.upsertCallCount, 1);
+      expect(fakePayoutService.payoutAccount?.accountName, 'NGUYEN VAN AN');
       expect(find.textContaining('MB •• 6789'), findsOneWidget);
     });
 
-    Future<void> openPayoutDialog(WidgetTester tester, FakePayoutAccountService service) async {
+    Future<void> openPayoutDialog(
+      WidgetTester tester,
+      FakePayoutAccountService service, {
+      IdentityStatus identity = verifiedIdentity,
+    }) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -581,7 +606,7 @@ void main() {
             profileServiceProvider.overrideWithValue(FakeProfileService()),
             friendsServiceProvider.overrideWithValue(FakeFriendsService()),
             payoutAccountServiceProvider.overrideWithValue(service),
-            identityServiceProvider.overrideWithValue(FakeIdentityService()),
+            identityServiceProvider.overrideWithValue(FakeIdentityService(status: identity)),
           ],
           child: const MaterialApp(home: ProfileScreen()),
         ),
@@ -590,6 +615,43 @@ void main() {
       await tester.tap(find.text('Tài khoản nhận tiền'));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('chưa eKYC: báo cần xác minh, chặn Lưu', (tester) async {
+      await openPayoutDialog(
+        tester,
+        FakePayoutAccountService(),
+        identity: const IdentityStatus(isVerified: false, legalName: null, verifiedAt: null, attemptsLeft: 5),
+      );
+
+      expect(find.textContaining('Cần xác minh danh tính'), findsOneWidget);
+      expect(find.text('Xác minh ngay'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Lưu')).onPressed, isNull);
+    });
+
+    testWidgets('đổi sang số khác: máy chủ đòi quét mặt thì mở hộp quét; huỷ quét thì không lưu', (tester) async {
+      final service = FakePayoutAccountService(
+        payoutAccount: const PayoutAccount(bankCode: 'MB', accountNumber: '0123456789', accountName: 'NGUYEN VAN AN'),
+      )..requireStepUp = true;
+      await openPayoutDialog(tester, service);
+
+      await tester.enterText(find.widgetWithText(TextField, 'Số tài khoản'), '9999888877');
+      await tester.pump();
+      await tester.tap(find.text('Lưu'));
+      // Nút Lưu đang quay vòng chờ hộp quét mặt nên không dùng pumpAndSettle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Xác nhận bằng khuôn mặt'), findsOneWidget);
+      expect(find.text('Quét khuôn mặt'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Hủy').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Xác nhận bằng khuôn mặt'), findsNothing);
+      expect(service.payoutAccount?.accountNumber, '0123456789');
+      // Vẫn ở dialog để người dùng quét lại hoặc huỷ hẳn.
+      expect(find.widgetWithText(FilledButton, 'Lưu'), findsOneWidget);
+    });
 
     testWidgets('ngân hàng đang lưu không còn được cấu hình thì để trống, báo chọn lại, chặn Lưu', (tester) async {
       await openPayoutDialog(

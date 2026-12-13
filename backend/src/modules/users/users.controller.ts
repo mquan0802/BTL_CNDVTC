@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Patch, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -48,11 +48,18 @@ export class UsersController {
   @Put('me/payout-account')
   @SwaggerDoc({
     summary: 'Create or replace the current user payout account',
+    description:
+      'Cần eKYC; tên chủ tài khoản phải khớp họ tên CCCD. Đổi sang số khác phải gửi header `X-Step-Up-Token` ' +
+      'lấy từ `POST /identity/step-up` (purpose PAYOUT_CHANGE), thiếu thì 403 `STEP_UP_REQUIRED`.',
     bodyType: UpsertPayoutAccountDto,
     responseType: PayoutAccountResponseDto
   })
-  upsertPayoutAccount(@CurrentUser() user: UserEntity, @Body() dto: UpsertPayoutAccountDto) {
-    return this.usersService.upsertPayoutAccount(user.id, dto);
+  upsertPayoutAccount(
+    @CurrentUser() user: UserEntity,
+    @Body() dto: UpsertPayoutAccountDto,
+    @Headers('x-step-up-token') stepUpToken?: string
+  ) {
+    return this.usersService.upsertPayoutAccount(user.id, dto, stepUpToken);
   }
 
   @Get('me/payout-account')

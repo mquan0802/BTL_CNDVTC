@@ -1,13 +1,20 @@
 import { ArgumentMetadata, ExecutionContext, Logger, ValidationPipe } from '@nestjs/common';
 import { from, lastValueFrom } from 'rxjs';
 import { Repository } from 'typeorm';
+import { BusinessException } from 'src/common/exceptions/business.exception';
 import { LoggingInterceptor } from 'src/common/interceptors/logging.interceptor';
 import { UserEntity } from '../auth/entities/user.entity';
+import type { IdentityService } from '../identity/identity.service';
+import type { NotificationsService } from '../notifications/notifications.service';
 import { BankRuleEntity } from '../payments/entities/bank-rule.entity';
 import { VIETQR_BANKS } from './constants/vietqr-banks.constant';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import type { PayoutAccount } from './interfaces';
 import { UsersService } from './users.service';
+
+jest.mock('typeorm-transactional', () => ({
+  Transactional: () => jest.fn()
+}));
 
 jest.mock('../admin/is-admin-email', () => ({
   isAdminEmail: (email: string | null | undefined) => email === 'private@example.com'
@@ -25,6 +32,9 @@ function makeUser(overrides: Partial<UserEntity> = {}): UserEntity {
     bankCode: 'VCB',
     bankAccountNo: '0123456789',
     bankAccountName: 'PRIVATE USER',
+    kycStatus: 'VERIFIED' as const,
+    legalName: 'Private User',
+    kycVerifiedAt: new Date(),
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     ...overrides
@@ -35,18 +45,31 @@ describe('UsersService', () => {
   let service: UsersService;
   let userRepo: jest.Mocked<Repository<UserEntity>>;
   let bankRuleRepo: jest.Mocked<Repository<BankRuleEntity>>;
+  let identityService: { assertStepUp: jest.Mock; kycRequired: jest.Mock };
+  let notificationsService: { notifyAfterCommit: jest.Mock };
 
   beforeEach(() => {
     userRepo = {
       find: jest.fn(),
       findOne: jest.fn(),
-      save: jest.fn()
+      save: jest.fn(),
+      query: jest.fn()
     } as unknown as jest.Mocked<Repository<UserEntity>>;
     // Mặc định đã cấu hình VCB và MB; ca nào cần khác thì mock lại.
     bankRuleRepo = {
       find: jest.fn().mockResolvedValue([{ bankCode: 'VCB' }, { bankCode: 'MB' }])
     } as unknown as jest.Mocked<Repository<BankRuleEntity>>;
-    service = new UsersService(userRepo, bankRuleRepo);
+    identityService = {
+      assertStepUp: jest.fn().mockResolvedValue(undefined),
+      kycRequired: jest.fn(() => new BusinessException('KYC_REQUIRED', 'Cần eKYC', 403))
+    };
+    notificationsService = { notifyAfterCommit: jest.fn() };
+    service = new UsersService(
+      userRepo,
+      bankRuleRepo,
+      identityService as unknown as IdentityService,
+      notificationsService as unknown as NotificationsService
+    );
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -188,5 +211,95 @@ describe('UsersService', () => {
     expect(new Set(banks.map((b) => b.bin)).size).toBe(banks.length);
     expect(new Set(banks.map((b) => b.code)).size).toBe(banks.length);
     expect(banks.filter((b) => b.name.trim() === '')).toEqual([]);
+  });
+
+  describe('eKYC EK-02: đổi tài khoản nhận tiền', () => {
+    const MINUTE = 60_000;
+    const newAccount = { bankCode: 'MB', accountNumber: '9999888877', accountName: 'Private User' };
+
+    beforeEach(() => userRepo.save.mockImplementation((u) => Promise.resolve(u as UserEntity)));
+
+    it('chưa xác minh danh tính thì không khai báo được, không ghi gì', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser({ kycStatus: 'UNVERIFIED', legalName: null, kycVerifiedAt: null }));
+
+      await expect(service.upsertPayoutAccount('user-1', newAccount)).rejects.toMatchObject({
+        errorCode: 'KYC_REQUIRED'
+      });
+      expect(userRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('tên chủ tài khoản khác họ tên trên CCCD thì từ chối', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
+
+      await expect(
+        service.upsertPayoutAccount('user-1', { ...newAccount, accountName: 'Someone Else' })
+      ).rejects.toMatchObject({ errorCode: 'ACCOUNT_NAME_MISMATCH', status: 400 });
+      expect(userRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('tên có dấu, chữ thường, thừa khoảng trắng vẫn khớp và được lưu dạng viết hoa không dấu', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser({ legalName: 'Nguyễn Văn Đạt', bankAccountName: 'NGUYEN VAN DAT' }));
+
+      const result = await service.upsertPayoutAccount('user-1', {
+        bankCode: 'VCB',
+        accountNumber: '0123456789',
+        accountName: '  nguyen  van   dat '
+      });
+      expect(result.accountName).toBe('NGUYEN VAN DAT');
+    });
+
+    it('đổi sang số khác: bắt quét mặt, token sai thì không ghi gì', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
+      identityService.assertStepUp.mockRejectedValue(new BusinessException('STEP_UP_REQUIRED', 'Cần quét mặt', 403));
+
+      await expect(service.upsertPayoutAccount('user-1', newAccount)).rejects.toMatchObject({
+        errorCode: 'STEP_UP_REQUIRED'
+      });
+      expect(identityService.assertStepUp).toHaveBeenCalledWith(expect.anything(), 'PAYOUT_CHANGE', undefined);
+      expect(userRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('đổi xong: thu hồi QR đang trỏ vào số cũ và gửi cảnh báo không lộ đủ số tài khoản', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser());
+
+      await service.upsertPayoutAccount('user-1', newAccount, 'token');
+
+      expect(identityService.assertStepUp).toHaveBeenCalledWith(expect.anything(), 'PAYOUT_CHANGE', 'token');
+      expect(userRepo.query).toHaveBeenCalledWith(expect.stringContaining('UPDATE payment_intents'), ['user-1']);
+      const [[build]] = notificationsService.notifyAfterCommit.mock.calls as [[() => Promise<{ body: string }[]>]];
+      const [alert] = await build();
+      expect(alert.body).toContain('MB ****8877');
+      expect(alert.body).not.toContain('9999888877');
+    });
+
+    it('giữ nguyên số, chỉ gõ lại tên: không cần quét mặt, không thu hồi QR', async () => {
+      userRepo.findOne.mockResolvedValue(makeUser({ kycVerifiedAt: new Date(Date.now() - 60 * MINUTE) }));
+
+      await service.upsertPayoutAccount('user-1', {
+        bankCode: 'VCB',
+        accountNumber: '0123456789',
+        accountName: 'PRIVATE USER'
+      });
+
+      expect(identityService.assertStepUp).not.toHaveBeenCalled();
+      expect(userRepo.query).not.toHaveBeenCalled();
+      expect(notificationsService.notifyAfterCommit).not.toHaveBeenCalled();
+    });
+
+    it('khai báo lần đầu trong 15 phút sau eKYC thì không cần quét lại; quá 15 phút thì phải quét', async () => {
+      const noAccount = { bankCode: null, bankAccountNo: null, bankAccountName: null };
+      userRepo.findOne.mockResolvedValueOnce(
+        makeUser({ ...noAccount, kycVerifiedAt: new Date(Date.now() - 10 * MINUTE) })
+      );
+      await service.upsertPayoutAccount('user-1', newAccount);
+      expect(identityService.assertStepUp).not.toHaveBeenCalled();
+      expect(userRepo.query).not.toHaveBeenCalled();
+
+      userRepo.findOne.mockResolvedValueOnce(
+        makeUser({ ...noAccount, kycVerifiedAt: new Date(Date.now() - 20 * MINUTE) })
+      );
+      await service.upsertPayoutAccount('user-1', newAccount, 'token');
+      expect(identityService.assertStepUp).toHaveBeenCalledTimes(1);
+    });
   });
 });

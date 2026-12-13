@@ -7,17 +7,25 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors
 } from '@nestjs/common';
-import { FileFieldsInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor, FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { SwaggerDoc } from 'src/shared/utils';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UserEntity } from '../auth/entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { IdentityStatusResponseDto, SubmitVerificationDto, VerificationResultResponseDto } from './dto/identity.dto';
+import {
+  IdentityStatusResponseDto,
+  STEP_UP_PURPOSES,
+  StepUpDto,
+  StepUpResultResponseDto,
+  SubmitVerificationDto,
+  VerificationResultResponseDto
+} from './dto/identity.dto';
 import { IdentityService } from './identity.service';
 
 const IMAGE_FIELDS = ['cccdFront', 'cccdBack', 'selfie'] as const;
@@ -87,6 +95,37 @@ export class IdentityController {
       { cccdFront: files.cccdFront[0].buffer, cccdBack: files.cccdBack[0].buffer, selfie: files.selfie[0].buffer },
       dto
     );
+  }
+
+  @Post('step-up')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('selfie', multerOptions))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['selfie', 'purpose'],
+      properties: {
+        selfie: { type: 'string', format: 'binary' },
+        purpose: { type: 'string', enum: [...STEP_UP_PURPOSES] },
+        mockScenario: { type: 'string', enum: ['PASS', 'LIVENESS_FAILED', 'FACE_MISMATCH'] }
+      }
+    }
+  })
+  @SwaggerDoc({
+    summary: 'Quét mặt xác nhận trước thao tác nhạy cảm (EK-02), so với ảnh chân dung lưu lúc eKYC',
+    description:
+      'Đạt thì trả `stepUpToken` (hạn 5 phút) để gửi trong header `X-Step-Up-Token`. Token chỉ dùng cho đúng ' +
+      'một lần đổi: đổi xong thì trạng thái khác đi và token hết tác dụng. Sai 5 lần trong 24 giờ thì tạm khoá.',
+    responseType: StepUpResultResponseDto
+  })
+  stepUp(
+    @CurrentUser() user: UserEntity,
+    @UploadedFile() selfie: Express.Multer.File | undefined,
+    @Body() dto: StepUpDto
+  ) {
+    if (!selfie) throw new BadRequestException('Thiếu ảnh: selfie');
+    return this.identityService.stepUp(user.id, selfie.buffer, dto);
   }
 
   @Get('me')

@@ -18,6 +18,7 @@ Tài liệu mô tả những chức năng người dùng **đã dùng được**
 | [CN-HS-01](#cn-hs-01--xem-hồ-sơ-cá-nhân) | Xem hồ sơ cá nhân | Hồ sơ | Hoạt động một phần |
 | [CN-HS-02](#cn-hs-02--chỉnh-sửa-hồ-sơ-và-ảnh-đại-diện) | Chỉnh sửa hồ sơ và ảnh đại diện | Hồ sơ | Hoạt động một phần |
 | [CN-XT-01](#cn-xt-01--xác-minh-danh-tính-ekyc) | Xác minh danh tính (eKYC) | Xác thực | Hoạt động một phần |
+| [CN-XT-02](#cn-xt-02--quét-mặt-khi-đổi-tài-khoản-nhận-tiền) | Quét mặt khi đổi tài khoản nhận tiền | Xác thực | Hoạt động một phần |
 | [CN-GD-01](#cn-gd-01--chế-độ-sáng--tối) | Chế độ sáng / tối | Giao diện | Hoạt động |
 | [CN-BB-01](#cn-bb-01--chia-sẻ-liên-kết-kết-bạn) | Chia sẻ liên kết kết bạn | Bạn bè | Hoạt động một phần |
 | [CN-BB-02](#cn-bb-02--xem-danh-sách-bạn-bè) | Xem danh sách bạn bè | Bạn bè | Hoạt động một phần |
@@ -216,6 +217,33 @@ Gắn tài khoản với một người thật bằng ảnh căn cước công d
 - Tối đa **5 lần thử mỗi 24 giờ**. Bị từ chối vì *"CCCD này đã được xác minh cho một tài khoản khác"* thì không có nút **Thử lại**.
 - Ảnh CCCD không được lưu. Số CCCD chỉ lưu dạng mã băm. Ảnh chân dung lưu dạng mã hoá và bị xoá khi **Huỷ xác minh**.
 - Cần đủ 18 tuổi và CCCD còn hạn.
+- **Cần có mạng.**
+
+---
+
+### CN-XT-02 · Quét mặt khi đổi tài khoản nhận tiền
+
+| | |
+|---|---|
+| **Màn hình** | Hồ sơ cá nhân → **Tài khoản nhận tiền** |
+| **Trạng thái** | Hoạt động một phần |
+| **Phát hành** | 2026-12 |
+
+**Mô tả**
+Chặn người chiếm được phiên đăng nhập đổi tài khoản nhận tiền sang số của họ. Chỉ tài khoản đã xác minh danh tính mới khai báo được tài khoản nhận tiền, tên chủ tài khoản lấy theo họ tên trên CCCD, và đổi sang số khác phải quét khuôn mặt.
+
+**Cách sử dụng**
+1. Mở tab **Profile**, bấm **Tài khoản nhận tiền**. Chưa xác minh danh tính thì bấm **Xác minh ngay** trước (xem CN-XT-01).
+2. Chọn ngân hàng, nhập số tài khoản. Ô **Tên chủ tài khoản** tự điền theo CCCD, không sửa được.
+3. Bấm **Lưu**. Nếu đang đổi sang số khác, hộp **Xác nhận bằng khuôn mặt** hiện ra: bấm **Quét khuôn mặt** và chụp bằng camera trước.
+4. Khớp mặt: tài khoản mới được lưu, mọi mã QR đang trỏ vào số cũ bị huỷ, và bạn nhận thông báo *"Tài khoản nhận tiền vừa được đổi"*. Không khớp: hộp ghi lý do và số lần còn thử, bấm **Quét lại**.
+
+**Lưu ý**
+- Khai báo lần đầu trong 15 phút sau khi xác minh danh tính thì không phải quét lại. Chỉ sửa lại tên, giữ nguyên số thì cũng không phải quét.
+- Quét sai **5 lần trong 24 giờ** thì tạm khoá việc đổi tài khoản.
+- Thông báo *"Tài khoản nhận tiền vừa được đổi"* không tắt được.
+- Tên chủ tài khoản chỉ được so với CCCD, chưa tra cứu tên thật của tài khoản ngân hàng.
+- Đang chạy **nhà cung cấp eKYC giả lập**: quét mặt luôn khớp; kịch bản không khớp chỉ thử được qua Swagger (`mockScenario`).
 - **Cần có mạng.**
 
 ---

@@ -21,6 +21,7 @@ import '../../../core/widgets/tab_header.dart';
 import '../../bank_listener/data/bank_listener_bridge.dart';
 import '../../ekyc/data/identity_service.dart';
 import '../../ekyc/presentation/ekyc_screen.dart';
+import '../../ekyc/presentation/step_up_dialog.dart';
 import '../../bank_listener/presentation/listener_hints.dart';
 import '../../feedback/presentation/feedback_form_screen.dart';
 import '../../friends/data/friends_service.dart';
@@ -1166,8 +1167,9 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
 }
 
 /// Dialog chỉnh sửa tài khoản nhận tiền — bank từ `GET /users/banks`, số tài
-/// khoản và tên chủ tài khoản. Lưu gọi `PUT /users/me/payout-account` rồi
-/// làm mới `payoutAccountProvider` để tile tự cập nhật.
+/// khoản; tên chủ tài khoản lấy theo họ tên CCCD (eKYC EK-02). Lưu gọi
+/// `PUT /users/me/payout-account` (đổi số thì quét mặt xác nhận) rồi làm mới
+/// `payoutAccountProvider` để tile tự cập nhật.
 class _EditPayoutAccountDialog extends ConsumerStatefulWidget {
   const _EditPayoutAccountDialog({required this.currentAccount});
 
@@ -1181,7 +1183,6 @@ class _EditPayoutAccountDialog extends ConsumerStatefulWidget {
 class _EditPayoutAccountDialogState
     extends ConsumerState<_EditPayoutAccountDialog> {
   late final TextEditingController _accountNumberController;
-  late final TextEditingController _accountNameController;
   String? _selectedBankCode;
   bool _isSaving = false;
 
@@ -1191,34 +1192,31 @@ class _EditPayoutAccountDialogState
     _selectedBankCode = widget.currentAccount?.bankCode;
     _accountNumberController =
         TextEditingController(text: widget.currentAccount?.accountNumber ?? '');
-    _accountNameController =
-        TextEditingController(text: widget.currentAccount?.accountName ?? '');
   }
 
   @override
   void dispose() {
     _accountNumberController.dispose();
-    _accountNameController.dispose();
     super.dispose();
   }
 
   bool _isListedBank(List<Bank> banks) =>
       banks.any((bank) => bank.code == _selectedBankCode);
 
+  /// Họ tên CCCD dạng tên chủ tài khoản; `null` khi chưa eKYC — máy chủ không cho khai báo.
+  String? get _accountName => ref.read(identityStatusProvider).value?.bankAccountName;
+
   bool get _canSave =>
+      _accountName != null &&
       _isListedBank(ref.read(_banksProvider).value ?? const []) &&
-      _accountNumberController.text.trim().isNotEmpty &&
-      _accountNameController.text.trim().isNotEmpty;
+      _accountNumberController.text.trim().isNotEmpty;
 
   Future<void> _handleSave() async {
-    if (!_canSave) return;
+    final accountName = _accountName;
+    if (!_canSave || accountName == null) return;
     setState(() => _isSaving = true);
     try {
-      await ref.read(payoutAccountServiceProvider).upsertPayoutAccount(
-            bankCode: _selectedBankCode!,
-            accountNumber: _accountNumberController.text.trim(),
-            accountName: _accountNameController.text.trim(),
-          );
+      if (!await _save(accountName)) return;
       await reloadPayoutAccount(ref);
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -1236,9 +1234,32 @@ class _EditPayoutAccountDialogState
     }
   }
 
+  /// Đổi sang số khác thì máy chủ đòi quét mặt (EK-02): quét xong gửi lại kèm token. `false` = người dùng huỷ quét.
+  Future<bool> _save(String accountName, {String? stepUpToken}) async {
+    try {
+      await ref.read(payoutAccountServiceProvider).upsertPayoutAccount(
+            bankCode: _selectedBankCode!,
+            accountNumber: _accountNumberController.text.trim(),
+            accountName: accountName,
+            stepUpToken: stepUpToken,
+          );
+      return true;
+    } catch (e) {
+      final code = apiErrorCode(e);
+      if (stepUpToken != null || !mounted || (code != 'STEP_UP_REQUIRED' && code != 'STEP_UP_INVALID')) rethrow;
+      final token = await showStepUpDialog(
+        context,
+        purpose: stepUpPurposePayoutChange,
+        reason: 'Bạn đang đổi tài khoản nhận tiền. Quét khuôn mặt để chắc chắn đó là bạn.',
+      );
+      return token != null && await _save(accountName, stepUpToken: token);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final banksAsync = ref.watch(_banksProvider);
+    final identity = ref.watch(identityStatusProvider).value;
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -1252,6 +1273,30 @@ class _EditPayoutAccountDialogState
               'Cần thiết lập để nhận thanh toán tự động qua mã QR trong nhóm.',
               style: TextStyle(fontSize: 13),
             ),
+            if (identity != null && !identity.isVerified) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Cần xác minh danh tính (eKYC) trước khi khai báo tài khoản nhận tiền.'),
+                    TextButton(
+                      onPressed: () async {
+                        await Navigator.of(context)
+                            .push<void>(MaterialPageRoute(builder: (_) => const EkycScreen()));
+                        ref.invalidate(identityStatusProvider);
+                      },
+                      child: const Text('Xác minh ngay'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             banksAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -1290,16 +1335,18 @@ class _EditPayoutAccountDialogState
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _accountNameController,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'Tên chủ tài khoản',
-                hintText: 'NGUYEN VAN AN',
-                border: OutlineInputBorder(),
+            if (identity?.bankAccountName case final name?)
+              TextFormField(
+                key: ValueKey(name),
+                initialValue: name,
+                readOnly: true,
+                decoration: const InputDecoration(
+                  labelText: 'Tên chủ tài khoản',
+                  helperText: 'Theo họ tên trên CCCD — tài khoản ngân hàng phải đứng tên bạn',
+                  helperMaxLines: 2,
+                  border: OutlineInputBorder(),
+                ),
               ),
-              onChanged: (_) => setState(() {}),
-            ),
           ],
         ),
       ),

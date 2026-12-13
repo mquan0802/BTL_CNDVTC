@@ -2,9 +2,13 @@ import {
   ageOn,
   decryptFaceReference,
   encryptFaceReference,
+  evaluateFaceCheck,
   evaluateVerification,
   hmacIdNumber,
   identityEventHash,
+  payoutSubject,
+  stepUpTokenSecret,
+  toBankAccountName,
   vietnamToday
 } from './identity.logic';
 import { VerifyIdentityResult } from './providers/ekyc-provider.interface';
@@ -110,5 +114,46 @@ describe('identity.logic — dữ liệu sinh trắc', () => {
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(identityEventHash({ ...event, result: 'REJECTED' })).not.toBe(hash);
     expect(identityEventHash({ ...event, createdAt: new Date('2026-12-13T00:00:01Z') })).not.toBe(hash);
+  });
+});
+
+describe('eKYC EK-02: hàm thuần', () => {
+  it('toBankAccountName bỏ dấu, đ→D, viết hoa, gộp khoảng trắng', () => {
+    expect(toBankAccountName('  Nguyễn Văn  Đạt ')).toBe('NGUYEN VAN DAT');
+    expect(toBankAccountName('Trần Thị Ánh Tuyết')).toBe('TRAN THI ANH TUYET');
+  });
+
+  it('payoutSubject đổi khi đổi ngân hàng hoặc số, giữ nguyên khi không đổi', () => {
+    const base = payoutSubject('VCB', '0123456789');
+    expect(payoutSubject('VCB', '0123456789')).toBe(base);
+    expect(payoutSubject('MB', '0123456789')).not.toBe(base);
+    expect(payoutSubject('VCB', '0123456780')).not.toBe(base);
+    expect(payoutSubject(null, null)).not.toBe(base);
+  });
+
+  it('khoá ký step-up token khác khoá con khác và đổi theo master key', () => {
+    expect(stepUpTokenSecret(KEY)).not.toBe(stepUpTokenSecret(`${KEY}x`));
+    expect(stepUpTokenSecret(KEY)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('evaluateFaceCheck: liveness trước, rồi điểm khớp', () => {
+    expect(evaluateFaceCheck({ isLive: false, faceMatchScore: 0.99 }, 0.8)).toBe('LIVENESS_FAILED');
+    expect(evaluateFaceCheck({ isLive: true, faceMatchScore: 0.79 }, 0.8)).toBe('FACE_MISMATCH');
+    expect(evaluateFaceCheck({ isLive: true, faceMatchScore: 0.8 }, 0.8)).toBeNull();
+  });
+
+  it('hash sự kiện step-up phụ thuộc purpose, dòng cũ không có purpose giữ nguyên hash', () => {
+    const event = {
+      userId: 'u',
+      kind: 'ONBOARDING',
+      result: 'PASSED',
+      idNumberHmac: null,
+      providerRef: null,
+      createdAt: new Date(0)
+    };
+    expect(identityEventHash({ ...event, purpose: null })).toBe(identityEventHash(event));
+    expect(identityEventHash({ ...event, kind: 'STEP_UP', purpose: 'PAYOUT_CHANGE' })).not.toBe(
+      identityEventHash({ ...event, kind: 'STEP_UP' })
+    );
   });
 });
