@@ -22,7 +22,7 @@ void main() {
     await tester.tap(find.text('Bắt đầu'));
     await tester.pump();
     expect(find.text('Bước 1/3 · Mặt trước CCCD'), findsOneWidget);
-    expect(find.text('Chụp ảnh'), findsOneWidget);
+    expect(find.text('Tải ảnh lên'), findsOneWidget);
   });
 
   test('đọc kết quả từ máy chủ: bị từ chối có lý do và số lần còn lại', () {

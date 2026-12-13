@@ -6,13 +6,14 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/widgets/snack_bar_now.dart';
 import '../data/identity_service.dart';
+import 'capture_selfie.dart';
 
 enum _Step { consent, front, back, selfie, result }
 
-/// eKYC EK-01 — xác minh danh tính lần đầu: đồng ý → chụp CCCD 2 mặt → chụp chân dung → kết quả.
+/// eKYC EK-01 — xác minh danh tính lần đầu: đồng ý → tải ảnh CCCD 2 mặt → chụp chân dung → kết quả.
 ///
-/// shortcut: chụp bằng camera hệ thống (`image_picker`), chưa có thử thách chớp mắt/quay đầu bằng
-/// ML Kit; chống giả mạo dựa hoàn toàn vào nhà cung cấp eKYC phía máy chủ. Thêm `camera` +
+/// shortcut: chân dung chụp bằng camera (`image_picker`; web: webcam qua `camera`), chưa có thử thách
+/// chớp mắt/quay đầu bằng ML Kit; chống giả mạo dựa hoàn toàn vào nhà cung cấp eKYC phía máy chủ. Thêm `camera` +
 /// `google_mlkit_face_detection` khi cần hướng dẫn người dùng ngay trên máy (thiết kế mục 3.2 bước 4).
 class EkycScreen extends ConsumerStatefulWidget {
   const EkycScreen({super.key});
@@ -32,12 +33,10 @@ class _EkycScreenState extends ConsumerState<EkycScreen> {
 
   Future<void> _capture(_Step step) async {
     final isSelfie = step == _Step.selfie;
-    final file = await ImagePicker().pickImage(
-      source: ImageSource.camera,
-      preferredCameraDevice: isSelfie ? CameraDevice.front : CameraDevice.rear,
-      maxWidth: isSelfie ? 1024 : 1600,
-      imageQuality: 85,
-    );
+    // CCCD tải ảnh có sẵn, giữ nét (QR trên thẻ rất nhỏ); chân dung bắt buộc chụp trực tiếp.
+    final file = isSelfie
+        ? await captureSelfie(context)
+        : await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 3000, maxHeight: 3000, imageQuality: 90);
     if (file == null || !mounted) return;
     setState(() {
       switch (step) {
@@ -101,7 +100,7 @@ class _EkycScreenState extends ConsumerState<EkycScreen> {
                 context,
                 step: _Step.front,
                 title: 'Bước 1/3 · Mặt trước CCCD',
-                hint: 'Đặt thẻ trên nền phẳng, đủ sáng, nằm trọn trong ảnh, không bị loá.',
+                hint: 'Ảnh thẻ gắn chip rõ nét, nằm trọn trong ảnh, mã QR ở góc trên không bị loá.',
                 icon: Icons.badge_outlined,
                 file: _front,
                 onNext: () => setState(() => _step = _Step.back),
@@ -110,7 +109,7 @@ class _EkycScreenState extends ConsumerState<EkycScreen> {
                 context,
                 step: _Step.back,
                 title: 'Bước 2/3 · Mặt sau CCCD',
-                hint: 'Chụp mặt có chip và mã QR.',
+                hint: 'Mặt có chip, rõ nét, nằm trọn trong ảnh.',
                 icon: Icons.credit_card_outlined,
                 file: _back,
                 onNext: () => setState(() => _step = _Step.selfie),
@@ -147,7 +146,7 @@ class _EkycScreenState extends ConsumerState<EkycScreen> {
                 Text('Gắn hồ sơ uy tín với chính bạn', style: textTheme.titleLarge),
                 const SizedBox(height: 12),
                 const Text(
-                  'Bạn sẽ chụp 2 mặt căn cước công dân và một ảnh chân dung. Nhà cung cấp eKYC đối chiếu '
+                  'Bạn sẽ tải lên ảnh 2 mặt căn cước công dân và chụp một ảnh chân dung. Nhà cung cấp eKYC đối chiếu '
                   'khuôn mặt với ảnh trên CCCD để chắc chắn mỗi hồ sơ uy tín thuộc về một người thật.',
                 ),
                 const SizedBox(height: 16),
@@ -214,8 +213,8 @@ class _EkycScreenState extends ConsumerState<EkycScreen> {
         if (file == null)
           FilledButton.icon(
             onPressed: () => _capture(step),
-            icon: const Icon(Icons.photo_camera_outlined),
-            label: const Text('Chụp ảnh'),
+            icon: Icon(step == _Step.selfie ? Icons.photo_camera_outlined : Icons.upload_file_outlined),
+            label: Text(step == _Step.selfie ? 'Chụp ảnh' : 'Tải ảnh lên'),
           )
         else
           Row(
@@ -223,7 +222,7 @@ class _EkycScreenState extends ConsumerState<EkycScreen> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: _submitting ? null : () => _capture(step),
-                  child: const Text('Chụp lại'),
+                  child: Text(step == _Step.selfie ? 'Chụp lại' : 'Chọn ảnh khác'),
                 ),
               ),
               const SizedBox(width: 12),

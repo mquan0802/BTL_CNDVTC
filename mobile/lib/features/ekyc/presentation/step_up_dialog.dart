@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../core/error/app_failure.dart';
 import '../data/identity_service.dart';
+import 'capture_selfie.dart';
 
 /// Quét mặt xác nhận trước thao tác nhạy cảm (eKYC EK-02). Trả token khi đạt, `null` khi người dùng huỷ.
 ///
@@ -37,12 +37,7 @@ class _StepUpDialogState extends ConsumerState<_StepUpDialog> {
   String? _error;
 
   Future<void> _scan() async {
-    final selfie = await ImagePicker().pickImage(
-      source: ImageSource.camera,
-      preferredCameraDevice: CameraDevice.front,
-      maxWidth: 1024,
-      imageQuality: 85,
-    );
+    final selfie = await captureSelfie(context);
     if (selfie == null || !mounted) return;
     setState(() {
       _busy = true;

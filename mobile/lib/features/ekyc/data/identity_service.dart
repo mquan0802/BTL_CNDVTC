@@ -114,7 +114,7 @@ class IdentityService {
   }) async {
     Future<MultipartFile> part(XFile file) async => MultipartFile.fromBytes(
           await file.readAsBytes(),
-          filename: file.name,
+          filename: 'photo.jpg', // ảnh webcam trên web không có tên; thiếu tên thì multer coi là ô chữ
           contentType: DioMediaType('image', 'jpeg'),
         );
     final formData = FormData.fromMap({
@@ -132,7 +132,7 @@ class IdentityService {
     final formData = FormData.fromMap({
       'selfie': MultipartFile.fromBytes(
         await selfie.readAsBytes(),
-        filename: selfie.name,
+        filename: 'selfie.jpg',
         contentType: DioMediaType('image', 'jpeg'),
       ),
       'purpose': purpose,
