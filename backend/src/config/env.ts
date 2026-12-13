@@ -97,7 +97,7 @@ export const env = {
   identity: {
     /** Giá trị mặc định chỉ để test chạy được; Joi bắt buộc giá trị thật khi khởi động app. */
     masterKey: process.env.IDENTITY_MASTER_KEY ?? 'change-me-identity-master-key-000000',
-    provider: (process.env.EKYC_PROVIDER ?? 'mock') as 'mock',
+    provider: (process.env.EKYC_PROVIDER ?? 'mock') as 'mock' | 'local',
     faceMatchThreshold: parseFloat(process.env.EKYC_FACE_MATCH_THRESHOLD ?? '0.8')
   },
 
