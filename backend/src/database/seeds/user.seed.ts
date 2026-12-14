@@ -3,18 +3,18 @@ import { Repository } from 'typeorm';
 import dataSource from '../data-source';
 import { UserEntity } from '../../modules/auth/entities/user.entity';
 
-const DEMO_EMAIL = 'dtu0707@gmail.com';
-const DEMO_PASSWORD = 'nguyenthiduyen';
+const DEMO_EMAIL = 'quan08@gmail.com';
+const DEMO_PASSWORD = 'hvnh2026@';
 const DEMO_USERNAME = 'dtu0707';
 
-const ADMIN_EMAIL = 'dtu161205@gmail.com';
-const ADMIN_PASSWORD = 'nguyenthiduyen';
+const ADMIN_EMAIL = 'quan0805@gmail.com';
+const ADMIN_PASSWORD = 'hvnh2026@';
 const ADMIN_USERNAME = 'dtu161205';
 
 /** 5 tài khoản thường để thử nhóm, chia tiền, công nợ giữa nhiều người. */
 const SAMPLE_USERS: SeedUserParams[] = [1, 2, 3, 4, 5].map((n) => ({
   email: `user${n}@example.com`,
-  password: 'nguyenthiduyen',
+  password: 'hvnh2026@',
   username: `user${n}`
 }));
 
