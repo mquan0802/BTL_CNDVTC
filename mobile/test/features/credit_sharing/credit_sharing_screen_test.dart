@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expense/core/theme/app_theme.dart';
 import 'package:group_expense/features/credit_sharing/data/credit_sharing_service.dart';
 import 'package:group_expense/features/credit_sharing/presentation/credit_sharing_screen.dart';
 import 'package:group_expense/features/ekyc/data/identity_service.dart';
@@ -77,7 +78,8 @@ Future<FakeCreditSharingService> pumpScreen(WidgetTester tester, List<Map<String
         creditSharingServiceProvider.overrideWithValue(service),
         identityServiceProvider.overrideWithValue(FakeIdentityService()),
       ],
-      child: const MaterialApp(home: CreditSharingScreen()),
+      // Theme thật của app: nút FilledButton rộng hết cỡ từng làm màn hình trắng khi nằm trong Row.
+      child: MaterialApp(theme: AppTheme.light(Colors.green), home: const CreditSharingScreen()),
     ),
   );
   await tester.pumpAndSettle();
