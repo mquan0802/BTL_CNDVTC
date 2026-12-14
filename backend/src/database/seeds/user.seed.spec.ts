@@ -13,17 +13,17 @@ describe('seedDemoUser', () => {
 
     const user = await seedDemoUser(repository);
 
-    expect(user.email).toBe('dtu0707@gmail.com');
+    expect(user.email).toBe('quan08@gmail.com');
     expect(user.username).toBe('dtu0707');
     expect(user.status).toBe('ACTIVE');
-    expect(user.passwordHash).not.toBe('nguyenthiduyen');
-    await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash)).resolves.toBe(true);
+    expect(user.passwordHash).not.toBe('hvnh2026@');
+    await expect(bcrypt.compare('hvnh2026@', user.passwordHash)).resolves.toBe(true);
   });
 
   it('updates the existing account instead of creating a duplicate', async () => {
     const existingUser = Object.assign(new UserEntity(), {
       id: 'existing-user-id',
-      email: 'dtu0707@gmail.com',
+      email: 'quan08@gmail.com',
       googleId: 'existing-google-id',
       passwordHash: await bcrypt.hash('old-password', 10),
       username: 'Old Name',
@@ -47,7 +47,7 @@ describe('seedDemoUser', () => {
     expect(user.googleId).toBe('existing-google-id');
     expect(user.username).toBe('dtu0707');
     expect(user.status).toBe('ACTIVE');
-    await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash)).resolves.toBe(true);
+    await expect(bcrypt.compare('hvnh2026@', user.passwordHash)).resolves.toBe(true);
   });
 });
 
@@ -61,10 +61,10 @@ describe('seedAdminUser', () => {
 
     const user = await seedAdminUser(repository);
 
-    expect(user.email).toBe('dtu161205@gmail.com');
+    expect(user.email).toBe('quan0805@gmail.com');
     expect(user.username).toBe('dtu161205');
     expect(user.status).toBe('ACTIVE');
-    await expect(bcrypt.compare('nguyenthiduyen', user.passwordHash)).resolves.toBe(true);
+    await expect(bcrypt.compare('hvnh2026@', user.passwordHash)).resolves.toBe(true);
   });
 });
 
@@ -80,6 +80,6 @@ describe('seedSampleUsers', () => {
 
     expect(users.map((u) => u.email)).toEqual([1, 2, 3, 4, 5].map((n) => `user${n}@example.com`));
     expect(users.every((u) => u.status === 'ACTIVE')).toBe(true);
-    await expect(bcrypt.compare('nguyenthiduyen', users[0].passwordHash)).resolves.toBe(true);
+    await expect(bcrypt.compare('hvnh2026@', users[0].passwordHash)).resolves.toBe(true);
   });
 });
