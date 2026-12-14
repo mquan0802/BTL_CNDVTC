@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type { FaceResult, Human } from '@vladmandic/human';
+import type * as FaceApiModule from '@vladmandic/face-api';
 import sharp, { type OutputInfo } from 'sharp';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { parseCccdQr } from './cccd-qr';
@@ -16,15 +17,24 @@ import {
   VerifyIdentityResult
 } from './ekyc-provider.interface';
 
+type FaceApi = typeof FaceApiModule;
+type FaceApiFace = FaceApiModule.WithFaceDescriptor<
+  FaceApiModule.WithFaceLandmarks<{ detection: FaceApiModule.FaceDetection }>
+>;
+
 /** Điểm tối thiểu của cả hai mô hình chống giả (antispoof, liveness) để coi là người thật trước camera. */
 const MIN_LIVE_SCORE = 0.5;
 
 /** Lần đọc QR: ảnh gốc (tối đa 4000px), rồi phóng to — QR trên CCCD rất nhỏ, ảnh nhỏ thì đọc trượt. */
 const QR_SIZES = [4000, 3200];
 
+/** Ảnh đã giải mã thành điểm ảnh RGB, dùng chung cho hai bộ mô hình. */
+type Pixels = { data: Buffer; info: OutputInfo };
+
 /**
- * Nhận diện ngay trên máy chủ bằng mô hình mã nguồn mở (@vladmandic/human, chạy WebAssembly):
- * đọc mã QR trên mặt trước CCCD, tìm khuôn mặt trên thẻ và ảnh chân dung, so độ giống, chấm điểm chống giả.
+ * Nhận diện ngay trên máy chủ bằng mô hình mã nguồn mở chạy WebAssembly: đọc mã QR trên mặt trước CCCD;
+ * @vladmandic/human tìm mặt trên ảnh chân dung và chấm chống giả; @vladmandic/face-api (ResNet kiểu dlib)
+ * so khuôn mặt — mô hình faceres của human không phân biệt được người (người khác 0.50–0.54, chính chủ 0.51).
  * shortcut: chỉ một ảnh tĩnh, không bắt chớp mắt/quay đầu và chưa đọc mặt sau CCCD; độ chính xác ở mức demo —
  * thay bằng VNPT eKYC / FPT.AI khi đưa vào dùng thật.
  */
@@ -33,6 +43,8 @@ export class LocalEkycProvider implements EkycProvider, OnModuleInit {
   readonly name = 'local';
   private readonly logger = new Logger(LocalEkycProvider.name);
   private human!: Human;
+  private faceApi!: FaceApi;
+  private tf!: typeof import('@tensorflow/tfjs');
   // Một instance mô hình dùng chung: chạy lần lượt từng yêu cầu.
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -59,7 +71,7 @@ export class LocalEkycProvider implements EkycProvider, OnModuleInit {
         detector: { maxDetected: 5, rotation: true, minConfidence: 0.5 },
         mesh: { enabled: true },
         iris: { enabled: false },
-        description: { enabled: true },
+        description: { enabled: false },
         emotion: { enabled: false },
         antispoof: { enabled: true },
         liveness: { enabled: true }
@@ -71,17 +83,40 @@ export class LocalEkycProvider implements EkycProvider, OnModuleInit {
       segmentation: { enabled: false }
     });
     await this.human.load();
+
+    // face-api chạy trên gói @tensorflow/tfjs cài riêng.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- nạp lúc khởi động, chỉ khi dùng eKYC 'local'
+    this.tf = require('@tensorflow/tfjs') as typeof import('@tensorflow/tfjs');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- bản WebAssembly không nằm trong "exports" của gói
+    const tfWasm = require('@tensorflow/tfjs-backend-wasm') as typeof import('@tensorflow/tfjs-backend-wasm');
+    tfWasm.setWasmPaths(`${pathToFileURL(wasmDir).href}/`, true);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- như trên
+    this.faceApi = require('@vladmandic/face-api/dist/face-api.node-wasm.js') as FaceApi;
+    await this.tf.setBackend('wasm');
+    await this.tf.ready();
+    const faceApiModels = join(dirname(require.resolve('@vladmandic/face-api/package.json')), 'model');
+    await this.faceApi.nets.ssdMobilenetv1.loadFromDisk(faceApiModels);
+    await this.faceApi.nets.faceLandmark68Net.loadFromDisk(faceApiModels);
+    await this.faceApi.nets.faceRecognitionNet.loadFromDisk(faceApiModels);
   }
 
   verifyIdentity({ cccdFront, selfie }: VerifyIdentityInput): Promise<VerifyIdentityResult> {
     return this.serial(async () => {
       const qr = await readQr(cccdFront);
       const document = qr ? parseCccdQr(qr) : null;
-      const card = largest(await this.faces(cccdFront));
-      const face = largest(await this.faces(selfie));
-      const result = { providerRef: `local-${randomUUID()}`, document, ...this.score(card, face) };
+      const card = await this.cardFace(cccdFront);
+      const shot = await decode(selfie);
+      const face = await this.liveFace(shot);
+      const own = await this.detect(shot);
+      const result = {
+        providerRef: `local-${randomUUID()}`,
+        document,
+        ...this.score(card?.descriptor, face, own?.descriptor)
+      };
       this.logger.log(
-        `verify: qr=${qr ? (document ? 'ok' : 'không phải CCCD') : 'không thấy'} mặt thẻ=${!!card} mặt chân dung=${!!face} ` +
+        `verify: qr=${qr ? (document ? 'ok' : 'không phải CCCD') : 'không thấy'} ` +
+          `mặt thẻ=${card ? `${Math.round(card.detection.box.width)}px xoay ${card.turn}° tin ${card.detection.score.toFixed(2)}` : 'không'} ` +
+          `mặt chân dung=${own ? `${Math.round(own.detection.box.width)}px` : 'không'} ` +
           `khớp=${result.faceMatchScore.toFixed(3)} thật=${result.livenessScore.toFixed(3)}`
       );
       return result;
@@ -90,45 +125,80 @@ export class LocalEkycProvider implements EkycProvider, OnModuleInit {
 
   compareFace({ reference, selfie }: CompareFaceInput): Promise<CompareFaceResult> {
     return this.serial(async () => {
+      const shot = await decode(selfie);
       const result = {
         providerRef: `local-${randomUUID()}`,
-        ...this.score(largest(await this.faces(reference)), largest(await this.faces(selfie)))
+        ...this.score(
+          (await this.detect(await decode(reference)))?.descriptor,
+          await this.liveFace(shot),
+          (await this.detect(shot))?.descriptor
+        )
       };
       this.logger.log(`compare: khớp=${result.faceMatchScore.toFixed(3)} thật=${result.livenessScore.toFixed(3)}`);
       return result;
     });
   }
 
-  /** `reference`: mặt trên CCCD hoặc ảnh chân dung đã lưu; `face`: mặt vừa chụp, được chấm chống giả. */
-  private score(reference: FaceResult | undefined, face: FaceResult | undefined) {
+  /**
+   * `reference`: đặc trưng mặt trên CCCD hoặc ảnh chân dung đã lưu; `face` / `descriptor`: mặt vừa chụp.
+   * Điểm khớp = 1 − khoảng cách Euclid giữa hai đặc trưng (face-api coi cùng người khi khoảng cách < 0.6).
+   */
+  private score(
+    reference: Float32Array | undefined,
+    face: FaceResult | undefined,
+    descriptor: Float32Array | undefined
+  ) {
     const livenessScore = face ? Math.min(face.real ?? 0, face.live ?? 0) : 0;
     const faceMatchScore =
-      reference?.embedding?.length && face?.embedding?.length
-        ? this.human.match.similarity(reference.embedding, face.embedding)
-        : 0;
+      reference && descriptor ? Math.max(0, 1 - this.faceApi.euclideanDistance(reference, descriptor)) : 0;
     return { isLive: livenessScore >= MIN_LIVE_SCORE, livenessScore, faceMatchScore };
   }
 
-  private async faces(image: Buffer): Promise<FaceResult[]> {
-    let decoded: { data: Buffer; info: OutputInfo };
-    try {
-      decoded = await sharp(image)
-        .rotate()
-        .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
-        .removeAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true });
-    } catch {
-      return []; // không phải ảnh
-    }
-    const { data, info } = decoded;
+  /** Mặt lớn nhất theo human, để lấy điểm chống giả. */
+  private async liveFace(pixels: Pixels | null): Promise<FaceResult | undefined> {
+    if (!pixels) return undefined;
     // Phải dùng bản tfjs gói kèm trong human (gõ kiểu `any`), tensor của bản tfjs khác không chạy được.
     const tf = this.human.tf as typeof import('@tensorflow/tfjs-core');
-    const tensor = tf.tensor(new Int32Array(data), [1, info.height, info.width, 3], 'int32');
+    const tensor = tf.tensor(new Int32Array(pixels.data), [1, pixels.info.height, pixels.info.width, 3], 'int32');
     try {
-      return (await this.human.detect(tensor)).face;
+      return largest((await this.human.detect(tensor)).face);
     } finally {
       tf.dispose(tensor);
+    }
+  }
+
+  /**
+   * Mặt trên ảnh CCCD. Ảnh thẻ hay bị chụp nằm ngang hoặc ngược mà face-api không tự xoay (mặt nghiêng cho đặc
+   * trưng sai, chính chủ chỉ được ~0.19), nên thử cả 4 hướng và lấy hướng nhận ra mặt chắc chắn nhất.
+   */
+  private async cardFace(image: Buffer) {
+    const pixels = await decode(image);
+    if (!pixels) return undefined;
+    let best: (FaceApiFace & { turn: number }) | undefined;
+    for (const angle of [0, 90, 180, 270]) {
+      const found = await this.detect(angle ? await rotate(pixels, angle) : pixels);
+      if (found && (!best || found.detection.score > best.detection.score)) best = { ...found, turn: angle };
+    }
+    return best;
+  }
+
+  /** Mặt lớn nhất theo face-api, kèm đặc trưng 128 chiều; không thấy mặt thì `undefined`. */
+  private async detect(pixels: Pixels | null): Promise<FaceApiFace | undefined> {
+    if (!pixels) return undefined;
+    const tensor = this.faceApi.tf.tensor3d(
+      new Int32Array(pixels.data),
+      [pixels.info.height, pixels.info.width, 3],
+      'int32'
+    );
+    try {
+      const found = await this.faceApi
+        .detectAllFaces(tensor, new this.faceApi.SsdMobilenetv1Options({ minConfidence: 0.5 }))
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+      const area = (f: (typeof found)[number]) => f.detection.box.width * f.detection.box.height;
+      return found.sort((a, b) => area(b) - area(a))[0];
+    } finally {
+      tensor.dispose();
     }
   }
 
@@ -137,6 +207,27 @@ export class LocalEkycProvider implements EkycProvider, OnModuleInit {
     this.queue = run.catch(() => undefined);
     return run;
   }
+}
+
+async function decode(image: Buffer): Promise<Pixels | null> {
+  try {
+    return await sharp(image)
+      .rotate()
+      .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+  } catch {
+    return null; // không phải ảnh
+  }
+}
+
+async function rotate(pixels: Pixels, angle: number): Promise<Pixels> {
+  const { width, height, channels } = pixels.info;
+  return sharp(pixels.data, { raw: { width, height, channels } })
+    .rotate(angle)
+    .raw()
+    .toBuffer({ resolveWithObject: true });
 }
 
 function largest(faces: FaceResult[]): FaceResult | undefined {

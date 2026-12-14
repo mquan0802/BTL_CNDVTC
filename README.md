@@ -66,6 +66,30 @@ Tạo tài khoản thử nghiệm (đăng nhập bằng email/mật khẩu, khô
 
 > **Log tập trung (tùy chọn).** Điền `BETTER_STACK_SOURCE_TOKEN` và `BETTER_STACK_INGESTING_HOST` thì log từ mức cảnh báo trở lên được gửi lên Better Stack — chỉ khi `NODE_ENV=production`. Bỏ trống thì chỉ ghi ra console như thường.
 
+### 3a. Bật eKYC và tài khoản demo
+
+Điền thêm vào `backend/.env` rồi khởi động lại backend:
+
+| Biến | Giá trị | Để làm gì |
+|------|---------|-----------|
+| `IDENTITY_MASTER_KEY` | chuỗi ngẫu nhiên ≥ 32 ký tự (lệnh sinh có trong `.env.example`) | Mã hoá số CCCD và ảnh chân dung; bắt buộc |
+| `EKYC_PROVIDER` | `local` | Quét thật: đọc QR trên CCCD gắn chip, so khuôn mặt, chống ảnh giả. Để `mock` thì ảnh nào cũng đạt |
+| `EKYC_FACE_MATCH_THRESHOLD` | `0.5` | Điểm khớp tối thiểu khi dùng `local` |
+| `ADMIN_EMAILS` | `quan0805@gmail.com` | Tài khoản admin, dùng được nút "Gửi yêu cầu xem hồ sơ thử" (EK-03) |
+| `PARTNER_DEMO_API_KEY` | chuỗi ngẫu nhiên ≥ 32 ký tự | Tuỳ chọn: cho đối tác gọi `/partner/*`; để trống vẫn demo được từ màn Quản trị |
+
+Mô hình nhận diện nằm sẵn trong gói npm, không cần tải thêm; lần xác minh đầu sau khi khởi động mất vài giây.
+
+`npm run seed:user` tạo các tài khoản sau (mật khẩu xem trong [user.seed.ts](backend/src/database/seeds/user.seed.ts)):
+
+| Email | Vai trò |
+|-------|---------|
+| `quan0805@gmail.com` | Admin |
+| `quan08@gmail.com` | Người dùng demo |
+| `user1@example.com` … `user5@example.com` | Người dùng thường, để thử nhóm và eKYC |
+
+Lưu ý khi demo eKYC: mỗi tài khoản chỉ được xác minh 5 lần trong 24 giờ và mỗi CCCD chỉ gắn được một tài khoản. Bảng lịch sử xác minh chỉ cho ghi thêm, không xoá được lượt; hết lượt thì đổi sang tài khoản khác.
+
 ### 4. Chạy ứng dụng di động
 
 ```bash
