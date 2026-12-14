@@ -199,6 +199,8 @@ class _ConsentCardState extends ConsumerState<_ConsentCard> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton.icon(
+                    // Theme đặt nút rộng hết cỡ (Size.fromHeight); trong Row là rộng vô hạn, màn hình trắng.
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
                     onPressed: _busy ? null : _approve,
                     icon: const Icon(Icons.face_retouching_natural_rounded),
                     label: const Text('Đồng ý và quét mặt'),
